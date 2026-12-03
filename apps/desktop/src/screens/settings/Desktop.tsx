@@ -24,6 +24,7 @@ import { DataSection } from './DataSection';
 import { ProfileSection } from './ProfileSection';
 import { RecurrencesSection } from './RecurrencesSection';
 import { SecuritySection } from './SecuritySection';
+import { HeuristicsSection } from './HeuristicsSection';
 import { RulesSection } from './RulesSection';
 import { TagsSection } from './TagsSection';
 import { ThemeEditorSection } from './ThemeEditor';
@@ -234,6 +235,7 @@ export function SettingsDesktop() {
         <CustomFieldsSection />
         <ColumnsSection />
         <RulesSection />
+        <HeuristicsSection />
         <RecurrencesSection />
         <SecuritySection />
         <DataSection />

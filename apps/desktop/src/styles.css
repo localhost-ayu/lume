@@ -2220,6 +2220,16 @@ p {
   width: 160px;
 }
 
+.heuristic-list .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.heuristic-list .theme-name {
+  width: 120px;
+  flex: none;
+}
+
 /* Tags */
 
 .tx-tags {
