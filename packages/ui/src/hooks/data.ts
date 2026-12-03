@@ -92,6 +92,12 @@ export function useRules() {
   return useLiveQuery('rules', (store) => store.rules.list());
 }
 
+export function useCustomFieldValues() {
+  return useLiveQuery('custom-field-values:transaction', (store) =>
+    store.customFields.valuesByEntity('transaction'),
+  );
+}
+
 export function useCustomFields() {
   return useLiveQuery('custom-fields:transaction', (store) =>
     store.customFields.list('transaction'),
