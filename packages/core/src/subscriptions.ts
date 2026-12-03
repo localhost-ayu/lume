@@ -1,3 +1,4 @@
+import { merchantKey as toMerchantKey } from './merchant';
 import {
   nextOccurrence,
   recurrenceKey,
@@ -57,12 +58,28 @@ function containsWords(merchantKey: string, pattern: string): boolean {
   return ` ${merchantKey} `.includes(` ${pattern} `);
 }
 
-export function findSubscription(merchantKey: string): KnownSubscription | null {
+export type CustomSubscription = {
+  name: string;
+  cadence: Cadence;
+};
+
+export function subscriptionList(custom: readonly CustomSubscription[] = []): KnownSubscription[] {
+  const own = custom.flatMap((item) => {
+    const pattern = toMerchantKey(item.name);
+    return pattern ? [{ name: item.name.trim(), patterns: [pattern], cadence: item.cadence }] : [];
+  });
+  return [...own, ...knownSubscriptions];
+}
+
+export function findSubscription(
+  merchantKey: string,
+  list: readonly KnownSubscription[] = knownSubscriptions,
+): KnownSubscription | null {
   if (!merchantKey) {
     return null;
   }
   return (
-    knownSubscriptions.find((subscription) =>
+    list.find((subscription) =>
       subscription.patterns.some((pattern) => containsWords(merchantKey, pattern)),
     ) ?? null
   );
@@ -71,6 +88,7 @@ export function findSubscription(merchantKey: string): KnownSubscription | null 
 export function detectSubscriptions(
   samples: readonly RecurrenceSample[],
   knownKeys: ReadonlySet<string> = new Set(),
+  list: readonly KnownSubscription[] = knownSubscriptions,
 ): RecurrenceCandidate[] {
   const latestByKey = new Map<
     string,
@@ -80,7 +98,7 @@ export function detectSubscriptions(
     if (sample.amountCents >= 0) {
       continue;
     }
-    const subscription = findSubscription(sample.merchantKey);
+    const subscription = findSubscription(sample.merchantKey, list);
     if (!subscription) {
       continue;
     }

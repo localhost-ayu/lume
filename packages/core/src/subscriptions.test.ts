@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { merchantKey } from './merchant';
 import { recurrenceKey, withBillingDay, type RecurrenceSample } from './recurrence';
-import { detectSubscriptions, findSubscription } from './subscriptions';
+import { detectSubscriptions, findSubscription, subscriptionList } from './subscriptions';
 
 describe('findSubscription', () => {
   it.each([
@@ -66,6 +66,23 @@ describe('detectSubscriptions', () => {
     ]);
     const known = new Set([recurrenceKey('card', merchantKey('Spotify P1'), -2_190)]);
     expect(detectSubscriptions(samples, known)).toEqual([]);
+  });
+});
+
+describe('subscriptionList', () => {
+  it('puts your own subscriptions first and matches them like the built-in ones', () => {
+    const list = subscriptionList([
+      { name: '  Clube do Café ', cadence: 'monthly' },
+      { name: '***', cadence: 'yearly' },
+    ]);
+    expect(list[0]).toEqual({
+      name: 'Clube do Café',
+      patterns: ['clube do cafe'],
+      cadence: 'monthly',
+    });
+    expect(list).toHaveLength(subscriptionList().length + 1);
+    expect(findSubscription(merchantKey('PAG*CLUBE DO CAFE 12'), list)?.name).toBe('Clube do Café');
+    expect(findSubscription(merchantKey('PAG*CLUBE DO CAFE 12'))).toBeNull();
   });
 });
 
