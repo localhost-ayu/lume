@@ -67,7 +67,11 @@ export function transactionsCsv(
       accountNames.get(transaction.accountId) ?? '',
       transaction.isTransfer
         ? t('transfer.label')
-        : (categoryNames.get(transaction.categoryId ?? '') ?? ''),
+        : transaction.splits.length > 0
+          ? transaction.splits
+              .map((split) => categoryNames.get(split.categoryId ?? '') ?? '')
+              .join(' + ')
+          : (categoryNames.get(transaction.categoryId ?? '') ?? ''),
       transaction.notes ?? '',
     ]);
   return toCsv([header, ...rows], style.separator);

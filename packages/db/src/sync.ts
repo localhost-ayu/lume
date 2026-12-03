@@ -12,6 +12,7 @@ export type SyncedEntity =
   | 'category_rules'
   | 'recurrences'
   | 'transactions'
+  | 'transaction_splits'
   | 'tags'
   | 'transaction_tags';
 

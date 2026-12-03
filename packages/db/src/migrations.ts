@@ -176,6 +176,20 @@ export const migrations: readonly Migration[] = [
       `CREATE INDEX transactions_merchant ON transactions (account_id, merchant_key)`,
     ],
   },
+  {
+    version: 4,
+    name: 'transaction splits',
+    statements: [
+      `CREATE TABLE transaction_splits (
+        id TEXT PRIMARY KEY,
+        transaction_id TEXT NOT NULL REFERENCES transactions(id),
+        category_id TEXT REFERENCES categories(id),
+        amount_cents INTEGER NOT NULL,
+        ${syncColumns}
+      )`,
+      `CREATE INDEX transaction_splits_transaction ON transaction_splits (transaction_id)`,
+    ],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (

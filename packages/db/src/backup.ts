@@ -10,6 +10,7 @@ const syncedTables: readonly SyncedEntity[] = [
   'categories',
   'recurrences',
   'transactions',
+  'transaction_splits',
   'tags',
   'transaction_tags',
   'category_rules',
