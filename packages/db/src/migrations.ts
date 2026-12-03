@@ -223,6 +223,11 @@ export const migrations: readonly Migration[] = [
       `ALTER TABLE accounts ADD COLUMN due_day INTEGER NULL CHECK (due_day BETWEEN 1 AND 31)`,
     ],
   },
+  {
+    version: 7,
+    name: 'import row splits',
+    statements: [`ALTER TABLE import_rows ADD COLUMN final_splits_json TEXT NULL`],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (

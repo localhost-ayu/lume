@@ -3,10 +3,12 @@ import {
   friendlyDescription,
   merchantKey,
   proposeLearnedRules,
+  splitProblem,
   suggestForRow,
   type Cents,
   type IsoDate,
   type RuleProposal,
+  type SplitPart,
   type SuggestionSource,
 } from '@lume/core';
 import type { SqlValue, Statement } from '../driver';
@@ -74,6 +76,7 @@ export type ImportRow = {
   duplicateOf: string | null;
   suggestion: ImportSuggestion | null;
   categoryId: string | null;
+  splits: SplitPart[];
   description: string;
   status: ImportRowStatus;
   transactionId: string | null;
@@ -114,6 +117,7 @@ type RowRow = {
   suggestion_detail: string | null;
   suggested_rule_id: string | null;
   final_category_id: string | null;
+  final_splits_json: string | null;
   final_description: string;
   status: ImportRowStatus;
   transaction_id: string | null;
@@ -132,6 +136,14 @@ function toBatch(row: BatchRow): ImportBatch {
     committedAt: row.committed_at,
     rowCount: row.row_count,
   };
+}
+
+function readSplits(json: string | null): SplitPart[] {
+  if (!json) {
+    return [];
+  }
+  const parsed: unknown = JSON.parse(json);
+  return Array.isArray(parsed) ? (parsed as SplitPart[]) : [];
 }
 
 function toImportRow(row: RowRow): ImportRow {
@@ -154,6 +166,7 @@ function toImportRow(row: RowRow): ImportRow {
           }
         : null,
     categoryId: row.final_category_id,
+    splits: readSplits(row.final_splits_json),
     description: row.final_description,
     status: row.status,
     transactionId: row.transaction_id,
@@ -345,7 +358,7 @@ export function importsRepository(deps: RepositoryDeps) {
       const assignments: string[] = [];
       const params: SqlValue[] = [];
       if (patch.categoryId !== undefined) {
-        assignments.push('final_category_id = ?');
+        assignments.push('final_splits_json = NULL', 'final_category_id = ?');
         params.push(patch.categoryId);
       }
       if (patch.description !== undefined) {
@@ -364,6 +377,41 @@ export function importsRepository(deps: RepositoryDeps) {
           sql: `UPDATE import_rows SET ${assignments.join(', ')}
                 WHERE transaction_id IS NULL AND id IN (${ids.map(() => '?').join(', ')})`,
           params: [...params, ...ids],
+        },
+      ]);
+    },
+
+    async setSplits(rowId: string, parts: readonly SplitPart[]): Promise<void> {
+      const [row] = await driver.select<{ amount_cents: number }>(
+        'SELECT amount_cents FROM import_rows WHERE id = ? AND transaction_id IS NULL',
+        [rowId],
+      );
+      if (!row) {
+        throw new Error(`Import row ${rowId} not found`);
+      }
+      if (parts.length > 0) {
+        const problem = splitProblem(row.amount_cents, parts);
+        if (problem) {
+          throw new RangeError(`Invalid split: ${problem}`);
+        }
+      }
+      await write([
+        {
+          sql: `UPDATE import_rows SET final_splits_json = ?,
+                final_category_id = CASE WHEN ? THEN NULL ELSE final_category_id END
+                WHERE id = ?`,
+          params: [
+            parts.length > 0
+              ? JSON.stringify(
+                  parts.map((part) => ({
+                    categoryId: part.categoryId,
+                    amountCents: part.amountCents,
+                  })),
+                )
+              : null,
+            parts.length > 0 ? 1 : 0,
+            rowId,
+          ],
         },
       ]);
     },
@@ -425,6 +473,18 @@ export function importsRepository(deps: RepositoryDeps) {
               recurrence_id: links.recurrenceIds[index] ?? null,
             },
             context,
+          ),
+          ...readSplits(row.final_splits_json).flatMap((part) =>
+            insertRow(
+              'transaction_splits',
+              {
+                id: context.newId(),
+                transaction_id: transactionId,
+                category_id: part.categoryId,
+                amount_cents: part.amountCents,
+              },
+              context,
+            ),
           ),
           {
             sql: 'UPDATE import_rows SET transaction_id = ? WHERE id = ?',

@@ -139,6 +139,40 @@ describe('imports', () => {
     expect(await store.imports.findCommittedByHash('other')).toBeNull();
   });
 
+  it('splits a staged row and commits the split', async () => {
+    const batchId = await store.imports.stage(input([line({ amountCents: -10000 })]));
+    const [row] = await store.imports.listRows(batchId);
+    const rowId = row?.id ?? '';
+    await expect(
+      store.imports.setSplits(rowId, [{ categoryId: null, amountCents: -100 }]),
+    ).rejects.toThrow(RangeError);
+    const parts = [
+      { categoryId: categoryIds.food ?? null, amountCents: -7000 },
+      { categoryId: categoryIds.leisure ?? null, amountCents: -3000 },
+    ];
+    await store.imports.setSplits(rowId, parts);
+    const [split] = await store.imports.listRows(batchId);
+    expect(split).toMatchObject({ categoryId: null, splits: parts });
+    expect(await store.imports.commit(batchId)).toBe(1);
+    const [transaction] = await store.transactions.list();
+    expect(transaction?.categoryId).toBeNull();
+    expect(
+      transaction?.splits.map(({ categoryId, amountCents }) => ({ categoryId, amountCents })),
+    ).toEqual(parts);
+  });
+
+  it('drops the split when a category is chosen', async () => {
+    const batchId = await store.imports.stage(input([line({ amountCents: -10000 })]));
+    const [row] = await store.imports.listRows(batchId);
+    await store.imports.setSplits(row?.id ?? '', [
+      { categoryId: categoryIds.food ?? null, amountCents: -5000 },
+      { categoryId: categoryIds.leisure ?? null, amountCents: -5000 },
+    ]);
+    await store.imports.updateRows([row?.id ?? ''], { categoryId: categoryIds.food ?? null });
+    const [updated] = await store.imports.listRows(batchId);
+    expect(updated).toMatchObject({ categoryId: categoryIds.food, splits: [] });
+  });
+
   it('learns merchants on commit and forgets them on revert', async () => {
     const stageAndCommit = async (amountCents: number) => {
       const batchId = await store.imports.stage(
