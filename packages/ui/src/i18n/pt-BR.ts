@@ -452,6 +452,24 @@ export const ptBR = {
   'inbox.subscriptionMeta': '{cadence} · assinatura conhecida · próxima em {date}',
   'recurrences.billingDay': 'Dia da cobrança de {name}',
   'recurrences.onDay': 'Todo dia {day}',
+  'lock.title': 'O Lume está trancado',
+  'lock.titleNamed': 'Oi, {name}',
+  'lock.pin': 'PIN',
+  'lock.wrong': 'PIN incorreto. Tente de novo.',
+  'lock.unlock': 'Abrir',
+  'settings.security': 'Segurança',
+  'settings.security.hint':
+    'Um PIN de 4 a 8 números pedido sempre que o Lume abrir. Ele protege o app, não o arquivo do banco. Se esquecer o PIN, não há como recuperá-lo pelo app.',
+  'settings.security.new': 'Novo PIN',
+  'settings.security.confirm': 'Repita o PIN',
+  'settings.security.create': 'Criar PIN',
+  'settings.security.current': 'PIN atual',
+  'settings.security.remove': 'Remover PIN',
+  'settings.security.set': 'PIN criado',
+  'settings.security.removed': 'PIN removido',
+  'settings.security.invalid': 'O PIN precisa ter de 4 a 8 números.',
+  'settings.security.mismatch': 'Os dois PINs não são iguais.',
+  'settings.security.wrong': 'PIN atual incorreto.',
 };
 
 export type MessageKey = keyof typeof ptBR;

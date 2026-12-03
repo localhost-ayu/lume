@@ -6,6 +6,7 @@ import {
   type TransactionColumn,
 } from '../layout/columns';
 import { defaultDashboardWidgets, normalizeWidgets, type DashboardWidget } from '../layout/widgets';
+import type { PinLock } from '../security/pin';
 import { defaultThemeSettings, type ThemeSettings } from '../theme/theme';
 import { useLiveQuery, useStore } from './store';
 
@@ -24,6 +25,7 @@ export type AppSettings = {
   dashboardWidgets: DashboardWidget[];
   checkForUpdates: boolean;
   profile: Profile;
+  pinLock: PinLock | null;
 };
 
 export const defaultAppSettings: AppSettings = {
@@ -36,6 +38,7 @@ export const defaultAppSettings: AppSettings = {
   dashboardWidgets: defaultDashboardWidgets,
   checkForUpdates: true,
   profile: { name: '', photo: null },
+  pinLock: null,
 };
 
 export function mergeSettings(stored: Record<string, unknown>): AppSettings {
