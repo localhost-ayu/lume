@@ -1,12 +1,14 @@
-import { useMonthNavigation, useT } from '@lume/ui';
+import { toIsoDate, type DateRange } from '@lume/core';
+import { previousFinancialMonth, useMonthNavigation, useSettings } from '@lume/ui';
 import { Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
-import { Dashboard, Inbox, Review, Settings, Transactions } from '../screens';
+import { Dashboard, Inbox, MonthClose, Review, Settings, Transactions } from '../screens';
 import { CommandPalette } from './CommandPalette';
 import { ImportDialog, type PickedFile } from './ImportDialog';
 import { QuickAdd } from './QuickAdd';
 import { Rail } from './Rail';
 import type { Screen } from './screen';
+import { useUpdateCheck } from '../data/useUpdateCheck';
 
 const acceptedFiles = '.csv,.ofx,.txt';
 
@@ -28,9 +30,11 @@ function hasFiles(event: DragEvent): boolean {
 }
 
 export function Shell() {
-  const t = useT();
+  const { t, settings } = useSettings();
+  useUpdateCheck();
   const [screen, setScreen] = useState<Screen>('home');
   const [reviewBatchId, setReviewBatchId] = useState<string | null>(null);
+  const [closeRange, setCloseRange] = useState<DateRange | null>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [pickedFile, setPickedFile] = useState<PickedFile | null>(null);
@@ -48,6 +52,15 @@ export function Shell() {
     setReviewBatchId(batchId);
     setScreen('review');
   }, []);
+
+  const openMonthClose = useCallback(
+    (range?: DateRange) => {
+      setPaletteOpen(false);
+      setCloseRange(range ?? previousFinancialMonth(toIsoDate(new Date()), settings.monthStartDay));
+      setScreen('close');
+    },
+    [settings.monthStartDay],
+  );
 
   const closeImport = useCallback(() => setPickedFile(null), []);
 
@@ -113,12 +126,24 @@ export function Shell() {
             month={month}
             onSeeAll={() => setScreen('transactions')}
             onQuickAdd={() => setQuickAddOpen(true)}
+            onCloseMonth={openMonthClose}
+            onOpenInbox={() => setScreen('inbox')}
           />
         )}
         {screen === 'transactions' && (
           <Transactions onQuickAdd={() => setQuickAddOpen(true)} onImport={openImport} />
         )}
-        {screen === 'inbox' && <Inbox onReview={openReview} onImport={openImport} />}
+        {screen === 'inbox' && (
+          <Inbox onReview={openReview} onImport={openImport} onCloseMonth={openMonthClose} />
+        )}
+        {screen === 'close' && closeRange && (
+          <MonthClose
+            key={closeRange.start}
+            initialRange={closeRange}
+            onBack={() => setScreen('home')}
+            onSeeTransactions={() => setScreen('transactions')}
+          />
+        )}
         {screen === 'review' && reviewBatchId && (
           <Review
             key={reviewBatchId}
@@ -165,6 +190,7 @@ export function Shell() {
         onNavigate={setScreen}
         onQuickAdd={() => setQuickAddOpen(true)}
         onImport={openImport}
+        onCloseMonth={() => openMonthClose()}
         month={month}
       />
     </div>

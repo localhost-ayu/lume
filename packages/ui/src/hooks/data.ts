@@ -37,6 +37,7 @@ export function useCategoryLookup() {
   const scheme = activeScheme(settings.theme.mode, systemDark);
   const preset = findPreset(
     scheme === 'dark' ? settings.theme.darkPresetId : settings.theme.lightPresetId,
+    settings.theme.customThemes,
   );
   return useMemo(() => {
     const views = categories.map((category, index) => ({
@@ -83,6 +84,16 @@ export function useMonthSummary(range: DateRange) {
   return { summary, transactions, loading: query.loading, error: query.error };
 }
 
+export function useRecurrences() {
+  return useLiveQuery('recurrences', (store) => store.recurrences.list());
+}
+
 export function useRules() {
   return useLiveQuery('rules', (store) => store.rules.list());
+}
+
+export function useCustomFields() {
+  return useLiveQuery('custom-fields:transaction', (store) =>
+    store.customFields.list('transaction'),
+  );
 }

@@ -1,10 +1,21 @@
 import { isValidIsoDate, parseMoney } from '@lume/core';
-import type { Transaction } from '@lume/db';
-import { useAccounts, useCategoryLookup, useSettings, useStore } from '@lume/ui';
-import { X } from 'lucide-react';
-import { useState } from 'react';
-import { centsToInput } from '../../format';
+import { InvalidCustomValueError, type Transaction } from '@lume/db';
+import {
+  readSplitDraft,
+  useAccounts,
+  useCustomFields,
+  useCategoryLookup,
+  useLiveQuery,
+  useSettings,
+  useSplitDraft,
+  useStore,
+} from '@lume/ui';
+import { Split, X } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { centsToInput, customValueToInput } from '../../format';
+import { CustomFieldInputs } from './CustomFieldInputs';
 import { useToast } from '../../shell/useToast';
+import { SplitFields } from './SplitFields';
 
 type Kind = 'expense' | 'income';
 
@@ -29,8 +40,33 @@ export function TransactionEditor({
   const [categoryId, setCategoryId] = useState(transaction.categoryId ?? '');
   const [accountId, setAccountId] = useState(transaction.accountId);
   const [invalidAmount, setInvalidAmount] = useState(false);
+  const [showSplitProblem, setShowSplitProblem] = useState(false);
+  const formatCents = useCallback(
+    (cents: number) => centsToInput(cents, settings.locale),
+    [settings.locale],
+  );
+  const { data: fields = [] } = useCustomFields();
+  const { data: storedValues } = useLiveQuery(`field-values:${transaction.id}`, (s) =>
+    s.customFields.values(transaction.id),
+  );
+  const [fieldDraft, setFieldDraft] = useState<Record<string, string>>({});
+  const [invalidFieldId, setInvalidFieldId] = useState<string | null>(null);
+  const fieldValues = Object.fromEntries(
+    fields.map((field) => [
+      field.id,
+      fieldDraft[field.id] ??
+        customValueToInput(field.type, storedValues?.[field.id] ?? '', settings.locale),
+    ]),
+  );
+  const split = useSplitDraft(transaction.splits, formatCents);
+  const totalCents = (kind === 'income' ? 1 : -1) * (parseMoney(amount) ?? 0);
+  const splitDraft = readSplitDraft(split.rows, totalCents);
 
   const kindCategories = categories.filter((category) => category.kind === kind);
+  const { data: counterpart } = useLiveQuery(`counterpart:${transaction.id}`, (s) =>
+    s.transfers.counterpart(transaction.id),
+  );
+  const counterpartAccount = accounts.find((account) => account.id === counterpart?.accountId);
 
   async function save() {
     const cents = parseMoney(amount);
@@ -38,13 +74,37 @@ export function TransactionEditor({
       setInvalidAmount(!cents);
       return;
     }
+    if (Object.keys(fieldDraft).length > 0) {
+      try {
+        await store.customFields.setValues(transaction.id, fieldDraft);
+      } catch (error) {
+        if (error instanceof InvalidCustomValueError) {
+          setInvalidFieldId(error.fieldId);
+          return;
+        }
+        throw error;
+      }
+    }
+    if (split.enabled && splitDraft.problem) {
+      setShowSplitProblem(true);
+      return;
+    }
+    if (!split.enabled && transaction.splits.length > 0) {
+      await store.transactions.setSplits(transaction.id, []);
+    }
     await store.transactions.update(transaction.id, {
       amountCents: kind === 'income' ? cents : -cents,
       description,
       occurredOn,
-      categoryId: kindCategories.some((category) => category.id === categoryId) ? categoryId : null,
+      categoryId:
+        !split.enabled && kindCategories.some((category) => category.id === categoryId)
+          ? categoryId
+          : null,
       accountId,
     });
+    if (split.enabled) {
+      await store.transactions.setSplits(transaction.id, splitDraft.parts);
+    }
     toast({ message: t('toast.saved') });
     onClose();
   }
@@ -122,21 +182,67 @@ export function TransactionEditor({
           onChange={(event) => setOccurredOn(event.target.value)}
         />
       </label>
-      <label className="field">
-        <span>{t('transactions.category')}</span>
-        <select
-          className="select"
-          value={kindCategories.some((category) => category.id === categoryId) ? categoryId : ''}
-          onChange={(event) => setCategoryId(event.target.value)}
-        >
-          <option value="">{t('category.none')}</option>
-          {kindCategories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      {transaction.isTransfer ? (
+        <div className="field transfer-note">
+          <span>{t('transactions.category')}</span>
+          <p>{t('editor.transferWith', { account: counterpartAccount?.name ?? '' })}</p>
+          <button
+            className="button"
+            type="button"
+            onClick={() => void store.transfers.unpair(transaction.id)}
+          >
+            {t('editor.unpair')}
+          </button>
+        </div>
+      ) : split.enabled ? (
+        <SplitFields
+          draft={splitDraft}
+          totalCents={totalCents}
+          categories={kindCategories}
+          showProblem={showSplitProblem}
+          onAdd={() => split.add(splitDraft.remainingCents)}
+          onRemove={split.remove}
+          onUpdate={split.update}
+          onStop={split.stop}
+        />
+      ) : (
+        <div className="field">
+          <span className="field-label-row">
+            <span id="editor-category">{t('transactions.category')}</span>
+            <button
+              className="link-button"
+              type="button"
+              disabled={totalCents === 0}
+              onClick={() => split.start(totalCents, categoryId)}
+            >
+              <Split size={13} aria-hidden="true" />
+              {t('split.start')}
+            </button>
+          </span>
+          <select
+            className="select"
+            aria-labelledby="editor-category"
+            value={kindCategories.some((category) => category.id === categoryId) ? categoryId : ''}
+            onChange={(event) => setCategoryId(event.target.value)}
+          >
+            <option value="">{t('category.none')}</option>
+            {kindCategories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      <CustomFieldInputs
+        fields={fields}
+        values={fieldValues}
+        invalidFieldId={invalidFieldId}
+        onChange={(fieldId, value) => {
+          setInvalidFieldId(null);
+          setFieldDraft((current) => ({ ...current, [fieldId]: value }));
+        }}
+      />
       <label className="field">
         <span>{t('transactions.account')}</span>
         <select

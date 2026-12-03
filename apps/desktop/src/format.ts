@@ -36,3 +36,7 @@ export function centsToInput(cents: number, locale: string): string {
   const value = (Math.abs(cents) / 100).toFixed(2);
   return locale === 'pt-BR' ? value.replace('.', ',') : value;
 }
+
+export function customValueToInput(type: string, stored: string, locale: string): string {
+  return type === 'number' && locale === 'pt-BR' ? stored.replace('.', ',') : stored;
+}

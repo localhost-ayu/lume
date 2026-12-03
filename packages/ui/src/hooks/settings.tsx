@@ -1,5 +1,11 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
 import { createTranslator, type Locale, type Translate } from '../i18n/translate';
+import {
+  defaultTransactionColumns,
+  normalizeColumns,
+  type TransactionColumn,
+} from '../layout/columns';
+import { defaultDashboardWidgets, normalizeWidgets, type DashboardWidget } from '../layout/widgets';
 import { defaultThemeSettings, type ThemeSettings } from '../theme/theme';
 import { useLiveQuery, useStore } from './store';
 
@@ -8,6 +14,10 @@ export type AppSettings = {
   locale: Locale;
   monthStartDay: number;
   onboardedAt: string | null;
+  closedMonths: string[];
+  transactionColumns: TransactionColumn[];
+  dashboardWidgets: DashboardWidget[];
+  checkForUpdates: boolean;
 };
 
 export const defaultAppSettings: AppSettings = {
@@ -15,6 +25,10 @@ export const defaultAppSettings: AppSettings = {
   locale: 'pt-BR',
   monthStartDay: 1,
   onboardedAt: null,
+  closedMonths: [],
+  transactionColumns: defaultTransactionColumns,
+  dashboardWidgets: defaultDashboardWidgets,
+  checkForUpdates: true,
 };
 
 export function mergeSettings(stored: Record<string, unknown>): AppSettings {
@@ -22,6 +36,8 @@ export function mergeSettings(stored: Record<string, unknown>): AppSettings {
     ...defaultAppSettings,
     ...(stored as Partial<AppSettings>),
     theme: { ...defaultThemeSettings, ...(stored.theme as Partial<ThemeSettings> | undefined) },
+    transactionColumns: normalizeColumns(stored.transactionColumns),
+    dashboardWidgets: normalizeWidgets(stored.dashboardWidgets),
   };
 }
 

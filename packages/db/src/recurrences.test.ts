@@ -1,0 +1,129 @@
+import { createUlid } from '@lume/core';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { SqlDriver } from './driver';
+import { migrate } from './migrations';
+import { createStore, ensureDeviceId, type LumeStore } from './store';
+import { createNodeDriver } from './testing/nodeDriver';
+
+let driver: SqlDriver & { close(): void };
+let store: LumeStore;
+let clock: number;
+let accountId: string;
+
+beforeEach(async () => {
+  driver = createNodeDriver();
+  await migrate(driver);
+  clock = Date.UTC(2026, 11, 3, 12);
+  const deviceId = await ensureDeviceId(driver, () => 'device-a');
+  store = createStore(driver, {
+    deviceId,
+    now: () => new Date(clock++).toISOString(),
+    newId: () => createUlid(clock++),
+  });
+  accountId = await store.accounts.create({ name: 'Cartão', kind: 'credit_card' });
+});
+
+afterEach(() => driver.close());
+
+async function spend(occurredOn: string, amountCents = -5590, description = 'Netflix') {
+  return store.transactions.create({
+    accountId,
+    categoryId: null,
+    occurredOn,
+    amountCents,
+    description,
+  });
+}
+
+async function recurrenceOf(transactionId: string) {
+  const [row] = await driver.select<{ recurrence_id: string | null }>(
+    'SELECT recurrence_id FROM transactions WHERE id = ?',
+    [transactionId],
+  );
+  return row?.recurrence_id ?? null;
+}
+
+describe('recurrences', () => {
+  it('suggests a monthly recurrence and links its transactions when accepted', async () => {
+    const ids = [await spend('2026-09-05'), await spend('2026-10-05'), await spend('2026-11-05')];
+    await spend('2026-11-20', -1200, 'Padaria');
+    const [candidate, ...rest] = await store.recurrences.candidates('2026-12-01');
+    expect(rest).toEqual([]);
+    expect(candidate).toMatchObject({
+      merchantKey: 'netflix',
+      cadence: 'monthly',
+      nextExpectedOn: '2026-12-05',
+    });
+
+    const recurrenceId = await store.recurrences.accept(candidate!);
+    expect(await Promise.all(ids.map(recurrenceOf))).toEqual([
+      recurrenceId,
+      recurrenceId,
+      recurrenceId,
+    ]);
+    expect(await store.recurrences.candidates('2026-12-01')).toEqual([]);
+    expect((await store.recurrences.list())[0]).toMatchObject({ status: 'active' });
+  });
+
+  it('does not suggest again after dismissing', async () => {
+    await spend('2026-09-05');
+    await spend('2026-10-05');
+    await spend('2026-11-05');
+    const [candidate] = await store.recurrences.candidates('2026-12-01');
+    await store.recurrences.dismiss(candidate!);
+    expect(await store.recurrences.candidates('2026-12-01')).toEqual([]);
+    expect(await store.recurrences.list()).toEqual([]);
+  });
+
+  it('skips candidates that stopped a long time ago', async () => {
+    await spend('2026-01-05');
+    await spend('2026-02-05');
+    await spend('2026-03-05');
+    expect(await store.recurrences.candidates('2026-12-01')).toEqual([]);
+  });
+
+  it('links a new matching transaction and moves the expectation forward', async () => {
+    await spend('2026-09-05');
+    await spend('2026-10-05');
+    await spend('2026-11-05');
+    const [candidate] = await store.recurrences.candidates('2026-12-01');
+    const recurrenceId = await store.recurrences.accept(candidate!);
+
+    const december = await spend('2026-12-07', -5990);
+    expect(await recurrenceOf(december)).toBe(recurrenceId);
+    expect((await store.recurrences.list())[0]?.nextExpectedOn).toBe('2027-01-07');
+    expect(await recurrenceOf(await spend('2026-12-08', -5990, 'Spotify'))).toBeNull();
+  });
+
+  it('reports overdue expectations, skips a period and pauses', async () => {
+    await spend('2026-09-05');
+    await spend('2026-10-05');
+    await spend('2026-11-05');
+    const [candidate] = await store.recurrences.candidates('2026-12-01');
+    const id = await store.recurrences.accept(candidate!);
+
+    expect(await store.recurrences.overdue('2026-12-12')).toEqual([]);
+    expect((await store.recurrences.overdue('2026-12-13')).map((r) => r.id)).toEqual([id]);
+
+    await store.recurrences.skip(id);
+    expect(await store.recurrences.overdue('2026-12-13')).toEqual([]);
+
+    await store.recurrences.setStatus(id, 'paused', '2027-03-20');
+    expect(await store.recurrences.overdue('2027-03-20')).toEqual([]);
+    await store.recurrences.setStatus(id, 'active', '2027-03-20');
+    const [active] = await store.recurrences.list();
+    expect(active?.nextExpectedOn).toBe('2027-04-05');
+  });
+
+  it('logs recurrence writes in the change log', async () => {
+    await spend('2026-09-05');
+    await spend('2026-10-05');
+    await spend('2026-11-05');
+    const [candidate] = await store.recurrences.candidates('2026-12-01');
+    await store.recurrences.accept(candidate!);
+    const changes = await driver.select<{ entity: string }>(
+      "SELECT entity FROM changes WHERE entity = 'recurrences'",
+    );
+    expect(changes).toHaveLength(1);
+  });
+});

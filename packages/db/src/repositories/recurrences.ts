@@ -1,0 +1,262 @@
+import {
+  addDays,
+  detectRecurrences,
+  isOverdue,
+  matchesExpectation,
+  nextOccurrence,
+  recurrenceKey,
+  type Cadence,
+  type Cents,
+  type IsoDate,
+  type RecurrenceCandidate,
+} from '@lume/core';
+import type { SqlDriver, Statement } from '../driver';
+import type { RepositoryDeps } from '../store';
+import { insertRow, updateRow, type WriteContext } from '../sync';
+
+export type RecurrenceStatus = 'active' | 'paused' | 'ended' | 'dismissed';
+
+export type Recurrence = {
+  id: string;
+  description: string;
+  merchantKey: string;
+  accountId: string;
+  categoryId: string | null;
+  expectedAmountCents: Cents;
+  toleranceCents: Cents;
+  cadence: Cadence;
+  nextExpectedOn: IsoDate;
+  status: RecurrenceStatus;
+  createdAt: string;
+};
+
+type RecurrenceRow = {
+  id: string;
+  description: string;
+  merchant_key: string;
+  account_id: string;
+  category_id: string | null;
+  expected_amount_cents: number;
+  tolerance_cents: number;
+  cadence: Cadence;
+  next_expected_on: string;
+  status: RecurrenceStatus;
+  created_at: string;
+};
+
+function toRecurrence(row: RecurrenceRow): Recurrence {
+  return {
+    id: row.id,
+    description: row.description,
+    merchantKey: row.merchant_key,
+    accountId: row.account_id,
+    categoryId: row.category_id,
+    expectedAmountCents: row.expected_amount_cents,
+    toleranceCents: row.tolerance_cents,
+    cadence: row.cadence,
+    nextExpectedOn: row.next_expected_on,
+    status: row.status,
+    createdAt: row.created_at,
+  };
+}
+
+const detectionWindowDays = 430;
+
+async function activeRecurrences(driver: SqlDriver, accountId: string): Promise<Recurrence[]> {
+  const rows = await driver.select<RecurrenceRow>(
+    `SELECT * FROM recurrences
+     WHERE deleted_at IS NULL AND status = 'active' AND account_id = ?`,
+    [accountId],
+  );
+  return rows.map(toRecurrence);
+}
+
+export type LinkableTransaction = {
+  accountId: string;
+  merchantKey: string | null;
+  occurredOn: IsoDate;
+  amountCents: Cents;
+};
+
+export async function linkToRecurrences(
+  driver: SqlDriver,
+  context: WriteContext,
+  transactions: readonly LinkableTransaction[],
+): Promise<{ recurrenceIds: (string | null)[]; statements: Statement[] }> {
+  const byAccount = new Map<string, Recurrence[]>();
+  for (const accountId of new Set(transactions.map((transaction) => transaction.accountId))) {
+    byAccount.set(accountId, await activeRecurrences(driver, accountId));
+  }
+  const recurrenceIds = transactions.map((transaction) => {
+    if (!transaction.merchantKey) {
+      return null;
+    }
+    const recurrence = byAccount.get(transaction.accountId)?.find((candidate) =>
+      matchesExpectation(candidate, {
+        ...transaction,
+        merchantKey: transaction.merchantKey ?? '',
+      }),
+    );
+    if (!recurrence) {
+      return null;
+    }
+    const next = nextOccurrence(transaction.occurredOn, recurrence.cadence);
+    if (next > recurrence.nextExpectedOn) {
+      recurrence.nextExpectedOn = next;
+    }
+    return recurrence.id;
+  });
+  const touched = new Set(recurrenceIds.filter((id): id is string => id !== null));
+  const statements = [...byAccount.values()]
+    .flat()
+    .filter((recurrence) => touched.has(recurrence.id))
+    .flatMap((recurrence) =>
+      updateRow(
+        'recurrences',
+        recurrence.id,
+        { next_expected_on: recurrence.nextExpectedOn },
+        context,
+      ),
+    );
+  return { recurrenceIds, statements };
+}
+
+export function recurrencesRepository({ driver, context, write }: RepositoryDeps) {
+  async function byId(id: string): Promise<Recurrence | null> {
+    const [row] = await driver.select<RecurrenceRow>(
+      'SELECT * FROM recurrences WHERE id = ? AND deleted_at IS NULL',
+      [id],
+    );
+    return row ? toRecurrence(row) : null;
+  }
+
+  function insertCandidate(
+    candidate: RecurrenceCandidate,
+    status: RecurrenceStatus,
+    id: string,
+  ): Statement[] {
+    return insertRow(
+      'recurrences',
+      {
+        id,
+        description: candidate.description,
+        merchant_key: candidate.merchantKey,
+        account_id: candidate.accountId,
+        category_id: candidate.categoryId,
+        expected_amount_cents: candidate.expectedAmountCents,
+        tolerance_cents: candidate.toleranceCents,
+        cadence: candidate.cadence,
+        next_expected_on: candidate.nextExpectedOn,
+        status,
+      },
+      context,
+    );
+  }
+
+  return {
+    async list(): Promise<Recurrence[]> {
+      const rows = await driver.select<RecurrenceRow>(
+        `SELECT * FROM recurrences
+         WHERE deleted_at IS NULL AND status IN ('active', 'paused')
+         ORDER BY next_expected_on, description`,
+      );
+      return rows.map(toRecurrence);
+    },
+
+    async candidates(today: IsoDate): Promise<RecurrenceCandidate[]> {
+      const [samples, known] = await Promise.all([
+        driver.select<{
+          id: string;
+          account_id: string;
+          merchant_key: string;
+          description: string;
+          category_id: string | null;
+          occurred_on: string;
+          amount_cents: number;
+        }>(
+          `SELECT id, account_id, merchant_key, description, category_id, occurred_on, amount_cents
+           FROM transactions
+           WHERE deleted_at IS NULL AND recurrence_id IS NULL AND transfer_pair_id IS NULL
+             AND merchant_key IS NOT NULL AND merchant_key <> '' AND occurred_on >= ?`,
+          [addDays(today, -detectionWindowDays)],
+        ),
+        driver.select<{ account_id: string; merchant_key: string; expected_amount_cents: number }>(
+          `SELECT account_id, merchant_key, expected_amount_cents FROM recurrences
+           WHERE deleted_at IS NULL`,
+        ),
+      ]);
+      const knownKeys = new Set(
+        known.map((row) =>
+          recurrenceKey(row.account_id, row.merchant_key, row.expected_amount_cents),
+        ),
+      );
+      return detectRecurrences(
+        samples.map((row) => ({
+          id: row.id,
+          accountId: row.account_id,
+          merchantKey: row.merchant_key,
+          description: row.description,
+          categoryId: row.category_id,
+          occurredOn: row.occurred_on,
+          amountCents: row.amount_cents,
+        })),
+        knownKeys,
+      ).filter((candidate) => !isOverdue(candidate, today));
+    },
+
+    async accept(candidate: RecurrenceCandidate): Promise<string> {
+      const id = context.newId();
+      await write([
+        ...insertCandidate(candidate, 'active', id),
+        ...candidate.transactionIds.flatMap((transactionId) =>
+          updateRow('transactions', transactionId, { recurrence_id: id }, context),
+        ),
+      ]);
+      return id;
+    },
+
+    async dismiss(candidate: RecurrenceCandidate): Promise<void> {
+      await write(insertCandidate(candidate, 'dismissed', context.newId()));
+    },
+
+    async overdue(today: IsoDate): Promise<Recurrence[]> {
+      const rows = await driver.select<RecurrenceRow>(
+        `SELECT * FROM recurrences
+         WHERE deleted_at IS NULL AND status = 'active' AND next_expected_on <= ?
+         ORDER BY next_expected_on`,
+        [today],
+      );
+      return rows.map(toRecurrence).filter((recurrence) => isOverdue(recurrence, today));
+    },
+
+    async skip(id: string): Promise<void> {
+      const recurrence = await byId(id);
+      if (recurrence) {
+        await write(
+          updateRow(
+            'recurrences',
+            id,
+            { next_expected_on: nextOccurrence(recurrence.nextExpectedOn, recurrence.cadence) },
+            context,
+          ),
+        );
+      }
+    },
+
+    async setStatus(
+      id: string,
+      status: Exclude<RecurrenceStatus, 'dismissed'>,
+      today: IsoDate,
+    ): Promise<void> {
+      const recurrence = await byId(id);
+      if (!recurrence) {
+        return;
+      }
+      let next = recurrence.nextExpectedOn;
+      while (status === 'active' && isOverdue({ ...recurrence, nextExpectedOn: next }, today)) {
+        next = nextOccurrence(next, recurrence.cadence);
+      }
+      await write(updateRow('recurrences', id, { status, next_expected_on: next }, context));
+    },
+  };
+}

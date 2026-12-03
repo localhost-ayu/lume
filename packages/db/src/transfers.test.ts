@@ -1,0 +1,89 @@
+import { createUlid } from '@lume/core';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { SqlDriver } from './driver';
+import { migrate } from './migrations';
+import { createStore, ensureDeviceId, type LumeStore } from './store';
+import { createNodeDriver } from './testing/nodeDriver';
+
+let driver: SqlDriver & { close(): void };
+let store: LumeStore;
+let clock: number;
+let checking: string;
+let card: string;
+
+beforeEach(async () => {
+  driver = createNodeDriver();
+  await migrate(driver);
+  clock = Date.UTC(2026, 11, 3, 12);
+  const deviceId = await ensureDeviceId(driver, () => 'device-a');
+  store = createStore(driver, {
+    deviceId,
+    now: () => new Date(clock++).toISOString(),
+    newId: () => createUlid(clock++),
+  });
+  await store.categories.seedDefaults({});
+  checking = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+  card = await store.accounts.create({ name: 'Cartão', kind: 'credit_card' });
+});
+
+afterEach(() => driver.close());
+
+async function add(
+  accountId: string,
+  occurredOn: string,
+  amountCents: number,
+  description: string,
+) {
+  const [category] = await store.categories.list();
+  return store.transactions.create({
+    accountId,
+    categoryId: category?.id ?? null,
+    occurredOn,
+    amountCents,
+    description,
+  });
+}
+
+describe('transfers', () => {
+  it('suggests, pairs and unpairs a card bill payment', async () => {
+    const bill = await add(checking, '2026-11-10', -85000, 'Pagamento de fatura');
+    const payment = await add(card, '2026-11-11', 85000, 'Pagamento recebido');
+    await add(card, '2026-11-11', 85000, 'Outra coisa no mesmo cartão');
+
+    const [suggestion, ...rest] = await store.transfers.suggestions('2026-12-01');
+    expect(suggestion).toMatchObject({
+      outgoingId: bill,
+      outgoing: { accountId: checking, description: 'Pagamento de fatura' },
+      incoming: { accountId: card },
+    });
+    expect(rest).toEqual([]);
+
+    await store.transfers.pair(bill, suggestion!.incomingId);
+    const transactions = await store.transactions.list();
+    const paired = transactions.filter((transaction) => transaction.isTransfer);
+    expect(paired.map((transaction) => transaction.id).sort()).toEqual(
+      [bill, suggestion!.incomingId].sort(),
+    );
+    expect(paired.every((transaction) => transaction.categoryId === null)).toBe(true);
+    expect((await store.transfers.counterpart(bill))?.accountId).toBe(card);
+    expect(await store.transactions.listUncategorized()).toHaveLength(0);
+
+    await store.transfers.unpair(bill);
+    expect((await store.transactions.list()).some((transaction) => transaction.isTransfer)).toBe(
+      false,
+    );
+    expect(await store.transfers.counterpart(bill)).toBeNull();
+    expect(payment).toBeTruthy();
+  });
+
+  it('hides dismissed suggestions and old transactions', async () => {
+    const bill = await add(checking, '2026-11-10', -85000, 'Pagamento de fatura');
+    const payment = await add(card, '2026-11-10', 85000, 'Pagamento recebido');
+    await store.transfers.dismiss({ outgoingId: bill, incomingId: payment });
+    expect(await store.transfers.suggestions('2026-12-01')).toEqual([]);
+
+    await add(checking, '2026-01-10', -100, 'Antiga');
+    await add(card, '2026-01-10', 100, 'Antiga');
+    expect(await store.transfers.suggestions('2026-12-01')).toEqual([]);
+  });
+});

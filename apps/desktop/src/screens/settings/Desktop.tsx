@@ -14,7 +14,12 @@ import {
 import { Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { ThemePicker } from '../ThemePicker';
+import { ColumnsSection } from './ColumnsSection';
+import { CustomFieldsSection } from './CustomFieldsSection';
+import { DataSection } from './DataSection';
+import { RecurrencesSection } from './RecurrencesSection';
 import { RulesSection } from './RulesSection';
+import { ThemeEditorSection } from './ThemeEditor';
 
 const modes: ThemeMode[] = ['system', 'light', 'dark'];
 const densities: Density[] = ['dense', 'comfortable'];
@@ -78,18 +83,23 @@ export function SettingsDesktop() {
           </Row>
           <h3 className="panel-title">{t('settings.lightTheme')}</h3>
           <ThemePicker
-            presets={themePresets.filter((preset) => preset.scheme === 'light')}
+            presets={[...themePresets, ...theme.customThemes].filter(
+              (preset) => preset.scheme === 'light',
+            )}
             selectedId={theme.lightPresetId}
             glow={theme.glow}
             onSelect={(preset) => void update('theme', { ...theme, lightPresetId: preset.id })}
           />
           <h3 className="panel-title">{t('settings.darkTheme')}</h3>
           <ThemePicker
-            presets={themePresets.filter((preset) => preset.scheme === 'dark')}
+            presets={[...themePresets, ...theme.customThemes].filter(
+              (preset) => preset.scheme === 'dark',
+            )}
             selectedId={theme.darkPresetId}
             glow={theme.glow}
             onSelect={(preset) => void update('theme', { ...theme, darkPresetId: preset.id })}
           />
+          <ThemeEditorSection />
           <Row label={t('settings.glow')}>
             <label className="switch">
               <input
@@ -97,6 +107,18 @@ export function SettingsDesktop() {
                 aria-label={t('settings.glow')}
                 checked={theme.glow}
                 onChange={(event) => void update('theme', { ...theme, glow: event.target.checked })}
+              />
+            </label>
+          </Row>
+          <Row label={t('settings.glass')}>
+            <label className="switch">
+              <input
+                type="checkbox"
+                aria-label={t('settings.glass')}
+                checked={theme.glass}
+                onChange={(event) =>
+                  void update('theme', { ...theme, glass: event.target.checked })
+                }
               />
             </label>
           </Row>
@@ -153,9 +175,27 @@ export function SettingsDesktop() {
           </Row>
         </section>
 
+        <section>
+          <h2>{t('settings.updates')}</h2>
+          <Row label={t('settings.updates.check')}>
+            <label className="switch">
+              <input
+                type="checkbox"
+                aria-label={t('settings.updates.check')}
+                checked={settings.checkForUpdates}
+                onChange={(event) => void update('checkForUpdates', event.target.checked)}
+              />
+            </label>
+          </Row>
+        </section>
+
         <AccountsSection />
         <CategoriesSection />
+        <CustomFieldsSection />
+        <ColumnsSection />
         <RulesSection />
+        <RecurrencesSection />
+        <DataSection />
 
         <section>
           <h2>{t('settings.shortcuts')}</h2>
@@ -175,7 +215,9 @@ export function SettingsDesktop() {
             <dt>
               <span className="kbd">Ctrl+Enter</span>
             </dt>
-            <dd>{t('shortcut.confirmImport')}</dd>
+            <dd>
+              {t('shortcut.confirmImport')} / {t('shortcut.closeMonth')}
+            </dd>
             <dt>
               <span className="kbd">[</span> <span className="kbd">]</span>
             </dt>

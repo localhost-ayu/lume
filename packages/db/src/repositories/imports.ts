@@ -13,6 +13,7 @@ import type { SqlValue, Statement } from '../driver';
 import type { RepositoryDeps } from '../store';
 import { insertRow, merchantMemoryStatements, softDeleteRow, updateRow } from '../sync';
 import { categoriesRepository } from './categories';
+import { linkToRecurrences } from './recurrences';
 import { rulesRepository } from './rules';
 import { settingsRepository } from './settings';
 
@@ -375,6 +376,7 @@ export function importsRepository(deps: RepositoryDeps) {
       if (!batch || batch.status !== 'staged') {
         throw new Error(`Batch ${batchId} is not staged`);
       }
+      await deps.backup();
       const existing = await driver.select<{
         external_id: string | null;
         dedupe_hash: string | null;
@@ -390,8 +392,18 @@ export function importsRepository(deps: RepositoryDeps) {
           row.status === 'new' &&
           !(row.external_id ? externalIds.has(row.external_id) : hashes.has(row.dedupe_hash)),
       );
+      const links = await linkToRecurrences(
+        driver,
+        context,
+        rows.map((row) => ({
+          accountId: batch.account_id,
+          merchantKey: row.merchant_key,
+          occurredOn: row.occurred_on,
+          amountCents: row.amount_cents,
+        })),
+      );
       const statements: Statement[] = [];
-      for (const row of rows) {
+      for (const [index, row] of rows.entries()) {
         const transactionId = context.newId();
         statements.push(
           ...insertRow(
@@ -410,6 +422,7 @@ export function importsRepository(deps: RepositoryDeps) {
               import_batch_id: batchId,
               external_id: row.external_id,
               dedupe_hash: row.dedupe_hash,
+              recurrence_id: links.recurrenceIds[index] ?? null,
             },
             context,
           ),
@@ -445,6 +458,7 @@ export function importsRepository(deps: RepositoryDeps) {
           );
         }
       }
+      statements.push(...links.statements);
       statements.push({
         sql: `UPDATE import_batches SET status = 'committed', committed_at = ? WHERE id = ?`,
         params: [context.now(), batchId],

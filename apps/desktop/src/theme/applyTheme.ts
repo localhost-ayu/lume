@@ -14,6 +14,7 @@ export function applyTheme(settings: ThemeSettings, systemPrefersDark: boolean) 
   const variables = themeVariables(preset, settings);
   writeVariables(variables);
   document.documentElement.dataset.reduceMotion = String(settings.reduceMotion);
+  document.documentElement.dataset.glass = String(settings.glass);
   try {
     localStorage.setItem(cacheKey, JSON.stringify(variables));
   } catch {

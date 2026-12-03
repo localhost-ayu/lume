@@ -27,3 +27,7 @@ Repository layout:
 - `packages/importers` — bank statement parsers
 - `packages/ui` — shared components, tokens and themes
 - `packages/db` — migrations and typed repositories
+
+## License
+
+Lume is free software under the [GNU General Public License v3.0](LICENSE).

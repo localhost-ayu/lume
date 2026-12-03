@@ -1,6 +1,7 @@
 import { normalizeText } from '@lume/core';
 import type { Transaction } from '@lume/db';
 import {
+  columnTemplate,
   Money,
   useAccountLookup,
   useCategoryLookup,
@@ -8,12 +9,14 @@ import {
   useStore,
   useTransactions,
   VirtualList,
+  type TransactionColumn,
 } from '@lume/ui';
 import { Plus, Upload } from 'lucide-react';
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { formatDate } from '../../format';
 import { useToast } from '../../shell/useToast';
 import { TransactionEditor } from './TransactionEditor';
+import { CategoryLabel } from '../CategoryLabel';
 
 const rowHeights = { dense: 32, comfortable: 44 } as const;
 
@@ -86,17 +89,61 @@ export function TransactionsDesktop({
     }
   }
 
+  const columns = settings.transactionColumns;
   const header = (
     <div className="tx-row tx-head" role="row">
-      <span role="columnheader">{t('transactions.date')}</span>
-      <span role="columnheader">{t('transactions.description')}</span>
-      <span role="columnheader">{t('transactions.category')}</span>
-      <span role="columnheader">{t('transactions.account')}</span>
-      <span role="columnheader" className="tx-amount">
-        {t('transactions.amount')}
-      </span>
+      {columns.map((column) => (
+        <span
+          key={column}
+          role="columnheader"
+          className={column === 'amount' ? 'tx-amount' : undefined}
+        >
+          {t(`transactions.${column}`)}
+        </span>
+      ))}
     </div>
   );
+
+  function cell(transaction: Transaction, column: TransactionColumn) {
+    switch (column) {
+      case 'date':
+        return (
+          <span key={column} className="tx-date" role="gridcell">
+            {formatDate(transaction.occurredOn, settings.locale)}
+          </span>
+        );
+      case 'description':
+        return (
+          <span key={column} className="tx-description" role="gridcell">
+            {transaction.description || t('transactions.noDescription')}
+          </span>
+        );
+      case 'category':
+        return (
+          <span key={column} className="tx-category" role="gridcell">
+            <CategoryLabel transaction={transaction} categories={categories} />
+          </span>
+        );
+      case 'account':
+        return (
+          <span key={column} className="muted" role="gridcell">
+            {accounts.get(transaction.accountId)?.name}
+          </span>
+        );
+      case 'notes':
+        return (
+          <span key={column} className="muted" role="gridcell">
+            {transaction.notes}
+          </span>
+        );
+      case 'amount':
+        return (
+          <span key={column} role="gridcell" className="tx-amount">
+            <Money cents={transaction.amountCents} signed />
+          </span>
+        );
+    }
+  }
 
   return (
     <div className="page page-fill">
@@ -131,7 +178,8 @@ export function TransactionsDesktop({
           </div>
         ) : (
           <div
-            className="tx-table panel"
+            className="tx-table tx-list panel"
+            style={{ '--tx-columns': columnTemplate(columns) } as CSSProperties}
             role="grid"
             aria-label={t('transactions.title')}
             aria-busy={loading}
@@ -150,9 +198,6 @@ export function TransactionsDesktop({
                 getKey={(transaction) => transaction.id}
                 scrollToIndex={selectedIndex}
                 renderRow={(transaction) => {
-                  const category = transaction.categoryId
-                    ? categories.get(transaction.categoryId)
-                    : null;
                   return (
                     <div
                       className="tx-row"
@@ -161,24 +206,7 @@ export function TransactionsDesktop({
                       onClick={() => setSelectedId(transaction.id)}
                       onDoubleClick={() => setEditingId(transaction.id)}
                     >
-                      <span className="tx-date" role="gridcell">
-                        {formatDate(transaction.occurredOn, settings.locale)}
-                      </span>
-                      <span className="tx-description" role="gridcell">
-                        {transaction.description || t('transactions.noDescription')}
-                      </span>
-                      <span className="tx-category" role="gridcell">
-                        {category && (
-                          <span className="category-dot" style={{ background: category.color }} />
-                        )}
-                        {category?.name ?? t('category.none')}
-                      </span>
-                      <span className="muted" role="gridcell">
-                        {accounts.get(transaction.accountId)?.name}
-                      </span>
-                      <span role="gridcell" className="tx-amount">
-                        <Money cents={transaction.amountCents} signed />
-                      </span>
+                      {columns.map((column) => cell(transaction, column))}
                     </div>
                   );
                 }}

@@ -1,0 +1,68 @@
+import {
+  isRequiredColumn,
+  moveColumn,
+  toggleColumn,
+  transactionColumns,
+  useSettings,
+} from '@lume/ui';
+import { ArrowDown, ArrowUp } from 'lucide-react';
+
+export function ColumnsSection() {
+  const { t, settings, update } = useSettings();
+  const visible = settings.transactionColumns;
+  const hidden = transactionColumns.filter((column) => !visible.includes(column));
+
+  return (
+    <section>
+      <h2>{t('settings.columns')}</h2>
+      <p className="muted">{t('settings.columns.hint')}</p>
+      <ul className="list-editor">
+        {[...visible, ...hidden].map((column) => {
+          const shown = visible.includes(column);
+          const index = visible.indexOf(column);
+          const name = t(`transactions.${column}`);
+          return (
+            <li key={column} data-enabled={shown}>
+              <label className="switch">
+                <input
+                  type="checkbox"
+                  aria-label={t('settings.columns.show', { name })}
+                  checked={shown}
+                  disabled={isRequiredColumn(column)}
+                  onChange={() => void update('transactionColumns', toggleColumn(visible, column))}
+                />
+              </label>
+              <span className="theme-name">{name}</span>
+              {shown && (
+                <>
+                  <button
+                    className="icon-button"
+                    type="button"
+                    aria-label={t('settings.columns.left', { name })}
+                    disabled={index === 0}
+                    onClick={() =>
+                      void update('transactionColumns', moveColumn(visible, column, -1))
+                    }
+                  >
+                    <ArrowUp size={15} aria-hidden="true" />
+                  </button>
+                  <button
+                    className="icon-button"
+                    type="button"
+                    aria-label={t('settings.columns.right', { name })}
+                    disabled={index === visible.length - 1}
+                    onClick={() =>
+                      void update('transactionColumns', moveColumn(visible, column, 1))
+                    }
+                  >
+                    <ArrowDown size={15} aria-hidden="true" />
+                  </button>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

@@ -1,11 +1,13 @@
 import { daysInRange, isInRange, type DateRange, type IsoDate } from './dates';
 import type { Cents } from './money';
+import type { SplitPart } from './splits';
 
 export type SummaryTransaction = {
   amountCents: Cents;
   occurredOn: IsoDate;
   categoryId: string | null;
   isTransfer?: boolean;
+  splits?: readonly SplitPart[];
 };
 
 export type CategoryTotal = {
@@ -30,7 +32,10 @@ export type MonthSummary = {
   daily: DailyBalance[];
 };
 
-function addToCategory(totals: Map<string | null, CategoryTotal>, transaction: SummaryTransaction) {
+function addToCategory(
+  totals: Map<string | null, CategoryTotal>,
+  transaction: { categoryId: string | null; amountCents: Cents },
+) {
   const current = totals.get(transaction.categoryId) ?? {
     categoryId: transaction.categoryId,
     totalCents: 0,
@@ -39,6 +44,13 @@ function addToCategory(totals: Map<string | null, CategoryTotal>, transaction: S
   current.totalCents += Math.abs(transaction.amountCents);
   current.count += 1;
   totals.set(transaction.categoryId, current);
+}
+
+function addParts(totals: Map<string | null, CategoryTotal>, transaction: SummaryTransaction) {
+  const parts = transaction.splits?.length ? transaction.splits : [transaction];
+  for (const part of parts) {
+    addToCategory(totals, part);
+  }
 }
 
 function sortedTotals(totals: Map<string | null, CategoryTotal>): CategoryTotal[] {
@@ -63,10 +75,10 @@ export function summarizeMonth(
     transactionCount += 1;
     if (transaction.amountCents < 0) {
       expenseCents += -transaction.amountCents;
-      addToCategory(expenses, transaction);
+      addParts(expenses, transaction);
     } else {
       incomeCents += transaction.amountCents;
-      addToCategory(income, transaction);
+      addParts(income, transaction);
     }
     netByDay.set(
       transaction.occurredOn,

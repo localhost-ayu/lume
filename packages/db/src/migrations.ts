@@ -154,6 +154,66 @@ export const migrations: readonly Migration[] = [
       `CREATE INDEX transactions_import_batch ON transactions (import_batch_id)`,
     ],
   },
+  {
+    version: 3,
+    name: 'recurrences',
+    statements: [
+      `CREATE TABLE recurrences (
+        id TEXT PRIMARY KEY,
+        description TEXT NOT NULL,
+        merchant_key TEXT NOT NULL,
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        category_id TEXT REFERENCES categories(id),
+        expected_amount_cents INTEGER NOT NULL,
+        tolerance_cents INTEGER NOT NULL,
+        cadence TEXT NOT NULL CHECK (cadence IN ('weekly', 'monthly', 'yearly')),
+        next_expected_on TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active', 'paused', 'ended', 'dismissed')),
+        ${syncColumns}
+      )`,
+      `ALTER TABLE transactions ADD COLUMN recurrence_id TEXT REFERENCES recurrences(id)`,
+      `CREATE INDEX transactions_recurrence ON transactions (recurrence_id)`,
+      `CREATE INDEX transactions_merchant ON transactions (account_id, merchant_key)`,
+    ],
+  },
+  {
+    version: 4,
+    name: 'transaction splits',
+    statements: [
+      `CREATE TABLE transaction_splits (
+        id TEXT PRIMARY KEY,
+        transaction_id TEXT NOT NULL REFERENCES transactions(id),
+        category_id TEXT REFERENCES categories(id),
+        amount_cents INTEGER NOT NULL,
+        ${syncColumns}
+      )`,
+      `CREATE INDEX transaction_splits_transaction ON transaction_splits (transaction_id)`,
+    ],
+  },
+  {
+    version: 5,
+    name: 'custom fields',
+    statements: [
+      `CREATE TABLE custom_fields (
+        id TEXT PRIMARY KEY,
+        entity TEXT NOT NULL CHECK (entity IN ('transaction')),
+        name TEXT NOT NULL,
+        type TEXT NOT NULL CHECK (type IN ('text', 'number', 'date', 'select')),
+        options_json TEXT NOT NULL DEFAULT '[]',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        ${syncColumns}
+      )`,
+      `CREATE TABLE custom_field_values (
+        id TEXT PRIMARY KEY,
+        field_id TEXT NOT NULL REFERENCES custom_fields(id),
+        entity_id TEXT NOT NULL,
+        value TEXT NOT NULL,
+        ${syncColumns}
+      )`,
+      `CREATE INDEX custom_field_values_entity ON custom_field_values (entity_id)`,
+      `CREATE INDEX custom_field_values_field ON custom_field_values (field_id, entity_id)`,
+    ],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (

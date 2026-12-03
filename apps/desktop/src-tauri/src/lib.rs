@@ -1,10 +1,13 @@
 mod database;
+mod exports;
 
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             app.manage(database::Database::open(&dir)?);
@@ -13,7 +16,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             database::db_select,
             database::db_batch,
-            database::db_backup
+            database::db_backup,
+            exports::save_export
         ])
         .run(tauri::generate_context!())
         .expect("error while running Lume");
