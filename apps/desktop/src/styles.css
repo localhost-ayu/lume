@@ -280,13 +280,17 @@ p {
 }
 
 .rail-mark {
-  width: 28px;
-  height: 28px;
+  display: inline-grid;
   margin-bottom: 20px;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 50% 50%, var(--color-text) 0 32%, transparent 34%),
-    radial-gradient(circle, var(--color-accent) 0%, transparent 70%);
+}
+
+.moon-mark-halo {
+  fill: var(--color-accent);
+  opacity: 0.16;
+}
+
+.moon-mark-body {
+  fill: var(--color-accent);
 }
 
 .rail-link {
@@ -1911,8 +1915,8 @@ p {
 :root[data-glass='true'] .overlay,
 :root[data-glass='true'] .theme-editor,
 :root[data-glass='true'] .restore-confirm {
-  background: color-mix(in srgb, var(--color-surface) 62%, transparent);
-  backdrop-filter: blur(18px) saturate(150%);
+  background: color-mix(in srgb, var(--color-surface) var(--glass-opacity, 62%), transparent);
+  backdrop-filter: blur(var(--glass-blur, 18px)) saturate(150%);
   border-color: color-mix(in srgb, var(--color-text) 12%, transparent);
 }
 
@@ -2078,4 +2082,9 @@ p {
 
 .widget[data-editing] .panel-title {
   padding-right: 128px;
+}
+
+.range {
+  width: 180px;
+  accent-color: var(--color-accent);
 }

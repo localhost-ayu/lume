@@ -437,6 +437,8 @@ export const ptBR = {
   'settings.profile.removePhoto': 'Remover foto',
   'settings.profile.photoFailed': 'Não consegui abrir essa imagem.',
   'widget.drag': 'Arraste para mudar de lugar',
+  'settings.glassOpacity': 'Opacidade do vidro',
+  'settings.glassBlur': 'Desfoque do vidro',
 };
 
 export type MessageKey = keyof typeof ptBR;

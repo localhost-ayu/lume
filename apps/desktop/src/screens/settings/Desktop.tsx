@@ -1,6 +1,8 @@
 import type { CategoryKind } from '@lume/core';
 import type { AccountKind } from '@lume/db';
 import {
+  glassBlurRange,
+  glassOpacityRange,
   Icon,
   locales,
   themePresets,
@@ -125,6 +127,36 @@ export function SettingsDesktop() {
               />
             </label>
           </Row>
+          {theme.glass && (
+            <>
+              <Row label={t('settings.glassOpacity')}>
+                <input
+                  className="range"
+                  type="range"
+                  aria-label={t('settings.glassOpacity')}
+                  min={glassOpacityRange.min}
+                  max={glassOpacityRange.max}
+                  value={theme.glassOpacity}
+                  onChange={(event) =>
+                    void update('theme', { ...theme, glassOpacity: Number(event.target.value) })
+                  }
+                />
+              </Row>
+              <Row label={t('settings.glassBlur')}>
+                <input
+                  className="range"
+                  type="range"
+                  aria-label={t('settings.glassBlur')}
+                  min={glassBlurRange.min}
+                  max={glassBlurRange.max}
+                  value={theme.glassBlur}
+                  onChange={(event) =>
+                    void update('theme', { ...theme, glassBlur: Number(event.target.value) })
+                  }
+                />
+              </Row>
+            </>
+          )}
           <Row label={t('settings.density')}>
             <Segmented
               label={t('settings.density')}

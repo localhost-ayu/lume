@@ -1,5 +1,6 @@
 import { useInboxCount, useT } from '@lume/ui';
 import { Inbox, LayoutDashboard, List, Settings } from 'lucide-react';
+import { MoonMark } from './MoonMark';
 import type { Screen } from './screen';
 
 const items = [
@@ -14,7 +15,9 @@ export function Rail({ screen, onNavigate }: { screen: Screen; onNavigate: (s: S
   const current = screen === 'review' ? 'inbox' : screen;
   return (
     <nav className="rail" aria-label={t('nav.main')}>
-      <div className="rail-mark" aria-hidden="true" />
+      <span className="rail-mark">
+        <MoonMark />
+      </span>
       {items.map((item) => (
         <button
           key={item.screen}
