@@ -129,3 +129,16 @@ export function suggestCategory(
   }
   return null;
 }
+
+export type HeuristicOverrides = Record<string, readonly string[]>;
+
+export function cleanKeywords(keywords: readonly string[]): string[] {
+  return [...new Set(keywords.map(normalizeText).filter(Boolean))];
+}
+
+export function mergeHeuristics(overrides: HeuristicOverrides = {}): CategoryHeuristic[] {
+  return defaultHeuristics.map((heuristic) => {
+    const custom = overrides[heuristic.categoryKey];
+    return custom ? { ...heuristic, keywords: cleanKeywords(custom) } : heuristic;
+  });
+}
