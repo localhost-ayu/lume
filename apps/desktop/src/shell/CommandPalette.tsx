@@ -1,16 +1,33 @@
 import { normalizeText } from '@lume/core';
-import { selectPreset, themePresets, useDataExport, useSettings } from '@lume/ui';
-import { useMemo, useState } from 'react';
+import {
+  Money,
+  selectPreset,
+  themePresets,
+  useDataExport,
+  useSettings,
+  useTransactions,
+} from '@lume/ui';
+import { useMemo, useState, type ReactNode } from 'react';
+import { formatDate, shortcutLabel } from '../format';
 import { useSaveExport } from '../data/useSaveExport';
 import { Overlay } from './Overlay';
 import type { MonthNavigation, Screen } from './screen';
 
-type Command = { id: string; label: string; shortcut?: string; run: () => void };
+type Command = {
+  id: string;
+  label: string;
+  shortcut?: string;
+  detail?: ReactNode;
+  run: () => void;
+};
+
+const transactionResultLimit = 6;
 
 type PaletteProps = {
   open: boolean;
   onClose: () => void;
   onNavigate: (screen: Screen) => void;
+  onOpenTransaction: (id: string) => void;
   onQuickAdd: () => void;
   onImport: () => void;
   onCloseMonth: () => void;
@@ -29,6 +46,7 @@ export function CommandPalette(props: PaletteProps) {
 function PaletteBody({
   onClose,
   onNavigate,
+  onOpenTransaction,
   onQuickAdd,
   onImport,
   onCloseMonth,
@@ -39,12 +57,23 @@ function PaletteBody({
   const saveExport = useSaveExport();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
+  const { data: transactions = [] } = useTransactions();
 
   const commands = useMemo<Command[]>(() => {
     const theme = settings.theme;
     return [
-      { id: 'quick-add', label: t('command.quickAdd'), shortcut: 'Ctrl+N', run: onQuickAdd },
-      { id: 'import', label: t('command.import'), shortcut: 'Ctrl+O', run: onImport },
+      {
+        id: 'quick-add',
+        label: t('command.quickAdd'),
+        shortcut: shortcutLabel(settings.shortcuts.quickAdd),
+        run: onQuickAdd,
+      },
+      {
+        id: 'import',
+        label: t('command.import'),
+        shortcut: shortcutLabel(settings.shortcuts.import),
+        run: onImport,
+      },
       { id: 'inbox', label: t('command.goInbox'), run: () => onNavigate('inbox') },
       { id: 'close-month', label: t('command.closeMonth'), run: onCloseMonth },
       {
@@ -100,6 +129,7 @@ function PaletteBody({
   }, [
     t,
     settings.theme,
+    settings.shortcuts,
     update,
     onNavigate,
     onQuickAdd,
@@ -110,13 +140,33 @@ function PaletteBody({
     exportBackup,
   ]);
 
-  const filtered = useMemo(() => {
+  const filtered = useMemo((): Command[] => {
     const terms = normalizeText(query).split(' ').filter(Boolean);
-    return commands.filter((command) => {
-      const label = normalizeText(command.label);
-      return terms.every((term) => label.includes(term));
-    });
-  }, [commands, query]);
+    const matches = (text: string) => {
+      const normalized = normalizeText(text);
+      return terms.every((term) => normalized.includes(term));
+    };
+    const found =
+      terms.join('').length < 2
+        ? []
+        : transactions
+            .filter((transaction) => matches(transaction.description))
+            .slice(0, transactionResultLimit)
+            .map((transaction) => ({
+              id: `transaction-${transaction.id}`,
+              label: transaction.description,
+              detail: (
+                <>
+                  <span className="muted">
+                    {formatDate(transaction.occurredOn, settings.locale)}
+                  </span>
+                  <Money cents={transaction.amountCents} signed />
+                </>
+              ),
+              run: () => onOpenTransaction(transaction.id),
+            }));
+    return [...commands.filter((command) => matches(command.label)), ...found];
+  }, [commands, query, transactions, settings.locale, onOpenTransaction]);
 
   const active = Math.min(selected, Math.max(filtered.length - 1, 0));
 
@@ -171,7 +221,8 @@ function PaletteBody({
               onMouseMove={() => setSelected(index)}
               onClick={() => run(command)}
             >
-              {command.label}
+              <span className="palette-label">{command.label}</span>
+              {command.detail && <span className="palette-detail">{command.detail}</span>}
               {command.shortcut && <span className="kbd">{command.shortcut}</span>}
             </li>
           ))}

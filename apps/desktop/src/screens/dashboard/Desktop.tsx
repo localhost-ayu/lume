@@ -4,21 +4,29 @@ import {
   FlowBand,
   Money,
   moveItem,
+  placeItem,
   toggleItem,
   useCategoryLookup,
   useMonthSummary,
   usePendingMonthClose,
   useSettings,
+  type DashboardWidget,
 } from '@lume/ui';
 import type { DateRange } from '@lume/core';
 import { CalendarCheck, ChevronLeft, ChevronRight, Plus, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
-import { formatDate, formatMonth } from '../../format';
+import { formatDate, formatMonth, shortcutLabel } from '../../format';
 import type { MonthNavigation } from '../../shell/screen';
 import { CategoryLabel } from '../CategoryLabel';
+import { Greeting } from './Greeting';
 import { Widget } from './Widgets';
 
 const recentLimit = 8;
+
+function widgetAt(x: number, y: number): DashboardWidget | null {
+  const element = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-widget]');
+  return (element?.dataset.widget as DashboardWidget | undefined) ?? null;
+}
 
 type DashboardProps = {
   month: MonthNavigation;
@@ -40,6 +48,8 @@ export function DashboardDesktop({
   const { summary, transactions, loading, error } = useMonthSummary(month.range);
   const { byId } = useCategoryLookup();
   const [customizing, setCustomizing] = useState(false);
+  const [dragged, setDragged] = useState<DashboardWidget | null>(null);
+  const [dropTarget, setDropTarget] = useState<DashboardWidget | null>(null);
   const widgets = settings.dashboardWidgets;
   const hiddenWidgets = dashboardWidgets.filter((id) => !widgets.includes(id));
   const widgetContext = { range: month.range, summary, categories: byId, onOpenInbox };
@@ -49,6 +59,7 @@ export function DashboardDesktop({
 
   return (
     <div className="page">
+      <Greeting />
       <header className="page-header">
         <div className="month-nav">
           <button
@@ -99,7 +110,7 @@ export function DashboardDesktop({
         <button className="button" data-variant="primary" type="button" onClick={onQuickAdd}>
           <Plus size={16} aria-hidden="true" />
           {t('command.quickAdd')}
-          <span className="kbd">Ctrl+N</span>
+          <span className="kbd">{shortcutLabel(settings.shortcuts.quickAdd)}</span>
         </button>
       </header>
 
@@ -132,7 +143,11 @@ export function DashboardDesktop({
           {isEmpty ? (
             <div className="empty">
               <h2>{t('dashboard.empty.title')}</h2>
-              <p className="muted">{t('dashboard.empty.body')}</p>
+              <p className="muted">
+                {t('dashboard.empty.body', {
+                  shortcut: shortcutLabel(settings.shortcuts.quickAdd),
+                })}
+              </p>
             </div>
           ) : (
             <>
@@ -175,6 +190,31 @@ export function DashboardDesktop({
               isLast={index === widgets.length - 1}
               onMove={(offset) => void update('dashboardWidgets', moveItem(widgets, id, offset))}
               onHide={() => void update('dashboardWidgets', toggleItem(widgets, id))}
+              dragState={dragged === id ? 'dragging' : dropTarget === id ? 'target' : undefined}
+              gripHandlers={{
+                onPointerDown: (event) => {
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  setDragged(id);
+                },
+                onPointerMove: (event) => {
+                  if (dragged !== id) {
+                    return;
+                  }
+                  const target = widgetAt(event.clientX, event.clientY);
+                  setDropTarget(target && target !== id ? target : null);
+                },
+                onPointerUp: () => {
+                  if (dragged === id && dropTarget) {
+                    void update('dashboardWidgets', placeItem(widgets, id, dropTarget));
+                  }
+                  setDragged(null);
+                  setDropTarget(null);
+                },
+                onPointerCancel: () => {
+                  setDragged(null);
+                  setDropTarget(null);
+                },
+              }}
             />
           ))}
           {customizing && hiddenWidgets.length > 0 && (

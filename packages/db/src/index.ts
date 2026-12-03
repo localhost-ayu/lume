@@ -10,5 +10,6 @@ export * from './repositories/imports';
 export * from './repositories/recurrences';
 export * from './repositories/rules';
 export * from './repositories/settings';
+export * from './repositories/tags';
 export * from './repositories/transactions';
 export * from './repositories/transfers';

@@ -1,13 +1,20 @@
-import { knownUnique, moveItem, toggleItem } from './list';
+import { moveItem, toggleItem } from './list';
 
-export type TransactionColumn =
-  'date' | 'description' | 'category' | 'account' | 'notes' | 'amount';
+export type BaseColumn =
+  'date' | 'description' | 'category' | 'account' | 'tags' | 'notes' | 'amount';
 
-export const transactionColumns: readonly TransactionColumn[] = [
+export type FieldColumn = `field:${string}`;
+
+export type TransactionColumn = BaseColumn | FieldColumn;
+
+const fieldPrefix = 'field:';
+
+export const transactionColumns: readonly BaseColumn[] = [
   'date',
   'description',
   'category',
   'account',
+  'tags',
   'notes',
   'amount',
 ];
@@ -20,23 +27,44 @@ export const defaultTransactionColumns: TransactionColumn[] = [
   'amount',
 ];
 
-const requiredColumns: readonly TransactionColumn[] = ['description', 'amount'];
+const requiredColumns: readonly BaseColumn[] = ['description', 'amount'];
 
-const columnWidths: Record<TransactionColumn, string> = {
+const fieldWidth = 'minmax(0, 1fr)';
+
+const columnWidths: Record<BaseColumn, string> = {
   date: '76px',
-  description: 'minmax(0, 1fr)',
-  category: 'minmax(0, 180px)',
-  account: 'minmax(0, 140px)',
-  notes: 'minmax(0, 200px)',
+  description: 'minmax(140px, 3fr)',
+  category: 'minmax(0, 1.2fr)',
+  account: 'minmax(0, 1fr)',
+  tags: 'minmax(0, 1.2fr)',
+  notes: 'minmax(0, 1.3fr)',
   amount: '120px',
 };
 
+export function fieldColumn(fieldId: string): FieldColumn {
+  return `${fieldPrefix}${fieldId}`;
+}
+
+export function fieldIdOf(column: TransactionColumn): string | null {
+  return column.startsWith(fieldPrefix) ? column.slice(fieldPrefix.length) : null;
+}
+
+function isColumn(value: unknown): value is TransactionColumn {
+  return (
+    typeof value === 'string' &&
+    ((transactionColumns as readonly string[]).includes(value) ||
+      (value.startsWith(fieldPrefix) && value.length > fieldPrefix.length))
+  );
+}
+
 export function isRequiredColumn(column: TransactionColumn): boolean {
-  return requiredColumns.includes(column);
+  return (requiredColumns as readonly string[]).includes(column);
 }
 
 export function normalizeColumns(stored: unknown): TransactionColumn[] {
-  const unique = knownUnique(stored, transactionColumns) ?? [...defaultTransactionColumns];
+  const unique = Array.isArray(stored)
+    ? [...new Set(stored.filter(isColumn))]
+    : [...defaultTransactionColumns];
   for (const column of requiredColumns) {
     if (!unique.includes(column)) {
       unique.push(column);
@@ -61,5 +89,7 @@ export function moveColumn(
 }
 
 export function columnTemplate(columns: readonly TransactionColumn[]): string {
-  return columns.map((column) => columnWidths[column]).join(' ');
+  return columns
+    .map((column) => (fieldIdOf(column) === null ? columnWidths[column as BaseColumn] : fieldWidth))
+    .join(' ');
 }

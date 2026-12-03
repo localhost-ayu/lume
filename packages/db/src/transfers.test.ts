@@ -44,6 +44,49 @@ async function add(
   });
 }
 
+describe('bill payments', () => {
+  async function uncategorized(accountId: string, amountCents: number, description: string) {
+    return store.transactions.create({
+      accountId,
+      amountCents,
+      description,
+      occurredOn: '2026-12-01',
+      categoryId: null,
+    });
+  }
+
+  it('suggests a lone bill payment and creates the card side', async () => {
+    const paymentId = await uncategorized(checking, -50000, 'Pagamento de fatura');
+    await uncategorized(checking, -1000, 'Padaria');
+    const [bill, ...rest] = await store.transfers.billPayments('2026-12-03');
+    expect(rest).toEqual([]);
+    expect(bill).toMatchObject({ transactionId: paymentId, targetAccountIds: [card] });
+
+    const counterpartId = await store.transfers.payBill(paymentId, card);
+    expect(await store.transfers.counterpart(paymentId)).toEqual({
+      id: counterpartId,
+      accountId: card,
+    });
+    const cardSide = (await store.transactions.list()).find((tx) => tx.id === counterpartId);
+    expect(cardSide).toMatchObject({ amountCents: 50000, isTransfer: true });
+    expect(await store.transfers.billPayments('2026-12-03')).toEqual([]);
+
+    await store.transfers.undoBill(paymentId, counterpartId);
+    expect(await store.transfers.counterpart(paymentId)).toBeNull();
+    expect((await store.transactions.list()).map((tx) => tx.id)).not.toContain(counterpartId);
+  });
+
+  it('leaves payments that already have a matching side or were dismissed', async () => {
+    await uncategorized(checking, -50000, 'Pagamento de fatura');
+    await uncategorized(card, 50000, 'Pagamento recebido');
+    expect(await store.transfers.billPayments('2026-12-03')).toEqual([]);
+
+    const otherId = await uncategorized(checking, -100, 'Pgto fatura antiga');
+    await store.transfers.dismissBill(otherId);
+    expect(await store.transfers.billPayments('2026-12-03')).toEqual([]);
+  });
+});
+
 describe('transfers', () => {
   it('suggests, pairs and unpairs a card bill payment', async () => {
     const bill = await add(checking, '2026-11-10', -85000, 'Pagamento de fatura');

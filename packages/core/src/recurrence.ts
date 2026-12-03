@@ -25,6 +25,7 @@ export type RecurrenceCandidate = {
   lastOccurredOn: IsoDate;
   nextExpectedOn: IsoDate;
   transactionIds: string[];
+  subscription?: string;
 };
 
 export type ExpectedRecurrence = {
@@ -183,4 +184,13 @@ export function matchesExpectation(
 
 export function isOverdue(expectation: ExpectedRecurrence, today: IsoDate): boolean {
   return daysBetween(expectation.nextExpectedOn, today) > matchWindowDays[expectation.cadence];
+}
+
+export function withBillingDay(nextExpectedOn: IsoDate, day: number, today: IsoDate): IsoDate {
+  const sameMonth = addMonths(nextExpectedOn, 0, day);
+  if (sameMonth >= today) {
+    return sameMonth;
+  }
+  const thisMonth = addMonths(today, 0, day);
+  return thisMonth >= today ? thisMonth : addMonths(today, 1, day);
 }

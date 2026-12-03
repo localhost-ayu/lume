@@ -214,6 +214,32 @@ export const migrations: readonly Migration[] = [
       `CREATE INDEX custom_field_values_field ON custom_field_values (field_id, entity_id)`,
     ],
   },
+  {
+    version: 6,
+    name: 'credit card details',
+    statements: [
+      `ALTER TABLE accounts ADD COLUMN credit_limit_cents INTEGER NULL`,
+      `ALTER TABLE accounts ADD COLUMN closing_day INTEGER NULL CHECK (closing_day BETWEEN 1 AND 31)`,
+      `ALTER TABLE accounts ADD COLUMN due_day INTEGER NULL CHECK (due_day BETWEEN 1 AND 31)`,
+    ],
+  },
+  {
+    version: 7,
+    name: 'import row splits',
+    statements: [`ALTER TABLE import_rows ADD COLUMN final_splits_json TEXT NULL`],
+  },
+  {
+    version: 8,
+    name: 'import row tags',
+    statements: [`ALTER TABLE import_rows ADD COLUMN final_tag_ids_json TEXT NULL`],
+  },
+  {
+    version: 9,
+    name: 'account opening balance',
+    statements: [
+      `ALTER TABLE accounts ADD COLUMN opening_balance_cents INTEGER NOT NULL DEFAULT 0`,
+    ],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (

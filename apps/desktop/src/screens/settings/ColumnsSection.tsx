@@ -1,16 +1,37 @@
 import {
+  fieldColumn,
+  fieldIdOf,
   isRequiredColumn,
   moveColumn,
   toggleColumn,
   transactionColumns,
+  useCustomFields,
   useSettings,
+  type BaseColumn,
+  type TransactionColumn,
 } from '@lume/ui';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 
 export function ColumnsSection() {
   const { t, settings, update } = useSettings();
-  const visible = settings.transactionColumns;
-  const hidden = transactionColumns.filter((column) => !visible.includes(column));
+  const { data: fields = [] } = useCustomFields();
+  const fieldNames = new Map(fields.map((field) => [field.id, field.name]));
+  const visible = settings.transactionColumns.filter((column) => {
+    const fieldId = fieldIdOf(column);
+    return fieldId === null || fieldNames.has(fieldId);
+  });
+  const available: TransactionColumn[] = [
+    ...transactionColumns,
+    ...fields.map((field) => fieldColumn(field.id)),
+  ];
+  const hidden = available.filter((column) => !visible.includes(column));
+
+  function columnName(column: TransactionColumn): string {
+    const fieldId = fieldIdOf(column);
+    return fieldId === null
+      ? t(`transactions.${column as BaseColumn}`)
+      : (fieldNames.get(fieldId) ?? '');
+  }
 
   return (
     <section>
@@ -20,7 +41,7 @@ export function ColumnsSection() {
         {[...visible, ...hidden].map((column) => {
           const shown = visible.includes(column);
           const index = visible.indexOf(column);
-          const name = t(`transactions.${column}`);
+          const name = columnName(column);
           return (
             <li key={column} data-enabled={shown}>
               <label className="switch">

@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { limitUsage, openStatement, openStatementRange, statementDueDate } from './cards';
+
+describe('openStatementRange', () => {
+  it('starts on the closing day when it has passed this month', () => {
+    expect(openStatementRange('2026-12-10', 3)).toEqual({ start: '2026-12-03', end: '2027-01-03' });
+  });
+
+  it('starts on the previous closing day before it comes', () => {
+    expect(openStatementRange('2026-12-02', 3)).toEqual({ start: '2026-11-03', end: '2026-12-03' });
+  });
+
+  it('puts a purchase made on the closing day in the new statement', () => {
+    expect(openStatementRange('2026-12-03', 3).start).toBe('2026-12-03');
+  });
+
+  it('clamps closing days past the end of short months', () => {
+    expect(openStatementRange('2027-02-15', 31)).toEqual({
+      start: '2027-01-31',
+      end: '2027-02-28',
+    });
+  });
+});
+
+describe('statementDueDate', () => {
+  it('is in the month the statement closes when the due day comes later', () => {
+    expect(statementDueDate({ start: '2026-11-03', end: '2026-12-03' }, 10)).toBe('2026-12-10');
+  });
+
+  it('moves to the next month when the due day comes before the closing day', () => {
+    expect(statementDueDate({ start: '2026-11-25', end: '2026-12-25' }, 5)).toBe('2027-01-05');
+  });
+});
+
+describe('openStatement', () => {
+  const transactions = [
+    { occurredOn: '2026-11-30', amountCents: -10_000, isTransfer: false },
+    { occurredOn: '2026-12-03', amountCents: -2_500, isTransfer: false },
+    { occurredOn: '2026-12-05', amountCents: -1_500, isTransfer: false },
+    { occurredOn: '2026-12-06', amountCents: 500, isTransfer: false },
+    { occurredOn: '2026-12-07', amountCents: 12_000, isTransfer: true },
+  ];
+
+  it('adds what was spent in the cycle, minus refunds, ignoring bill payments', () => {
+    const statement = openStatement(transactions, '2026-12-10', 3, 10);
+    expect(statement.totalCents).toBe(3_500);
+    expect(statement.dueOn).toBe('2027-01-10');
+  });
+
+  it('has no due date without a due day', () => {
+    expect(openStatement([], '2026-12-10', 3, null).dueOn).toBeNull();
+  });
+});
+
+describe('limitUsage', () => {
+  it('is the share of the limit in use', () => {
+    expect(limitUsage(2_500, 10_000)).toBe(0.25);
+    expect(limitUsage(-500, 10_000)).toBe(0);
+    expect(limitUsage(500, 0)).toBe(0);
+  });
+});

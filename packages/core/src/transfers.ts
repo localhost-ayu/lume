@@ -1,4 +1,5 @@
 import { daysBetween, type IsoDate } from './dates';
+import { normalizeText } from './text';
 import type { Cents } from './money';
 
 export type TransferSample = {
@@ -56,4 +57,14 @@ export function findTransferPairs(
     }
   }
   return pairs;
+}
+
+const billPaymentPatterns = [
+  /\b(pagamento|pagto|pgto|pag) (de |da |do )?(fatura|fat|cartao)\b/,
+  /\bpagamento recebido\b/,
+];
+
+export function isBillPayment(description: string): boolean {
+  const text = normalizeText(description);
+  return billPaymentPatterns.some((pattern) => pattern.test(text));
 }

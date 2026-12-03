@@ -5,13 +5,16 @@ import {
   CalendarCheck,
   ChevronLeft,
   ChevronRight,
+  ImageDown,
   Repeat,
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatDate, formatMonth } from '../../format';
+import { useSaveExport } from '../../data/useSaveExport';
 import { useToast } from '../../shell/useToast';
+import { renderMonthCard } from './monthCard';
 
 type Props = {
   initialRange: DateRange;
@@ -26,6 +29,7 @@ function monthName(isoDate: string, locale: string): string {
 export function MonthCloseDesktop({ initialRange, onBack, onSeeTransactions }: Props) {
   const { t, settings } = useSettings();
   const toast = useToast();
+  const saveExport = useSaveExport();
   const [range, setRange] = useState(initialRange);
   const month = useMonthClose(range);
   const { byId } = useCategoryLookup();
@@ -88,6 +92,29 @@ export function MonthCloseDesktop({ initialRange, onBack, onSeeTransactions }: P
           ? t('close.spentLess', { amount: money(review.expenseDeltaCents), month: previousName })
           : t('close.spentSame', { month: previousName });
 
+  function saveImage() {
+    void saveExport(async () => ({
+      fileName: `lume-${range.start.slice(0, 7)}.png`,
+      mimeType: 'image/png',
+      contents: await renderMonthCard({
+        title: t('close.title', { month: formatMonth(range.start, locale) }),
+        net: formatMoney(review.current.netCents, { locale }),
+        caption: review.current.netCents < 0 ? t('dashboard.over') : t('dashboard.left'),
+        comparison,
+        incomeLabel: t('dashboard.income'),
+        income: money(review.current.incomeCents),
+        expensesLabel: t('dashboard.expenses'),
+        expenses: money(review.current.expenseCents),
+        categoriesTitle: t('close.whereWent'),
+        categories: review.categories.map((change) => ({
+          ...categoryLabel(change),
+          amount: money(change.currentCents),
+          share: maxCategory > 0 ? change.currentCents / maxCategory : 0,
+        })),
+      }),
+    }));
+  }
+
   return (
     <div className="page month-close">
       <header className="page-header">
@@ -121,8 +148,14 @@ export function MonthCloseDesktop({ initialRange, onBack, onSeeTransactions }: P
             <ChevronRight size={18} aria-hidden="true" />
           </button>
         </div>
+        {!empty && !month.loading && (
+          <button className="button push" type="button" onClick={saveImage}>
+            <ImageDown size={16} aria-hidden="true" />
+            {t('close.saveImage')}
+          </button>
+        )}
         {isClosed && (
-          <span className="closed-badge push">
+          <span className={`closed-badge${empty || month.loading ? ' push' : ''}`}>
             <CalendarCheck size={14} aria-hidden="true" />
             {t('close.closed')}
           </span>

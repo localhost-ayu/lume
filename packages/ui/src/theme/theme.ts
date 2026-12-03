@@ -12,6 +12,8 @@ export type ThemeSettings = {
   density: Density;
   reduceMotion: boolean;
   glass: boolean;
+  glassOpacity: number;
+  glassBlur: number;
   customThemes: ThemePreset[];
 };
 
@@ -23,6 +25,8 @@ export const defaultThemeSettings: ThemeSettings = {
   density: 'dense',
   reduceMotion: false,
   glass: false,
+  glassOpacity: 62,
+  glassBlur: 18,
   customThemes: [],
 };
 
@@ -54,9 +58,20 @@ const densityScale: Record<Density, { row: string; gap: string; pad: string }> =
   comfortable: { row: '44px', gap: '12px', pad: '18px' },
 };
 
+export const glassOpacityRange = { min: 30, max: 90 } as const;
+export const glassBlurRange = { min: 0, max: 40 } as const;
+
+function clamp(value: number | undefined, range: { min: number; max: number }, fallback: number) {
+  if (value === undefined || !Number.isFinite(value)) {
+    return fallback;
+  }
+  return Math.min(range.max, Math.max(range.min, Math.round(value)));
+}
+
 export function themeVariables(
   preset: ThemePreset,
-  settings: Pick<ThemeSettings, 'glow' | 'density'>,
+  settings: Pick<ThemeSettings, 'glow' | 'density'> &
+    Partial<Pick<ThemeSettings, 'glassOpacity' | 'glassBlur'>>,
 ): Record<string, string> {
   const { colors } = preset;
   const density = densityScale[settings.density];
@@ -73,6 +88,8 @@ export function themeVariables(
     '--color-positive': colors.positive,
     '--color-danger': colors.danger,
     '--glow': settings.glow ? preset.glow : 'none',
+    '--glass-opacity': `${clamp(settings.glassOpacity, glassOpacityRange, defaultThemeSettings.glassOpacity)}%`,
+    '--glass-blur': `${clamp(settings.glassBlur, glassBlurRange, defaultThemeSettings.glassBlur)}px`,
     '--row-height': density.row,
     '--space-gap': density.gap,
     '--space-pad': density.pad,

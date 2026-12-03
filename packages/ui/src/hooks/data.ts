@@ -92,8 +92,38 @@ export function useRules() {
   return useLiveQuery('rules', (store) => store.rules.list());
 }
 
+export function useCustomFieldValues() {
+  return useLiveQuery('custom-field-values:transaction', (store) =>
+    store.customFields.valuesByEntity('transaction'),
+  );
+}
+
 export function useCustomFields() {
   return useLiveQuery('custom-fields:transaction', (store) =>
     store.customFields.list('transaction'),
   );
+}
+
+export function useTags() {
+  return useLiveQuery('tags', (store) => store.tags.list());
+}
+
+export function useTagsByTransaction() {
+  return useLiveQuery('tags:byTransaction', (store) => store.tags.byTransaction());
+}
+
+export function useAccountBalances(today: string = toIsoDate(new Date())) {
+  return useLiveQuery(`balances:${today}`, (store) => store.accounts.balances(today));
+}
+
+export function useHeuristics() {
+  return useLiveQuery('heuristics', (store) => store.rules.heuristics());
+}
+
+export function useHeuristicOverrides() {
+  return useLiveQuery('heuristics:overrides', (store) => store.rules.heuristicOverrides());
+}
+
+export function useCustomSubscriptions() {
+  return useLiveQuery('subscriptions:custom', (store) => store.recurrences.customSubscriptions());
 }

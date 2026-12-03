@@ -5,15 +5,18 @@ import {
   useCategoryLookup,
   useImportReview,
   useSettings,
+  useTags,
   VirtualList,
   type CategoryView,
   type ImportRow,
   type ImportReview,
 } from '@lume/ui';
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown, Split, X } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { formatDate } from '../../format';
+import { Overlay } from '../../shell/Overlay';
 import { useToast } from '../../shell/useToast';
+import { SplitDialog } from './SplitDialog';
 
 const rowHeights = { dense: 36, comfortable: 46 } as const;
 
@@ -41,6 +44,10 @@ export function ReviewDesktop({ batchId, onDone, onBack }: Props) {
   const accounts = useAccountLookup();
   const { categories, byId } = useCategoryLookup();
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [splittingId, setSplittingId] = useState<string | null>(null);
+  const { data: tags = [] } = useTags();
+  const tagNames = new Map(tags.map((tag) => [tag.id, tag.name]));
+  const splitting = review.rows.find((row) => row.id === splittingId) ?? null;
   const [busy, setBusy] = useState(false);
   const bulkSelectRef = useRef<HTMLSelectElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -206,7 +213,12 @@ export function ReviewDesktop({ batchId, onDone, onBack }: Props) {
       )}
 
       {review.selected.size > 0 && (
-        <BulkBar review={review} categories={categories} selectRef={bulkSelectRef} />
+        <BulkBar
+          review={review}
+          categories={categories}
+          tagNames={[...tagNames.values()]}
+          selectRef={bulkSelectRef}
+        />
       )}
 
       {batch && batch.issues.length > 0 && <IssueList issues={batch.issues} />}
@@ -255,6 +267,8 @@ export function ReviewDesktop({ batchId, onDone, onBack }: Props) {
                 categories={categories}
                 editing={editingId === row.id}
                 onEdit={setEditingId}
+                onSplit={setSplittingId}
+                tagNames={tagNames}
                 onEditDone={() => {
                   setEditingId(null);
                   gridRef.current?.focus();
@@ -265,6 +279,27 @@ export function ReviewDesktop({ batchId, onDone, onBack }: Props) {
           />
         )}
       </div>
+
+      <Overlay
+        open={Boolean(splitting)}
+        label={t('review.split.title')}
+        onClose={() => {
+          setSplittingId(null);
+          gridRef.current?.focus();
+        }}
+      >
+        {splitting && (
+          <SplitDialog
+            row={splitting}
+            categories={categories}
+            onSave={(parts) => review.setSplits(splitting.id, parts)}
+            onClose={() => {
+              setSplittingId(null);
+              gridRef.current?.focus();
+            }}
+          />
+        )}
+      </Overlay>
 
       <footer className="review-footer" aria-live="polite">
         <span>{t('review.summary.new', { count: summary.included })}</span>
@@ -291,6 +326,8 @@ function ReviewRow({
   categories,
   editing,
   onEdit,
+  onSplit,
+  tagNames,
   onEditDone,
   locale,
 }: {
@@ -299,6 +336,8 @@ function ReviewRow({
   categories: CategoryView[];
   editing: boolean;
   onEdit: (id: string) => void;
+  onSplit: (id: string) => void;
+  tagNames: Map<string, string>;
   onEditDone: () => void;
   locale: string;
 }) {
@@ -339,28 +378,73 @@ function ReviewRow({
             onDone={onEditDone}
           />
         ) : (
-          row.description
+          <>
+            <span className="review-description-text">{row.description}</span>
+            {row.tagIds.map((tagId) => (
+              <button
+                key={tagId}
+                className="tag tag-remove"
+                type="button"
+                aria-label={t('review.tags.remove', { name: tagNames.get(tagId) ?? '' })}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void review.removeTag(row.id, tagId);
+                }}
+              >
+                {tagNames.get(tagId)}
+                <X size={11} aria-hidden="true" />
+              </button>
+            ))}
+          </>
         )}
       </span>
       <span role="gridcell" className="review-category">
-        <select
-          id={categoryFieldId(row.id)}
-          className="cell-select"
-          value={row.categoryId ?? ''}
-          aria-label={t('transactions.category')}
-          onClick={(event) => event.stopPropagation()}
-          onChange={(event) => void review.setCategory([row.id], event.target.value || null)}
-        >
-          <option value="">{t('category.none')}</option>
-          {categories
-            .filter((category) => category.kind === kind)
-            .map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-        </select>
-        <ChevronDown size={14} aria-hidden="true" />
+        {row.splits.length > 0 ? (
+          <button
+            className="cell-select split-label"
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onSplit(row.id);
+            }}
+          >
+            <Split size={13} aria-hidden="true" />
+            {t('split.label', { count: row.splits.length })}
+          </button>
+        ) : (
+          <>
+            <select
+              id={categoryFieldId(row.id)}
+              className="cell-select"
+              value={row.categoryId ?? ''}
+              aria-label={t('transactions.category')}
+              onClick={(event) => event.stopPropagation()}
+              onChange={(event) => void review.setCategory([row.id], event.target.value || null)}
+            >
+              <option value="">{t('category.none')}</option>
+              {categories
+                .filter((category) => category.kind === kind)
+                .map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+            </select>
+            <ChevronDown size={14} aria-hidden="true" />
+            <button
+              className="icon-button review-split"
+              type="button"
+              aria-label={t('review.split.open', { description: row.description })}
+              title={t('split.start')}
+              onClick={(event) => {
+                event.stopPropagation();
+                onSplit(row.id);
+              }}
+            >
+              <Split size={13} aria-hidden="true" />
+            </button>
+          </>
+        )}
       </span>
       <span role="gridcell">
         <ReasonChip row={row} />
@@ -435,10 +519,12 @@ function DescriptionInput({
 function BulkBar({
   review,
   categories,
+  tagNames,
   selectRef,
 }: {
   review: ImportReview;
   categories: CategoryView[];
+  tagNames: string[];
   selectRef: RefObject<HTMLSelectElement | null>;
 }) {
   const { t } = useSettings();
@@ -446,6 +532,13 @@ function BulkBar({
   const rows = review.rows.filter((row) => ids.includes(row.id));
   const kinds = new Set<string>(rows.map((row) => (row.amountCents < 0 ? 'expense' : 'income')));
   const options = categories.filter((category) => kinds.size === 1 && kinds.has(category.kind));
+  const [tagName, setTagName] = useState('');
+
+  function addTag() {
+    if (tagName.trim()) {
+      void review.addTag(ids, tagName).then(() => setTagName(''));
+    }
+  }
 
   return (
     <div
@@ -473,6 +566,27 @@ function BulkBar({
           </option>
         ))}
       </select>
+      <input
+        className="input"
+        list="review-tag-names"
+        maxLength={40}
+        aria-label={t('review.tags.add')}
+        placeholder={t('review.tags.add')}
+        value={tagName}
+        onChange={(event) => setTagName(event.target.value)}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            addTag();
+          }
+        }}
+      />
+      <datalist id="review-tag-names">
+        {tagNames.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
       <button className="button" type="button" onClick={() => void review.toggleIncluded(ids)}>
         {t('review.toggleIgnore')}
         <span className="kbd">I</span>

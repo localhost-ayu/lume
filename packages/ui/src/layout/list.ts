@@ -20,3 +20,14 @@ export function knownUnique<T extends string>(stored: unknown, known: readonly T
   }
   return [...new Set(stored.filter((item): item is T => known.includes(item as T)))];
 }
+
+export function placeItem<T>(items: readonly T[], item: T, target: T): T[] {
+  const from = items.indexOf(item);
+  const to = items.indexOf(target);
+  if (from < 0 || to < 0 || from === to) {
+    return [...items];
+  }
+  const next = items.filter((current) => current !== item);
+  next.splice(to, 0, item);
+  return next;
+}

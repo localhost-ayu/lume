@@ -1,5 +1,5 @@
 import { toIsoDate, type DateRange } from '@lume/core';
-import { previousFinancialMonth, useMonthNavigation, useSettings } from '@lume/ui';
+import { matchShortcut, previousFinancialMonth, useMonthNavigation, useSettings } from '@lume/ui';
 import { Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { Dashboard, Inbox, MonthClose, Review, Settings, Transactions } from '../screens';
@@ -32,7 +32,16 @@ function hasFiles(event: DragEvent): boolean {
 export function Shell() {
   const { t, settings } = useSettings();
   useUpdateCheck();
-  const [screen, setScreen] = useState<Screen>('home');
+  const [screen, setScreenState] = useState<Screen>('home');
+  const [openTransactionId, setOpenTransactionId] = useState<string | null>(null);
+  const setScreen = useCallback((next: Screen) => {
+    setOpenTransactionId(null);
+    setScreenState(next);
+  }, []);
+  const openTransaction = useCallback((id: string) => {
+    setOpenTransactionId(id);
+    setScreenState('transactions');
+  }, []);
   const [reviewBatchId, setReviewBatchId] = useState<string | null>(null);
   const [closeRange, setCloseRange] = useState<DateRange | null>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -48,10 +57,13 @@ export function Shell() {
     fileInputRef.current?.click();
   }, []);
 
-  const openReview = useCallback((batchId: string) => {
-    setReviewBatchId(batchId);
-    setScreen('review');
-  }, []);
+  const openReview = useCallback(
+    (batchId: string) => {
+      setReviewBatchId(batchId);
+      setScreen('review');
+    },
+    [setScreen],
+  );
 
   const openMonthClose = useCallback(
     (range?: DateRange) => {
@@ -59,7 +71,7 @@ export function Shell() {
       setCloseRange(range ?? previousFinancialMonth(toIsoDate(new Date()), settings.monthStartDay));
       setScreen('close');
     },
-    [settings.monthStartDay],
+    [settings.monthStartDay, setScreen],
   );
 
   const closeImport = useCallback(() => setPickedFile(null), []);
@@ -67,16 +79,16 @@ export function Shell() {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       const mod = event.ctrlKey || event.metaKey;
-      const key = event.key.toLowerCase();
-      if (mod && key === 'k') {
+      const action = matchShortcut(settings.shortcuts, event);
+      if (action === 'palette') {
         event.preventDefault();
         setQuickAddOpen(false);
         setPaletteOpen((open) => !open);
-      } else if (mod && key === 'n') {
+      } else if (action === 'quickAdd') {
         event.preventDefault();
         setPaletteOpen(false);
         setQuickAddOpen(true);
-      } else if (mod && key === 'o') {
+      } else if (action === 'import') {
         event.preventDefault();
         openImport();
       } else if (screen === 'home' && !mod && !isTyping(event.target)) {
@@ -89,7 +101,7 @@ export function Shell() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [screen, month, openImport]);
+  }, [screen, month, openImport, settings.shortcuts]);
 
   return (
     <div
@@ -131,7 +143,12 @@ export function Shell() {
           />
         )}
         {screen === 'transactions' && (
-          <Transactions onQuickAdd={() => setQuickAddOpen(true)} onImport={openImport} />
+          <Transactions
+            key={openTransactionId ?? 'list'}
+            initialEditingId={openTransactionId}
+            onQuickAdd={() => setQuickAddOpen(true)}
+            onImport={openImport}
+          />
         )}
         {screen === 'inbox' && (
           <Inbox onReview={openReview} onImport={openImport} onCloseMonth={openMonthClose} />
@@ -188,6 +205,7 @@ export function Shell() {
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         onNavigate={setScreen}
+        onOpenTransaction={openTransaction}
         onQuickAdd={() => setQuickAddOpen(true)}
         onImport={openImport}
         onCloseMonth={() => openMonthClose()}

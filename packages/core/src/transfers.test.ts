@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { findTransferPairs, transferPairKey, type TransferSample } from './transfers';
+import {
+  findTransferPairs,
+  isBillPayment,
+  transferPairKey,
+  type TransferSample,
+} from './transfers';
 
 function sample(
   id: string,
@@ -48,4 +53,23 @@ describe('findTransferPairs', () => {
     const ignored = new Set([transferPairKey({ outgoingId: 'out', incomingId: 'in' })]);
     expect(findTransferPairs(samples, ignored)).toEqual([]);
   });
+});
+
+describe('isBillPayment', () => {
+  it.each([
+    'Pagamento de fatura',
+    'PAGTO FATURA CARTAO',
+    'Pgto fat 1234',
+    'Pagamento recebido',
+    'PAG CARTÃO CREDITO',
+  ])('recognizes %s', (description) => {
+    expect(isBillPayment(description)).toBe(true);
+  });
+
+  it.each(['Pagamento de boleto', 'Fatura de energia', 'Pix recebido'])(
+    'leaves %s alone',
+    (description) => {
+      expect(isBillPayment(description)).toBe(false);
+    },
+  );
 });

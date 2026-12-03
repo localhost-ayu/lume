@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contrastRatio } from './contrast';
-import { findPreset, themePresets } from './presets';
+import { findPreset, themePresets, type ThemePreset } from './presets';
 import {
   categoryColor,
   defaultThemeSettings,
@@ -86,5 +86,26 @@ describe('categoryColor', () => {
     const preset = findPreset('alvorada');
     expect(categoryColor(preset, 0)).toBe(preset.categoryColors[0]);
     expect(categoryColor(preset, preset.categoryColors.length)).toBe(preset.categoryColors[0]);
+  });
+});
+
+describe('glass variables', () => {
+  const preset = themePresets[0] as ThemePreset;
+
+  it('uses the defaults when nothing is set', () => {
+    const vars = themeVariables(preset, { glow: true, density: 'dense' });
+    expect(vars['--glass-opacity']).toBe('62%');
+    expect(vars['--glass-blur']).toBe('18px');
+  });
+
+  it('keeps opacity and blur inside their ranges', () => {
+    const vars = themeVariables(preset, {
+      glow: true,
+      density: 'dense',
+      glassOpacity: 5,
+      glassBlur: 99.6,
+    });
+    expect(vars['--glass-opacity']).toBe('30%');
+    expect(vars['--glass-blur']).toBe('40px');
   });
 });

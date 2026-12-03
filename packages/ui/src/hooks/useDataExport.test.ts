@@ -12,6 +12,10 @@ const accounts: Account[] = [
     color: null,
     icon: null,
     archivedAt: null,
+    creditLimitCents: null,
+    openingBalanceCents: 0,
+    closingDay: null,
+    dueDay: null,
   },
 ];
 const categories: Category[] = [
@@ -61,11 +65,25 @@ describe('transactionsCsv', () => {
       categories,
       'pt-BR',
       createTranslator('pt-BR'),
+      {
+        tagNames: new Map([['a', ['viagem', 'casal']]]),
+        fields: [
+          {
+            id: 'f1',
+            entity: 'transaction',
+            name: 'Projeto',
+            type: 'text',
+            options: [],
+            sortOrder: 0,
+          },
+        ],
+        fieldValues: new Map([['b', { f1: 'Casa' }]]),
+      },
     );
     expect(csv.split('\r\n')).toEqual([
-      'Data;Descrição;Valor;Conta;Categoria;Notas',
-      '2026-11-02;iFood;-32,90;Conta;Alimentação;almoço',
-      '2026-11-05;"Pix; Ana";-32,90;Conta;Transferência;',
+      'Data;Descrição;Valor;Conta;Categoria;Tags;Notas;Projeto',
+      '2026-11-02;iFood;-32,90;Conta;Alimentação;viagem, casal;almoço;',
+      '2026-11-05;"Pix; Ana";-32,90;Conta;Transferência;;;Casa',
       '',
     ]);
   });
@@ -78,7 +96,7 @@ describe('transactionsCsv', () => {
       'en',
       createTranslator('en'),
     );
-    expect(csv.split('\r\n')[1]).toBe('2026-11-02,iFood,-32.90,Conta,Alimentação,');
+    expect(csv.split('\r\n')[1]).toBe('2026-11-02,iFood,-32.90,Conta,Alimentação,,');
   });
 });
 

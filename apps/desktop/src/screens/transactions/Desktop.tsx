@@ -2,18 +2,24 @@ import { normalizeText } from '@lume/core';
 import type { Transaction } from '@lume/db';
 import {
   columnTemplate,
+  fieldIdOf,
   Money,
   useAccountLookup,
   useCategoryLookup,
+  useCustomFields,
+  useCustomFieldValues,
   useSettings,
   useStore,
+  useTags,
+  useTagsByTransaction,
   useTransactions,
   VirtualList,
+  type BaseColumn,
   type TransactionColumn,
 } from '@lume/ui';
 import { Plus, Upload } from 'lucide-react';
 import { useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { formatDate } from '../../format';
+import { customValueToInput, formatDate, shortcutLabel } from '../../format';
 import { useToast } from '../../shell/useToast';
 import { TransactionEditor } from './TransactionEditor';
 import { CategoryLabel } from '../CategoryLabel';
@@ -21,9 +27,11 @@ import { CategoryLabel } from '../CategoryLabel';
 const rowHeights = { dense: 32, comfortable: 44 } as const;
 
 export function TransactionsDesktop({
+  initialEditingId = null,
   onQuickAdd,
   onImport,
 }: {
+  initialEditingId?: string | null;
   onQuickAdd: () => void;
   onImport: () => void;
 }) {
@@ -33,19 +41,29 @@ export function TransactionsDesktop({
   const { data: transactions = [], loading, error } = useTransactions();
   const { byId: categories } = useCategoryLookup();
   const accounts = useAccountLookup();
+  const { data: tags = [] } = useTags();
+  const { data: tagsByTransaction = new Map<string, string[]>() } = useTagsByTransaction();
+  const tagNames = useMemo(() => new Map(tags.map((tag) => [tag.id, tag.name])), [tags]);
+  const { data: fields = [] } = useCustomFields();
+  const { data: fieldValues = new Map<string, Record<string, string>>() } = useCustomFieldValues();
+  const fieldsById = useMemo(() => new Map(fields.map((field) => [field.id, field])), [fields]);
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialEditingId);
+  const [editingId, setEditingId] = useState<string | null>(initialEditingId);
 
   const filtered = useMemo(() => {
     const needle = normalizeText(query);
     if (!needle) {
       return transactions;
     }
-    return transactions.filter((transaction) =>
-      normalizeText(transaction.description).includes(needle),
+    return transactions.filter(
+      (transaction) =>
+        normalizeText(transaction.description).includes(needle) ||
+        (tagsByTransaction.get(transaction.id) ?? []).some((tagId) =>
+          normalizeText(tagNames.get(tagId) ?? '').includes(needle),
+        ),
     );
-  }, [transactions, query]);
+  }, [transactions, query, tagsByTransaction, tagNames]);
 
   const selectedIndex = filtered.findIndex((transaction) => transaction.id === selectedId);
   const editing = transactions.find((transaction) => transaction.id === editingId) ?? null;
@@ -89,7 +107,33 @@ export function TransactionsDesktop({
     }
   }
 
-  const columns = settings.transactionColumns;
+  const columns = settings.transactionColumns.filter((column) => {
+    const fieldId = fieldIdOf(column);
+    return fieldId === null || fieldsById.has(fieldId);
+  });
+
+  function columnLabel(column: TransactionColumn): string {
+    const fieldId = fieldIdOf(column);
+    return fieldId === null
+      ? t(`transactions.${column as BaseColumn}`)
+      : (fieldsById.get(fieldId)?.name ?? '');
+  }
+
+  function fieldCell(transaction: Transaction, column: TransactionColumn, fieldId: string) {
+    const field = fieldsById.get(fieldId);
+    const stored = fieldValues.get(transaction.id)?.[fieldId] ?? '';
+    const shown =
+      !stored || !field
+        ? ''
+        : field.type === 'date'
+          ? formatDate(stored, settings.locale)
+          : customValueToInput(field.type, stored, settings.locale);
+    return (
+      <span key={column} className="muted" role="gridcell">
+        {shown}
+      </span>
+    );
+  }
   const header = (
     <div className="tx-row tx-head" role="row">
       {columns.map((column) => (
@@ -98,13 +142,17 @@ export function TransactionsDesktop({
           role="columnheader"
           className={column === 'amount' ? 'tx-amount' : undefined}
         >
-          {t(`transactions.${column}`)}
+          {columnLabel(column)}
         </span>
       ))}
     </div>
   );
 
   function cell(transaction: Transaction, column: TransactionColumn) {
+    const fieldId = fieldIdOf(column);
+    if (fieldId !== null) {
+      return fieldCell(transaction, column, fieldId);
+    }
     switch (column) {
       case 'date':
         return (
@@ -128,6 +176,16 @@ export function TransactionsDesktop({
         return (
           <span key={column} className="muted" role="gridcell">
             {accounts.get(transaction.accountId)?.name}
+          </span>
+        );
+      case 'tags':
+        return (
+          <span key={column} className="tx-tags" role="gridcell">
+            {(tagsByTransaction.get(transaction.id) ?? []).map((tagId) => (
+              <span key={tagId} className="tag">
+                {tagNames.get(tagId)}
+              </span>
+            ))}
           </span>
         );
       case 'notes':
@@ -174,7 +232,11 @@ export function TransactionsDesktop({
         {!loading && transactions.length === 0 ? (
           <div className="panel empty">
             <h2>{t('transactions.empty.title')}</h2>
-            <p className="muted">{t('transactions.empty.body')}</p>
+            <p className="muted">
+              {t('transactions.empty.body', {
+                shortcut: shortcutLabel(settings.shortcuts.quickAdd),
+              })}
+            </p>
           </div>
         ) : (
           <div

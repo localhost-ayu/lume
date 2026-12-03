@@ -1,4 +1,5 @@
 import type { ImportRow } from '@lume/db';
+import type { SplitPart } from '@lume/core';
 import { useCallback, useMemo, useState } from 'react';
 import {
   countByFilter,
@@ -136,6 +137,26 @@ export function useImportReview(batchId: string) {
     [store],
   );
 
+  const setSplits = useCallback(
+    (id: string, parts: readonly SplitPart[]) => store.imports.setSplits(id, parts),
+    [store],
+  );
+
+  const addTag = useCallback(
+    async (ids: readonly string[], name: string) => {
+      const tagId = await store.tags.create(name);
+      if (tagId) {
+        await store.imports.addTag(ids, tagId);
+      }
+    },
+    [store],
+  );
+
+  const removeTag = useCallback(
+    (id: string, tagId: string) => store.imports.removeTag([id], tagId),
+    [store],
+  );
+
   const toggleIncluded = useCallback(
     async (ids: readonly string[]) => {
       const targets = rows.filter((row) => ids.includes(row.id));
@@ -173,6 +194,9 @@ export function useImportReview(batchId: string) {
     applyHint,
     setCategory,
     setDescription,
+    setSplits,
+    addTag,
+    removeTag,
     toggleIncluded,
     commit,
     discard,

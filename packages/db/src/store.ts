@@ -8,6 +8,7 @@ import { recurrencesRepository } from './repositories/recurrences';
 import { rulesRepository } from './repositories/rules';
 import { transfersRepository } from './repositories/transfers';
 import { settingsRepository } from './repositories/settings';
+import { tagsRepository } from './repositories/tags';
 import { transactionsRepository } from './repositories/transactions';
 import type { WriteContext } from './sync';
 
@@ -58,6 +59,7 @@ export function createStore(driver: SqlDriver, context: WriteContext, options: S
     transfers: transfersRepository(deps),
     data: dataRepository(deps),
     customFields: customFieldsRepository(deps),
+    tags: tagsRepository(deps),
   };
 }
 

@@ -1,6 +1,8 @@
 import type { CategoryKind } from '@lume/core';
 import type { AccountKind } from '@lume/db';
 import {
+  glassBlurRange,
+  glassOpacityRange,
   Icon,
   locales,
   themePresets,
@@ -12,13 +14,21 @@ import {
   type ThemeMode,
 } from '@lume/ui';
 import { Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { ThemePicker } from '../ThemePicker';
+import { CardDetailsFields } from './CardDetailsFields';
 import { ColumnsSection } from './ColumnsSection';
+import { OpeningBalanceField } from './OpeningBalanceField';
 import { CustomFieldsSection } from './CustomFieldsSection';
 import { DataSection } from './DataSection';
+import { ProfileSection } from './ProfileSection';
 import { RecurrencesSection } from './RecurrencesSection';
+import { SecuritySection } from './SecuritySection';
+import { ShortcutsSection } from './ShortcutsSection';
+import { HeuristicsSection } from './HeuristicsSection';
 import { RulesSection } from './RulesSection';
+import { SubscriptionsSection } from './SubscriptionsSection';
+import { TagsSection } from './TagsSection';
 import { ThemeEditorSection } from './ThemeEditor';
 
 const modes: ThemeMode[] = ['system', 'light', 'dark'];
@@ -71,6 +81,8 @@ export function SettingsDesktop() {
         <h1 className="page-title">{t('settings.title')}</h1>
       </header>
       <div className="settings">
+        <ProfileSection />
+
         <section>
           <h2>{t('settings.appearance')}</h2>
           <Row label={t('settings.mode')}>
@@ -122,6 +134,36 @@ export function SettingsDesktop() {
               />
             </label>
           </Row>
+          {theme.glass && (
+            <>
+              <Row label={t('settings.glassOpacity')}>
+                <input
+                  className="range"
+                  type="range"
+                  aria-label={t('settings.glassOpacity')}
+                  min={glassOpacityRange.min}
+                  max={glassOpacityRange.max}
+                  value={theme.glassOpacity}
+                  onChange={(event) =>
+                    void update('theme', { ...theme, glassOpacity: Number(event.target.value) })
+                  }
+                />
+              </Row>
+              <Row label={t('settings.glassBlur')}>
+                <input
+                  className="range"
+                  type="range"
+                  aria-label={t('settings.glassBlur')}
+                  min={glassBlurRange.min}
+                  max={glassBlurRange.max}
+                  value={theme.glassBlur}
+                  onChange={(event) =>
+                    void update('theme', { ...theme, glassBlur: Number(event.target.value) })
+                  }
+                />
+              </Row>
+            </>
+          )}
           <Row label={t('settings.density')}>
             <Segmented
               label={t('settings.density')}
@@ -191,53 +233,46 @@ export function SettingsDesktop() {
 
         <AccountsSection />
         <CategoriesSection />
+        <TagsSection />
         <CustomFieldsSection />
         <ColumnsSection />
         <RulesSection />
+        <HeuristicsSection />
         <RecurrencesSection />
+        <SubscriptionsSection />
+        <SecuritySection />
         <DataSection />
 
-        <section>
-          <h2>{t('settings.shortcuts')}</h2>
-          <dl className="shortcut-list">
-            <dt>
-              <span className="kbd">Ctrl+N</span>
-            </dt>
-            <dd>{t('shortcut.quickAdd')}</dd>
-            <dt>
-              <span className="kbd">Ctrl+K</span>
-            </dt>
-            <dd>{t('shortcut.palette')}</dd>
-            <dt>
-              <span className="kbd">Ctrl+O</span>
-            </dt>
-            <dd>{t('shortcut.import')}</dd>
-            <dt>
-              <span className="kbd">Ctrl+Enter</span>
-            </dt>
-            <dd>
-              {t('shortcut.confirmImport')} / {t('shortcut.closeMonth')}
-            </dd>
-            <dt>
-              <span className="kbd">[</span> <span className="kbd">]</span>
-            </dt>
-            <dd>
-              {t('command.previousMonth')} / {t('command.nextMonth')}
-            </dd>
-            <dt>
-              <span className="kbd">↑</span> <span className="kbd">↓</span>
-            </dt>
-            <dd>{t('shortcut.navigate')}</dd>
-            <dt>
-              <span className="kbd">Enter</span>
-            </dt>
-            <dd>{t('shortcut.edit')}</dd>
-            <dt>
-              <span className="kbd">Delete</span>
-            </dt>
-            <dd>{t('shortcut.delete')}</dd>
-          </dl>
-        </section>
+        <ShortcutsSection
+          fixed={
+            <dl className="shortcut-list">
+              <dt>
+                <span className="kbd">Ctrl+Enter</span>
+              </dt>
+              <dd>
+                {t('shortcut.confirmImport')} / {t('shortcut.closeMonth')}
+              </dd>
+              <dt>
+                <span className="kbd">[</span> <span className="kbd">]</span>
+              </dt>
+              <dd>
+                {t('command.previousMonth')} / {t('command.nextMonth')}
+              </dd>
+              <dt>
+                <span className="kbd">↑</span> <span className="kbd">↓</span>
+              </dt>
+              <dd>{t('shortcut.navigate')}</dd>
+              <dt>
+                <span className="kbd">Enter</span>
+              </dt>
+              <dd>{t('shortcut.edit')}</dd>
+              <dt>
+                <span className="kbd">Delete</span>
+              </dt>
+              <dd>{t('shortcut.delete')}</dd>
+            </dl>
+          }
+        />
       </div>
     </div>
   );
@@ -287,25 +322,36 @@ function AccountsSection() {
       <h2>{t('settings.accounts')}</h2>
       <ul className="list-editor">
         {accounts.map((account) => (
-          <li key={account.id}>
-            <Icon name={account.kind} />
-            <RenameInput
-              value={account.name}
-              label={t('settings.rename', { name: account.name })}
-              onRename={(next) => void store.accounts.rename(account.id, next)}
-            />
-            <span className="muted">
-              {account.archivedAt ? t('settings.archived') : t(`account.kind.${account.kind}`)}
-            </span>
-            <button
-              className="button"
-              data-variant="ghost"
-              type="button"
-              onClick={() => void store.accounts.setArchived(account.id, !account.archivedAt)}
-            >
-              {account.archivedAt ? t('settings.unarchive') : t('settings.archive')}
-            </button>
-          </li>
+          <Fragment key={account.id}>
+            <li>
+              <Icon name={account.kind} />
+              <RenameInput
+                value={account.name}
+                label={t('settings.rename', { name: account.name })}
+                onRename={(next) => void store.accounts.rename(account.id, next)}
+              />
+              <span className="muted">
+                {account.archivedAt ? t('settings.archived') : t(`account.kind.${account.kind}`)}
+              </span>
+              <button
+                className="button"
+                data-variant="ghost"
+                type="button"
+                onClick={() => void store.accounts.setArchived(account.id, !account.archivedAt)}
+              >
+                {account.archivedAt ? t('settings.unarchive') : t('settings.archive')}
+              </button>
+            </li>
+            {!account.archivedAt && (
+              <li className="list-editor-detail">
+                {account.kind === 'credit_card' ? (
+                  <CardDetailsFields account={account} />
+                ) : (
+                  <OpeningBalanceField account={account} />
+                )}
+              </li>
+            )}
+          </Fragment>
         ))}
       </ul>
       <form

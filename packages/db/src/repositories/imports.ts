@@ -1,12 +1,16 @@
 import {
+  addDays,
   dedupeHashes,
   friendlyDescription,
+  matchManualDuplicates,
   merchantKey,
   proposeLearnedRules,
+  splitProblem,
   suggestForRow,
   type Cents,
   type IsoDate,
   type RuleProposal,
+  type SplitPart,
   type SuggestionSource,
 } from '@lume/core';
 import type { SqlValue, Statement } from '../driver';
@@ -74,6 +78,8 @@ export type ImportRow = {
   duplicateOf: string | null;
   suggestion: ImportSuggestion | null;
   categoryId: string | null;
+  splits: SplitPart[];
+  tagIds: string[];
   description: string;
   status: ImportRowStatus;
   transactionId: string | null;
@@ -114,6 +120,8 @@ type RowRow = {
   suggestion_detail: string | null;
   suggested_rule_id: string | null;
   final_category_id: string | null;
+  final_splits_json: string | null;
+  final_tag_ids_json: string | null;
   final_description: string;
   status: ImportRowStatus;
   transaction_id: string | null;
@@ -132,6 +140,19 @@ function toBatch(row: BatchRow): ImportBatch {
     committedAt: row.committed_at,
     rowCount: row.row_count,
   };
+}
+
+function readSplits(json: string | null): SplitPart[] {
+  if (!json) {
+    return [];
+  }
+  const parsed: unknown = JSON.parse(json);
+  return Array.isArray(parsed) ? (parsed as SplitPart[]) : [];
+}
+
+function readTagIds(json: string | null): string[] {
+  const parsed: unknown = json ? JSON.parse(json) : [];
+  return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : [];
 }
 
 function toImportRow(row: RowRow): ImportRow {
@@ -154,6 +175,8 @@ function toImportRow(row: RowRow): ImportRow {
           }
         : null,
     categoryId: row.final_category_id,
+    splits: readSplits(row.final_splits_json),
+    tagIds: readTagIds(row.final_tag_ids_json),
     description: row.final_description,
     status: row.status,
     transactionId: row.transaction_id,
@@ -204,6 +227,77 @@ export function importsRepository(deps: RepositoryDeps) {
   const rules = rulesRepository(deps);
   const settings = settingsRepository(deps);
 
+  async function ruleHitStatements(rows: readonly RowRow[], direction: 1 | -1) {
+    const accepted = countBy(
+      rows
+        .filter(
+          (row) => row.suggested_rule_id && row.final_category_id === row.suggested_category_id,
+        )
+        .map((row) => row.suggested_rule_id ?? ''),
+    );
+    const ruleList = await rules.list();
+    const statements: Statement[] = [];
+    for (const [ruleId, hits] of accepted) {
+      const rule = ruleList.find((candidate) => candidate.id === ruleId);
+      if (rule) {
+        const changes =
+          direction === 1
+            ? { hits: rule.hits + hits, last_hit_at: context.now() }
+            : { hits: Math.max(0, rule.hits - hits) };
+        statements.push(...updateRow('category_rules', ruleId, changes, context));
+      }
+    }
+    return statements;
+  }
+
+  async function withManualDuplicates(
+    input: StageInput,
+    known: readonly (string | null)[],
+  ): Promise<(string | null)[]> {
+    const open = input.lines.filter((_, index) => !known[index]);
+    if (open.length === 0) {
+      return [...known];
+    }
+    const dates = open.map((line) => line.occurredOn).sort();
+    const manual = await driver.select<{ id: string; occurred_on: string; amount_cents: number }>(
+      `SELECT id, occurred_on, amount_cents FROM transactions
+       WHERE account_id = ? AND deleted_at IS NULL AND source <> 'import'
+         AND occurred_on BETWEEN ? AND ?
+       ORDER BY occurred_on, id`,
+      [input.accountId, addDays(dates[0] ?? '', -1), addDays(dates.at(-1) ?? '', 1)],
+    );
+    const matches = matchManualDuplicates(
+      open,
+      manual.map((row) => ({
+        id: row.id,
+        occurredOn: row.occurred_on,
+        amountCents: row.amount_cents,
+      })),
+    );
+    let next = 0;
+    return known.map((id) => id ?? matches[next++] ?? null);
+  }
+
+  async function changeTags(ids: readonly string[], change: (current: string[]) => string[]) {
+    if (ids.length === 0) {
+      return;
+    }
+    const rows = await driver.select<{ id: string; final_tag_ids_json: string | null }>(
+      `SELECT id, final_tag_ids_json FROM import_rows
+       WHERE transaction_id IS NULL AND id IN (${ids.map(() => '?').join(', ')})`,
+      [...ids],
+    );
+    await write(
+      rows.map((row) => {
+        const next = change(readTagIds(row.final_tag_ids_json));
+        return {
+          sql: 'UPDATE import_rows SET final_tag_ids_json = ? WHERE id = ?',
+          params: [next.length > 0 ? JSON.stringify(next) : null, row.id],
+        };
+      }),
+    );
+  }
+
   async function rowsOf(batchId: string): Promise<RowRow[]> {
     return driver.select<RowRow>(
       'SELECT * FROM import_rows WHERE batch_id = ? ORDER BY occurred_on DESC, line',
@@ -213,10 +307,11 @@ export function importsRepository(deps: RepositoryDeps) {
 
   return {
     async stage(input: StageInput): Promise<string> {
-      const [categoryList, ruleList, memory, existing] = await Promise.all([
+      const [categoryList, ruleList, memory, heuristics, existing] = await Promise.all([
         categories.list(),
         rules.list(),
         rules.memory(),
+        rules.heuristics(),
         driver.select<{ id: string; external_id: string | null; dedupe_hash: string | null }>(
           `SELECT id, external_id, dedupe_hash FROM transactions
            WHERE account_id = ? AND deleted_at IS NULL
@@ -237,6 +332,7 @@ export function importsRepository(deps: RepositoryDeps) {
       const categorize = {
         rules: ruleList,
         memory,
+        heuristics,
         categoryKind: (id: string) => categoryKinds.get(id),
         categoryIdByKey: (key: string) => categoryIds.get(key),
       };
@@ -250,6 +346,13 @@ export function importsRepository(deps: RepositoryDeps) {
           merchantKey: keys[index] ?? '',
         })),
       );
+
+      const knownDuplicates = input.lines.map((line, index) =>
+        line.externalId
+          ? (byExternalId.get(line.externalId) ?? null)
+          : (byHash.get(hashes[index] ?? '') ?? null),
+      );
+      const duplicates = await withManualDuplicates(input, knownDuplicates);
 
       const batchId = context.newId();
       const statements: Statement[] = [
@@ -271,9 +374,7 @@ export function importsRepository(deps: RepositoryDeps) {
       input.lines.forEach((line, index) => {
         const key = keys[index] ?? '';
         const hash = hashes[index] ?? '';
-        const duplicateOf = line.externalId
-          ? (byExternalId.get(line.externalId) ?? null)
-          : (byHash.get(hash) ?? null);
+        const duplicateOf = duplicates[index] ?? null;
         const suggestion = suggestForRow(
           { description: line.rawDescription, merchantKey: key, amountCents: line.amountCents },
           categorize,
@@ -345,7 +446,7 @@ export function importsRepository(deps: RepositoryDeps) {
       const assignments: string[] = [];
       const params: SqlValue[] = [];
       if (patch.categoryId !== undefined) {
-        assignments.push('final_category_id = ?');
+        assignments.push('final_splits_json = NULL', 'final_category_id = ?');
         params.push(patch.categoryId);
       }
       if (patch.description !== undefined) {
@@ -364,6 +465,49 @@ export function importsRepository(deps: RepositoryDeps) {
           sql: `UPDATE import_rows SET ${assignments.join(', ')}
                 WHERE transaction_id IS NULL AND id IN (${ids.map(() => '?').join(', ')})`,
           params: [...params, ...ids],
+        },
+      ]);
+    },
+
+    async addTag(ids: readonly string[], tagId: string): Promise<void> {
+      await changeTags(ids, (current) => (current.includes(tagId) ? current : [...current, tagId]));
+    },
+
+    async removeTag(ids: readonly string[], tagId: string): Promise<void> {
+      await changeTags(ids, (current) => current.filter((id) => id !== tagId));
+    },
+
+    async setSplits(rowId: string, parts: readonly SplitPart[]): Promise<void> {
+      const [row] = await driver.select<{ amount_cents: number }>(
+        'SELECT amount_cents FROM import_rows WHERE id = ? AND transaction_id IS NULL',
+        [rowId],
+      );
+      if (!row) {
+        throw new Error(`Import row ${rowId} not found`);
+      }
+      if (parts.length > 0) {
+        const problem = splitProblem(row.amount_cents, parts);
+        if (problem) {
+          throw new RangeError(`Invalid split: ${problem}`);
+        }
+      }
+      await write([
+        {
+          sql: `UPDATE import_rows SET final_splits_json = ?,
+                final_category_id = CASE WHEN ? THEN NULL ELSE final_category_id END
+                WHERE id = ?`,
+          params: [
+            parts.length > 0
+              ? JSON.stringify(
+                  parts.map((part) => ({
+                    categoryId: part.categoryId,
+                    amountCents: part.amountCents,
+                  })),
+                )
+              : null,
+            parts.length > 0 ? 1 : 0,
+            rowId,
+          ],
         },
       ]);
     },
@@ -402,6 +546,11 @@ export function importsRepository(deps: RepositoryDeps) {
           amountCents: row.amount_cents,
         })),
       );
+      const liveTags = new Set(
+        (await driver.select<{ id: string }>('SELECT id FROM tags WHERE deleted_at IS NULL')).map(
+          (tag) => tag.id,
+        ),
+      );
       const statements: Statement[] = [];
       for (const [index, row] of rows.entries()) {
         const transactionId = context.newId();
@@ -426,6 +575,27 @@ export function importsRepository(deps: RepositoryDeps) {
             },
             context,
           ),
+          ...readSplits(row.final_splits_json).flatMap((part) =>
+            insertRow(
+              'transaction_splits',
+              {
+                id: context.newId(),
+                transaction_id: transactionId,
+                category_id: part.categoryId,
+                amount_cents: part.amountCents,
+              },
+              context,
+            ),
+          ),
+          ...readTagIds(row.final_tag_ids_json)
+            .filter((tagId) => liveTags.has(tagId))
+            .flatMap((tagId) =>
+              insertRow(
+                'transaction_tags',
+                { id: context.newId(), transaction_id: transactionId, tag_id: tagId },
+                context,
+              ),
+            ),
           {
             sql: 'UPDATE import_rows SET transaction_id = ? WHERE id = ?',
             params: [transactionId, row.id],
@@ -437,27 +607,7 @@ export function importsRepository(deps: RepositoryDeps) {
           ...merchantMemoryStatements(delta.merchantKey, delta.categoryId, delta.count, context),
         );
       }
-      const acceptedRules = countBy(
-        rows
-          .filter(
-            (row) => row.suggested_rule_id && row.final_category_id === row.suggested_category_id,
-          )
-          .map((row) => row.suggested_rule_id ?? ''),
-      );
-      const ruleList = await rules.list();
-      for (const [ruleId, hits] of acceptedRules) {
-        const rule = ruleList.find((candidate) => candidate.id === ruleId);
-        if (rule) {
-          statements.push(
-            ...updateRow(
-              'category_rules',
-              ruleId,
-              { hits: rule.hits + hits, last_hit_at: context.now() },
-              context,
-            ),
-          );
-        }
-      }
+      statements.push(...(await ruleHitStatements(rows, 1)));
       statements.push(...links.statements);
       statements.push({
         sql: `UPDATE import_batches SET status = 'committed', committed_at = ? WHERE id = ?`,
@@ -481,6 +631,7 @@ export function importsRepository(deps: RepositoryDeps) {
           ...merchantMemoryStatements(delta.merchantKey, delta.categoryId, -delta.count, context),
         );
       }
+      statements.push(...(await ruleHitStatements(rows, -1)));
       statements.push(
         {
           sql: 'UPDATE import_rows SET transaction_id = NULL WHERE batch_id = ?',

@@ -2,6 +2,34 @@
 
 All notable changes to Lume are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-03
+
+Moon identity, cards and a smarter review.
+
+### Added
+
+- Greeting by time of day with a local profile name and photo.
+- Drag home widgets by their handle; arrows still work from the keyboard.
+- New theme presets (sky, aqua, cotton, garden and two night presets), moon mark and app icon, adjustable glass opacity and blur.
+- Credit cards with limit, closing day and due day, and the open statement on the home screen.
+- Known subscriptions recognized from the first charge, with the billing day; add your own to the list.
+- Optional PIN asked when the app opens.
+- Tags in the transaction editor, the list, Settings, the CSV export and the import review.
+- Custom fields as list columns and in the CSV export.
+- Split a transaction from the import review.
+- Statement lines already typed by hand are flagged as duplicates.
+- Find and open transactions from the command palette.
+- Lone card bill payments become transfers from the inbox.
+- Opening balance and balance per account.
+- Edit the words that suggest each default category.
+- Save the month close as an image.
+- Change the global keyboard shortcuts.
+
+### Fixed
+
+- Undoing an import also undoes the rule hits it counted.
+- The description column stays visible next to the transaction editor.
+
 ## [0.3.0] - 2026-12-03
 
 Personalization and monthly rituals. First version with installers and automatic updates.

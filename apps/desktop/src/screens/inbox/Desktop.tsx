@@ -8,6 +8,8 @@ import {
   type CategoryView,
   type UncategorizedItem,
 } from '@lume/ui';
+import type { BillPayment } from '@lume/db';
+import { useState } from 'react';
 import { friendlyDescription } from '@lume/core';
 import type { DateRange } from '@lume/core';
 import {
@@ -15,11 +17,12 @@ import {
   CalendarCheck,
   CalendarClock,
   CalendarX,
+  CreditCard,
   FileText,
   Sparkles,
   Upload,
 } from 'lucide-react';
-import { formatDate, formatMonth } from '../../format';
+import { formatDate, formatMonth, shortcutLabel } from '../../format';
 import { useToast } from '../../shell/useToast';
 
 type Props = {
@@ -46,7 +49,7 @@ export function InboxDesktop({ onReview, onImport, onCloseMonth }: Props) {
         <button className="button push" type="button" onClick={onImport}>
           <Upload size={16} aria-hidden="true" />
           {t('import.button')}
-          <span className="kbd">Ctrl+O</span>
+          <span className="kbd">{shortcutLabel(settings.shortcuts.import)}</span>
         </button>
       </header>
 
@@ -222,13 +225,23 @@ export function InboxDesktop({ onReview, onImport, onCloseMonth }: Props) {
               <li key={candidate.key} className="inbox-item">
                 <CalendarClock size={18} strokeWidth={1.75} aria-hidden="true" />
                 <div className="inbox-item-text">
-                  <strong>{candidate.description}</strong>
+                  <strong>
+                    {candidate.description}
+                    {candidate.subscription && (
+                      <span className="chip chip-static">{t('inbox.subscription')}</span>
+                    )}
+                  </strong>
                   <span className="muted">
-                    {t('inbox.recurrenceMeta', {
-                      cadence: t(`cadence.${candidate.cadence}`),
-                      count: candidate.transactionIds.length,
-                      date: formatDate(candidate.nextExpectedOn, settings.locale),
-                    })}
+                    {candidate.subscription && candidate.transactionIds.length === 1
+                      ? t('inbox.subscriptionMeta', {
+                          cadence: t(`cadence.${candidate.cadence}`),
+                          date: formatDate(candidate.nextExpectedOn, settings.locale),
+                        })
+                      : t('inbox.recurrenceMeta', {
+                          cadence: t(`cadence.${candidate.cadence}`),
+                          count: candidate.transactionIds.length,
+                          date: formatDate(candidate.nextExpectedOn, settings.locale),
+                        })}
                   </span>
                 </div>
                 <Money cents={candidate.expectedAmountCents} signed />
@@ -302,6 +315,35 @@ export function InboxDesktop({ onReview, onImport, onCloseMonth }: Props) {
         </section>
       )}
 
+      {inbox.bills.length > 0 && (
+        <section className="inbox-section" aria-labelledby="inbox-bills">
+          <h2 id="inbox-bills" className="panel-title">
+            {t('inbox.bills')}
+          </h2>
+          <ul className="inbox-list">
+            {inbox.bills.map((bill) => (
+              <BillPaymentRow
+                key={bill.transactionId}
+                bill={bill}
+                accountName={(id) => accounts.get(id)?.name ?? ''}
+                locale={settings.locale}
+                onDismiss={() => void inbox.dismissBill(bill.transactionId)}
+                onPay={async (accountId) => {
+                  const counterpartId = await inbox.payBill(bill.transactionId, accountId);
+                  toast({
+                    message: t('inbox.billPaired'),
+                    action: {
+                      label: t('toast.undo'),
+                      run: () => inbox.undoBill(bill.transactionId, counterpartId),
+                    },
+                  });
+                }}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+
       {inbox.uncategorized.length > 0 && (
         <section className="inbox-section" aria-labelledby="inbox-uncategorized">
           <h2 id="inbox-uncategorized" className="panel-title">
@@ -323,6 +365,64 @@ export function InboxDesktop({ onReview, onImport, onCloseMonth }: Props) {
         </section>
       )}
     </div>
+  );
+}
+
+function BillPaymentRow({
+  bill,
+  accountName,
+  locale,
+  onDismiss,
+  onPay,
+}: {
+  bill: BillPayment;
+  accountName: (id: string) => string;
+  locale: string;
+  onDismiss: () => void;
+  onPay: (accountId: string) => Promise<void>;
+}) {
+  const { t } = useSettings();
+  const [target, setTarget] = useState(bill.targetAccountIds[0] ?? '');
+  const toCard = bill.amountCents < 0;
+  return (
+    <li className="inbox-item">
+      <CreditCard size={18} strokeWidth={1.75} aria-hidden="true" />
+      <div className="inbox-item-text">
+        <strong>{bill.description}</strong>
+        <span className="muted">
+          {t('inbox.billMeta', {
+            account: accountName(bill.accountId),
+            date: formatDate(bill.occurredOn, locale),
+          })}
+        </span>
+      </div>
+      <Money cents={bill.amountCents} signed />
+      {bill.targetAccountIds.length > 1 ? (
+        <select
+          className="input"
+          aria-label={t(toCard ? 'inbox.billCard' : 'inbox.billSource')}
+          value={target}
+          onChange={(event) => setTarget(event.target.value)}
+        >
+          {bill.targetAccountIds.map((id) => (
+            <option key={id} value={id}>
+              {accountName(id)}
+            </option>
+          ))}
+        </select>
+      ) : null}
+      <button className="button" data-variant="ghost" type="button" onClick={onDismiss}>
+        {t('inbox.notBill')}
+      </button>
+      <button
+        className="button"
+        data-variant="primary"
+        type="button"
+        onClick={() => void onPay(target)}
+      >
+        {t(toCard ? 'inbox.payCard' : 'inbox.paidFrom', { account: accountName(target) })}
+      </button>
+    </li>
   );
 }
 

@@ -21,6 +21,8 @@ function row(overrides: Partial<ImportRow>): ImportRow {
     duplicateOf: null,
     suggestion: null,
     categoryId: null,
+    splits: [],
+    tagIds: [],
     description: 'X',
     status: 'new',
     transactionId: null,
@@ -67,6 +69,21 @@ describe('import review', () => {
   it('finds other included rows of the same merchant with another category', () => {
     expect(sameMerchantRows(rows, rows[0]!, 'food').map((item) => item.id)).toEqual(['b']);
     expect(sameMerchantRows(rows, row({ merchantKey: '' }), 'food')).toEqual([]);
+  });
+
+  it('treats split rows as categorized and leaves them out of merchant hints', () => {
+    const split = row({
+      id: 's',
+      merchantKey: 'ifood',
+      splits: [
+        { categoryId: 'food', amountCents: -500 },
+        { categoryId: 'fun', amountCents: -500 },
+      ],
+    });
+    expect(filterRows([split], 'uncategorized')).toEqual([]);
+    expect(sameMerchantRows([split, rows[0] as ImportRow], rows[0] as ImportRow, 'fun')).toEqual(
+      [],
+    );
   });
 
   it('selects a range in either direction', () => {

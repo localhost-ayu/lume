@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { defaultCategories, defaultHeuristics, suggestCategory } from './categories';
+import {
+  defaultCategories,
+  defaultHeuristics,
+  mergeHeuristics,
+  suggestCategory,
+} from './categories';
 
 describe('suggestCategory', () => {
   it.each([
@@ -43,5 +48,20 @@ describe('suggestCategory', () => {
     for (const heuristic of defaultHeuristics) {
       expect(keys.has(heuristic.categoryKey)).toBe(true);
     }
+  });
+});
+
+describe('mergeHeuristics', () => {
+  it('replaces the keywords of overridden categories only', () => {
+    const merged = mergeHeuristics({ food: ['  Feira ', 'feira', 'Açougue', ''] });
+    expect(merged.find((item) => item.categoryKey === 'food')?.keywords).toEqual([
+      'feira',
+      'acougue',
+    ]);
+    expect(merged.find((item) => item.categoryKey === 'transport')).toEqual(
+      defaultHeuristics.find((item) => item.categoryKey === 'transport'),
+    );
+    expect(suggestCategory('Feira do bairro', 'expense', merged)?.categoryKey).toBe('food');
+    expect(suggestCategory('iFood', 'expense', merged)).toBeNull();
   });
 });

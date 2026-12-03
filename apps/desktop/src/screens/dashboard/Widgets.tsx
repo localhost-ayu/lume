@@ -1,8 +1,11 @@
-import { formatMoney, type DateRange, type MonthSummary } from '@lume/core';
+import { formatMoney, limitUsage, type DateRange, type MonthSummary } from '@lume/core';
 import {
   Icon,
   Money,
+  useAccountBalances,
   useAccounts,
+  useCardStatements,
+  type CardSummary,
   useInboxCount,
   useMonthClose,
   useRecurrences,
@@ -10,8 +13,16 @@ import {
   type CategoryView,
   type DashboardWidget,
 } from '@lume/ui';
-import { ArrowDown, ArrowUp, EyeOff, Inbox, TrendingDown, TrendingUp } from 'lucide-react';
-import type { ReactNode } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  EyeOff,
+  GripVertical,
+  Inbox,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
+import type { HTMLAttributes, ReactNode } from 'react';
 import { formatDate, formatMonth } from '../../format';
 
 export type WidgetContext = {
@@ -149,22 +160,69 @@ function InboxWidget({ onOpenInbox }: WidgetContext) {
   );
 }
 
+function CardStatementLine({ statement }: { statement: CardSummary }) {
+  const { t, settings } = useSettings();
+  const usage =
+    statement.limitCents === null
+      ? null
+      : Math.min(1, limitUsage(statement.totalCents, statement.limitCents));
+  return (
+    <div className="card-statement">
+      <div className="account-line">
+        <span className="muted">{t('card.openStatement')}</span>
+        <Money cents={statement.totalCents} className="card-total" />
+      </div>
+      {usage !== null && (
+        <div
+          className="card-limit"
+          role="meter"
+          aria-label={t('card.limitUsed')}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(usage * 100)}
+        >
+          <span style={{ width: `${usage * 100}%` }} />
+        </div>
+      )}
+      <p className="muted card-meta">
+        {statement.dueOn
+          ? t('card.dueOn', { date: formatDate(statement.dueOn, settings.locale) })
+          : t('card.closesOn', { date: formatDate(statement.range.end, settings.locale) })}
+      </p>
+    </div>
+  );
+}
+
 function Accounts() {
   const { t } = useSettings();
   const { data: accounts = [] } = useAccounts();
+  const statements = useCardStatements();
+  const { data: balances } = useAccountBalances();
   return (
     <>
       <h2 className="panel-title">{t('dashboard.accounts')}</h2>
       <ul className="account-list">
-        {accounts.map((account) => (
-          <li key={account.id}>
-            <Icon name={account.kind} />
-            {account.name}
-            <span className="muted" style={{ marginLeft: 'auto' }}>
-              {t(`account.kind.${account.kind}`)}
-            </span>
-          </li>
-        ))}
+        {accounts.map((account) => {
+          const statement = statements.get(account.id);
+          return (
+            <li key={account.id}>
+              <div className="account-line">
+                <Icon name={account.kind} />
+                {account.name}
+                {account.kind === 'credit_card' || !balances ? (
+                  <span className="muted account-trailing">
+                    {t(`account.kind.${account.kind}`)}
+                  </span>
+                ) : (
+                  <span className="account-trailing">
+                    <Money cents={balances.get(account.id) ?? 0} />
+                  </span>
+                )}
+              </div>
+              {statement && <CardStatementLine statement={statement} />}
+            </li>
+          );
+        })}
       </ul>
     </>
   );
@@ -186,6 +244,8 @@ export function Widget({
   isLast,
   onMove,
   onHide,
+  dragState,
+  gripHandlers,
 }: {
   id: DashboardWidget;
   context: WidgetContext;
@@ -194,14 +254,24 @@ export function Widget({
   isLast: boolean;
   onMove: (offset: -1 | 1) => void;
   onHide: () => void;
+  dragState?: 'dragging' | 'target' | undefined;
+  gripHandlers?: HTMLAttributes<HTMLSpanElement>;
 }) {
   const { t } = useSettings();
   const View = widgetViews[id];
   const name = t(`widget.${id}`);
   return (
-    <section className="panel widget" data-editing={editing || undefined}>
+    <section
+      className="panel widget"
+      data-editing={editing || undefined}
+      data-drag={dragState}
+      data-widget={id}
+    >
       {editing && (
         <div className="widget-tools">
+          <span className="widget-grip" title={t('widget.drag')} {...gripHandlers}>
+            <GripVertical size={14} aria-hidden="true" />
+          </span>
           <button
             className="icon-button"
             type="button"

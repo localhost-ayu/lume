@@ -26,7 +26,7 @@ fn available_path(dir: &Path, name: &str) -> PathBuf {
         .expect("an unused file name")
 }
 
-fn save(dir: &Path, name: &str, contents: &str) -> Result<PathBuf, String> {
+fn save(dir: &Path, name: &str, contents: impl AsRef<[u8]>) -> Result<PathBuf, String> {
     if !is_safe_name(name) {
         return Err(format!("invalid file name: {name}"));
     }
@@ -36,14 +36,27 @@ fn save(dir: &Path, name: &str, contents: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-#[tauri::command]
-pub fn save_export(app: AppHandle, file_name: String, contents: String) -> Result<String, String> {
-    let dir = app
-        .path()
+fn export_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
         .download_dir()
         .or_else(|_| app.path().document_dir())
-        .map_err(|e| e.to_string())?;
-    save(&dir, &file_name, &contents).map(|path| path.to_string_lossy().into_owned())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn save_export(app: AppHandle, file_name: String, contents: String) -> Result<String, String> {
+    let dir = export_dir(&app)?;
+    save(&dir, &file_name, contents).map(|path| path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub fn save_export_bytes(
+    app: AppHandle,
+    file_name: String,
+    contents: Vec<u8>,
+) -> Result<String, String> {
+    let dir = export_dir(&app)?;
+    save(&dir, &file_name, contents).map(|path| path.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
@@ -79,6 +92,15 @@ mod tests {
         assert_eq!(first.file_name().unwrap(), "lume.json");
         assert_eq!(second.file_name().unwrap(), "lume-2.json");
         assert_eq!(fs::read_to_string(first).unwrap(), "1");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn writes_binary_contents_as_is() {
+        let dir = temp_dir("binary");
+        let bytes = vec![0x89, b'P', b'N', b'G', 0, 255];
+        let path = save(&dir, "lume.png", &bytes).unwrap();
+        assert_eq!(fs::read(path).unwrap(), bytes);
         fs::remove_dir_all(dir).unwrap();
     }
 }

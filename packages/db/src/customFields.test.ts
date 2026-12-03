@@ -82,4 +82,26 @@ describe('custom fields', () => {
     await store.customFields.restore(id);
     expect(await store.customFields.values('tx-1')).toEqual({ [id]: 'Casa' });
   });
+
+  it('groups every live value by transaction', async () => {
+    const project = await store.customFields.create({
+      entity: 'transaction',
+      name: 'Projeto',
+      type: 'text',
+    });
+    const hours = await store.customFields.create({
+      entity: 'transaction',
+      name: 'Horas',
+      type: 'number',
+    });
+    await store.customFields.setValues('tx-1', { [project]: 'Casa', [hours]: '2' });
+    await store.customFields.setValues('tx-2', { [project]: 'Viagem' });
+    await store.customFields.remove(hours);
+    expect(await store.customFields.valuesByEntity('transaction')).toEqual(
+      new Map([
+        ['tx-1', { [project]: 'Casa' }],
+        ['tx-2', { [project]: 'Viagem' }],
+      ]),
+    );
+  });
 });

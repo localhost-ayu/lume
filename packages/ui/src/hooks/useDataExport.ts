@@ -5,6 +5,7 @@ import {
   type Account,
   type BackupFile,
   type Category,
+  type CustomField,
   type Transaction,
 } from '@lume/db';
 import { useCallback } from 'react';
@@ -17,7 +18,7 @@ const byteOrderMark = String.fromCharCode(0xfeff);
 export type ExportedFile = {
   fileName: string;
   mimeType: string;
-  contents: string;
+  contents: string | Uint8Array<ArrayBuffer>;
 };
 
 export type BackupSummary = {
@@ -38,12 +39,19 @@ export function summarizeBackup(backup: BackupFile): BackupSummary {
   };
 }
 
+export type CsvExtras = {
+  tagNames?: ReadonlyMap<string, readonly string[]>;
+  fields?: readonly CustomField[];
+  fieldValues?: ReadonlyMap<string, Record<string, string>>;
+};
+
 export function transactionsCsv(
   transactions: readonly Transaction[],
   accounts: readonly Account[],
   categories: readonly Category[],
   locale: Locale,
   t: Translate,
+  { tagNames = new Map(), fields = [], fieldValues = new Map() }: CsvExtras = {},
 ): string {
   const style = csvStyles[locale];
   const accountNames = new Map(accounts.map((account) => [account.id, account.name]));
@@ -54,7 +62,9 @@ export function transactionsCsv(
     t('csv.amount'),
     t('csv.account'),
     t('csv.category'),
+    t('csv.tags'),
     t('csv.notes'),
+    ...fields.map((field) => field.name),
   ];
   const rows = [...transactions]
     .sort(
@@ -72,7 +82,9 @@ export function transactionsCsv(
               .map((split) => categoryNames.get(split.categoryId ?? '') ?? '')
               .join(' + ')
           : (categoryNames.get(transaction.categoryId ?? '') ?? ''),
+      (tagNames.get(transaction.id) ?? []).join(', '),
       transaction.notes ?? '',
+      ...fields.map((field) => fieldValues.get(transaction.id)?.[field.id] ?? ''),
     ]);
   return toCsv([header, ...rows], style.separator);
 }
@@ -91,16 +103,28 @@ export function useDataExport() {
   }, [store]);
 
   const exportTransactions = useCallback(async (): Promise<ExportedFile> => {
-    const [transactions, accounts, categories] = await Promise.all([
-      store.transactions.list(),
-      store.accounts.list({ includeArchived: true }),
-      store.categories.list(),
-    ]);
+    const [transactions, accounts, categories, tags, tagIds, fields, fieldValues] =
+      await Promise.all([
+        store.transactions.list(),
+        store.accounts.list({ includeArchived: true }),
+        store.categories.list(),
+        store.tags.list(),
+        store.tags.byTransaction(),
+        store.customFields.list('transaction'),
+        store.customFields.valuesByEntity('transaction'),
+      ]);
+    const nameById = new Map(tags.map((tag) => [tag.id, tag.name]));
+    const tagNames = new Map(
+      [...tagIds].map(([transactionId, ids]) => [
+        transactionId,
+        ids.map((id) => nameById.get(id) ?? ''),
+      ]),
+    );
     const today = new Date().toISOString().slice(0, 10);
     return {
       fileName: `lume-transacoes-${today}.csv`,
       mimeType: 'text/csv',
-      contents: `${byteOrderMark}${transactionsCsv(transactions, accounts, categories, settings.locale, t)}`,
+      contents: `${byteOrderMark}${transactionsCsv(transactions, accounts, categories, settings.locale, t, { tagNames, fields, fieldValues })}`,
     };
   }, [store, settings.locale, t]);
 

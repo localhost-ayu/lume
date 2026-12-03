@@ -1,13 +1,20 @@
-import type {
-  CategoryRule,
-  MerchantMemoryEntry,
-  RuleMatchField,
-  RuleMatchType,
-  RuleOrigin,
+import {
+  cleanKeywords,
+  mergeHeuristics,
+  type CategoryHeuristic,
+  type HeuristicOverrides,
+  type CategoryRule,
+  type MerchantMemoryEntry,
+  type RuleMatchField,
+  type RuleMatchType,
+  type RuleOrigin,
 } from '@lume/core';
 import type { SqlValue } from '../driver';
 import type { RepositoryDeps } from '../store';
 import { insertRow, merchantMemoryStatements, softDeleteRow, updateRow } from '../sync';
+import { settingsRepository } from './settings';
+
+const heuristicsKey = 'categorize.heuristics';
 
 export type StoredCategoryRule = CategoryRule & {
   hits: number;
@@ -64,8 +71,31 @@ const patchColumns: Record<keyof CategoryRulePatch, string> = {
   enabled: 'enabled',
 };
 
-export function rulesRepository({ driver, context, write }: RepositoryDeps) {
+export function rulesRepository(deps: RepositoryDeps) {
+  const { driver, context, write } = deps;
+  const settings = settingsRepository(deps);
+  async function heuristicOverrides(): Promise<HeuristicOverrides> {
+    return (await settings.get<HeuristicOverrides>(heuristicsKey)) ?? {};
+  }
   return {
+    heuristicOverrides,
+
+    async heuristics(): Promise<CategoryHeuristic[]> {
+      return mergeHeuristics(await heuristicOverrides());
+    },
+
+    async setHeuristicKeywords(categoryKey: string, keywords: readonly string[] | null) {
+      const others = Object.entries(await heuristicOverrides()).filter(
+        ([key]) => key !== categoryKey,
+      );
+      await settings.set(
+        heuristicsKey,
+        Object.fromEntries(
+          keywords === null ? others : [...others, [categoryKey, cleanKeywords(keywords)]],
+        ),
+      );
+    },
+
     async list(): Promise<StoredCategoryRule[]> {
       const rows = await driver.select<RuleRow>(
         `SELECT r.id, r.category_id, r.match_field, r.match_type, r.pattern, r.priority, r.origin,

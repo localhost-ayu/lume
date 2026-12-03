@@ -127,3 +127,52 @@ describe('recurrences', () => {
     expect(changes).toHaveLength(1);
   });
 });
+
+describe('subscriptions', () => {
+  it('suggests a known subscription from its first charge', async () => {
+    const id = await spend('2026-11-20', -2190, 'Spotify P1A2B3');
+    const [candidate, ...rest] = await store.recurrences.candidates('2026-12-01');
+    expect(rest).toEqual([]);
+    expect(candidate).toMatchObject({
+      description: 'Spotify',
+      subscription: 'Spotify',
+      cadence: 'monthly',
+      nextExpectedOn: '2026-12-20',
+      transactionIds: [id],
+    });
+  });
+
+  it('recognizes subscriptions you add and forgets them when removed', async () => {
+    await spend('2026-11-20', -3990, 'PAG*CLUBE DO CAFE 12');
+    expect(await store.recurrences.candidates('2026-12-01')).toEqual([]);
+    expect(await store.recurrences.addCustomSubscription(' Clube do Café ', 'monthly')).toBe(true);
+    expect(await store.recurrences.addCustomSubscription('clube do café', 'monthly')).toBe(false);
+    expect(await store.recurrences.addCustomSubscription('***', 'monthly')).toBe(false);
+    const [candidate] = await store.recurrences.candidates('2026-12-01');
+    expect(candidate).toMatchObject({
+      subscription: 'Clube do Café',
+      nextExpectedOn: '2026-12-20',
+    });
+    await store.recurrences.removeCustomSubscription('Clube do Café');
+    expect(await store.recurrences.customSubscriptions()).toEqual([]);
+  });
+
+  it('labels a regular recurrence that is a known subscription', async () => {
+    await spend('2026-09-05');
+    await spend('2026-10-05');
+    await spend('2026-11-05');
+    const candidates = await store.recurrences.candidates('2026-12-01');
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({ description: 'Netflix', subscription: 'Netflix' });
+    expect(candidates[0]?.transactionIds).toHaveLength(3);
+  });
+
+  it('moves the next charge to the chosen date', async () => {
+    await spend('2026-11-20', -2190, 'Spotify P1A2B3');
+    const [candidate] = await store.recurrences.candidates('2026-12-01');
+    const id = await store.recurrences.accept(candidate!);
+    await store.recurrences.setNextDate(id, '2026-12-15');
+    const [recurrence] = await store.recurrences.list();
+    expect(recurrence?.nextExpectedOn).toBe('2026-12-15');
+  });
+});

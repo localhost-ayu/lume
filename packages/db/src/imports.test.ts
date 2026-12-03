@@ -114,6 +114,25 @@ describe('imports', () => {
     expect(await store.imports.commit(second)).toBe(1);
   });
 
+  it('marks a line already typed by hand as a duplicate', async () => {
+    const manualId = await store.transactions.create({
+      accountId,
+      amountCents: -3290,
+      description: 'ifood',
+      occurredOn: '2026-11-01',
+      categoryId: null,
+      source: 'manual',
+    });
+    const batchId = await store.imports.stage(
+      input([line(), line({ line: 3, rawDescription: 'Outra loja' })]),
+    );
+    const rows = await store.imports.listRows(batchId);
+    expect(rows.map((row) => [row.status, row.duplicateOf])).toEqual([
+      ['duplicate', manualId],
+      ['new', null],
+    ]);
+  });
+
   it('skips rows committed meanwhile by another staged batch', async () => {
     const first = await store.imports.stage(input([line()]));
     const second = await store.imports.stage(input([line()]));
@@ -137,6 +156,60 @@ describe('imports', () => {
     expect(transaction).toMatchObject({ description: 'Jantar', categoryId: categoryIds.leisure });
     expect((await store.imports.findCommittedByHash('hash-1'))?.id).toBe(batchId);
     expect(await store.imports.findCommittedByHash('other')).toBeNull();
+  });
+
+  it('splits a staged row and commits the split', async () => {
+    const batchId = await store.imports.stage(input([line({ amountCents: -10000 })]));
+    const [row] = await store.imports.listRows(batchId);
+    const rowId = row?.id ?? '';
+    await expect(
+      store.imports.setSplits(rowId, [{ categoryId: null, amountCents: -100 }]),
+    ).rejects.toThrow(RangeError);
+    const parts = [
+      { categoryId: categoryIds.food ?? null, amountCents: -7000 },
+      { categoryId: categoryIds.leisure ?? null, amountCents: -3000 },
+    ];
+    await store.imports.setSplits(rowId, parts);
+    const [split] = await store.imports.listRows(batchId);
+    expect(split).toMatchObject({ categoryId: null, splits: parts });
+    expect(await store.imports.commit(batchId)).toBe(1);
+    const [transaction] = await store.transactions.list();
+    expect(transaction?.categoryId).toBeNull();
+    expect(
+      transaction?.splits.map(({ categoryId, amountCents }) => ({ categoryId, amountCents })),
+    ).toEqual(parts);
+  });
+
+  it('tags staged rows and links the tags on commit', async () => {
+    const batchId = await store.imports.stage(
+      input([line(), line({ line: 3, rawDescription: 'Outra', amountCents: -10 })]),
+    );
+    const [first, second] = await store.imports.listRows(batchId);
+    const trip = (await store.tags.create('Viagem')) ?? '';
+    const gone = (await store.tags.create('Antiga')) ?? '';
+    await store.imports.addTag([first?.id ?? '', second?.id ?? ''], trip);
+    await store.imports.addTag([first?.id ?? ''], gone);
+    await store.imports.removeTag([second?.id ?? ''], trip);
+    await store.tags.remove(gone);
+    expect((await store.imports.listRows(batchId)).map((row) => row.tagIds)).toEqual([
+      [trip, gone],
+      [],
+    ]);
+    await store.imports.commit(batchId);
+    const tagged = await store.tags.byTransaction();
+    expect([...tagged.values()]).toEqual([[trip]]);
+  });
+
+  it('drops the split when a category is chosen', async () => {
+    const batchId = await store.imports.stage(input([line({ amountCents: -10000 })]));
+    const [row] = await store.imports.listRows(batchId);
+    await store.imports.setSplits(row?.id ?? '', [
+      { categoryId: categoryIds.food ?? null, amountCents: -5000 },
+      { categoryId: categoryIds.leisure ?? null, amountCents: -5000 },
+    ]);
+    await store.imports.updateRows([row?.id ?? ''], { categoryId: categoryIds.food ?? null });
+    const [updated] = await store.imports.listRows(batchId);
+    expect(updated).toMatchObject({ categoryId: categoryIds.food, splits: [] });
   });
 
   it('learns merchants on commit and forgets them on revert', async () => {
@@ -192,6 +265,9 @@ describe('imports', () => {
     await store.imports.commit(batchId);
     const rule = (await store.rules.list()).find((candidate) => candidate.id === ruleId);
     expect(rule?.hits).toBe(1);
+    await store.imports.revert(batchId);
+    const reverted = (await store.rules.list()).find((candidate) => candidate.id === ruleId);
+    expect(reverted?.hits).toBe(0);
   });
 
   it('hides dismissed proposals', async () => {
@@ -217,6 +293,20 @@ describe('imports', () => {
 });
 
 describe('rules', () => {
+  it('uses edited default keywords and can restore them', async () => {
+    await store.rules.setHeuristicKeywords('food', ['Feira']);
+    const batchId = await store.imports.stage(
+      input([
+        line({ rawDescription: 'FEIRA DO BAIRRO' }),
+        line({ line: 3, rawDescription: 'Padaria' }),
+      ]),
+    );
+    const rows = await store.imports.listRows(batchId);
+    expect(rows.map((row) => row.suggestion?.source ?? null)).toEqual(['heuristic', null]);
+    await store.rules.setHeuristicKeywords('food', null);
+    expect(await store.rules.heuristicOverrides()).toEqual({});
+  });
+
   it('creates, updates and removes user rules', async () => {
     const id = await store.rules.create({
       categoryId: categoryIds.leisure ?? '',
