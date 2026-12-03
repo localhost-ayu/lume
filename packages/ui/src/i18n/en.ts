@@ -500,4 +500,6 @@ export const en: Record<MessageKey, string> = {
   'inbox.payCard': '{account} bill',
   'inbox.paidFrom': 'Paid from {account}',
   'inbox.billPaired': 'Bill payment recorded as a transfer',
+  'account.openingBalance': 'Balance before the first transaction',
+  'account.openingBalanceInvalid': 'Use an amount like 1,234.56 or -50.00.',
 };

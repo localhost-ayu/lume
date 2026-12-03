@@ -499,6 +499,8 @@ export const ptBR = {
   'inbox.payCard': 'Fatura de {account}',
   'inbox.paidFrom': 'Pago por {account}',
   'inbox.billPaired': 'Pagamento de fatura registrado como transferência',
+  'account.openingBalance': 'Saldo antes da primeira transação',
+  'account.openingBalanceInvalid': 'Use um valor como 1.234,56 ou -50,00.',
 };
 
 export type MessageKey = keyof typeof ptBR;

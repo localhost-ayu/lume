@@ -13,6 +13,7 @@ const accounts: Account[] = [
     icon: null,
     archivedAt: null,
     creditLimitCents: null,
+    openingBalanceCents: 0,
     closingDay: null,
     dueDay: null,
   },

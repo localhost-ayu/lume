@@ -111,3 +111,7 @@ export function useTags() {
 export function useTagsByTransaction() {
   return useLiveQuery('tags:byTransaction', (store) => store.tags.byTransaction());
 }
+
+export function useAccountBalances(today: string = toIsoDate(new Date())) {
+  return useLiveQuery(`balances:${today}`, (store) => store.accounts.balances(today));
+}
