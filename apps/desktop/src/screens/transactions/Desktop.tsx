@@ -171,7 +171,9 @@ export function TransactionsDesktop({
                         {category && (
                           <span className="category-dot" style={{ background: category.color }} />
                         )}
-                        {category?.name ?? t('category.none')}
+                        {transaction.isTransfer
+                          ? t('transfer.label')
+                          : (category?.name ?? t('category.none'))}
                       </span>
                       <span className="muted" role="gridcell">
                         {accounts.get(transaction.accountId)?.name}

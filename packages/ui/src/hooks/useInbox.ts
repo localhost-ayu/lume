@@ -3,6 +3,7 @@ import {
   suggestForRow,
   toIsoDate,
   type RecurrenceCandidate,
+  type TransferPair,
   type RowSuggestion,
   type RuleProposal,
 } from '@lume/core';
@@ -21,6 +22,7 @@ export function useInbox(today: string = toIsoDate(new Date())) {
     s.recurrences.candidates(today),
   );
   const overdue = useLiveQuery(`inbox:overdue:${today}`, (s) => s.recurrences.overdue(today));
+  const transfers = useLiveQuery(`inbox:transfers:${today}`, (s) => s.transfers.suggestions(today));
   const batches = useLiveQuery('inbox:batches', (s) => s.imports.listBatches('staged'));
   const proposals = useLiveQuery('inbox:proposals', (s) => s.imports.ruleProposals());
   const uncategorized = useLiveQuery('inbox:uncategorized', async (s) => {
@@ -86,7 +88,16 @@ export function useInbox(today: string = toIsoDate(new Date())) {
     [store, today],
   );
 
-  const queries = [batches, proposals, uncategorized, candidates, overdue];
+  const pairTransfer = useCallback(
+    (pair: TransferPair) => store.transfers.pair(pair.outgoingId, pair.incomingId),
+    [store],
+  );
+  const dismissTransfer = useCallback(
+    (pair: TransferPair) => store.transfers.dismiss(pair),
+    [store],
+  );
+
+  const queries = [batches, proposals, uncategorized, candidates, overdue, transfers];
   const count = queries.reduce((total, query) => total + (query.data?.length ?? 0), 0);
 
   return {
@@ -95,6 +106,9 @@ export function useInbox(today: string = toIsoDate(new Date())) {
     uncategorized: uncategorized.data ?? [],
     candidates: candidates.data ?? [],
     overdue: overdue.data ?? [],
+    transfers: transfers.data ?? [],
+    pairTransfer,
+    dismissTransfer,
     loading: queries.some((query) => query.loading),
     error: queries.find((query) => query.error)?.error,
     count,
@@ -117,6 +131,7 @@ export function useInboxCount(today: string = toIsoDate(new Date())): number {
       s.transactions.listUncategorized(),
       s.recurrences.candidates(today),
       s.recurrences.overdue(today),
+      s.transfers.suggestions(today),
     ]);
     return lists.reduce((total, list) => total + list.length, 0);
   });

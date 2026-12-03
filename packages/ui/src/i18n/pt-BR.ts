@@ -266,6 +266,14 @@ export const ptBR = {
   'recurrences.resume': 'Retomar',
   'recurrences.end': 'Encerrar',
   'dashboard.upcoming': 'Próximas recorrências',
+  'inbox.transfers': 'Transferências entre suas contas',
+  'inbox.transferMeta': '{from} → {to} · {date}',
+  'inbox.pair': 'Parear',
+  'inbox.notTransfer': 'Não é',
+  'inbox.paired': 'Transferência pareada',
+  'transfer.label': 'Transferência',
+  'editor.transferWith': 'Transferência com {account}',
+  'editor.unpair': 'Desfazer pareamento',
 };
 
 export type MessageKey = keyof typeof ptBR;

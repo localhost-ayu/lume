@@ -267,4 +267,12 @@ export const en: Record<MessageKey, string> = {
   'recurrences.resume': 'Resume',
   'recurrences.end': 'End',
   'dashboard.upcoming': 'Upcoming recurrences',
+  'inbox.transfers': 'Transfers between your accounts',
+  'inbox.transferMeta': '{from} → {to} · {date}',
+  'inbox.pair': 'Pair',
+  'inbox.notTransfer': 'Not a transfer',
+  'inbox.paired': 'Transfer paired',
+  'transfer.label': 'Transfer',
+  'editor.transferWith': 'Transfer with {account}',
+  'editor.unpair': 'Unpair',
 };

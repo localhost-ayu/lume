@@ -1,6 +1,6 @@
 import { isValidIsoDate, parseMoney } from '@lume/core';
 import type { Transaction } from '@lume/db';
-import { useAccounts, useCategoryLookup, useSettings, useStore } from '@lume/ui';
+import { useAccounts, useCategoryLookup, useLiveQuery, useSettings, useStore } from '@lume/ui';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { centsToInput } from '../../format';
@@ -31,6 +31,10 @@ export function TransactionEditor({
   const [invalidAmount, setInvalidAmount] = useState(false);
 
   const kindCategories = categories.filter((category) => category.kind === kind);
+  const { data: counterpart } = useLiveQuery(`counterpart:${transaction.id}`, (s) =>
+    s.transfers.counterpart(transaction.id),
+  );
+  const counterpartAccount = accounts.find((account) => account.id === counterpart?.accountId);
 
   async function save() {
     const cents = parseMoney(amount);
@@ -122,21 +126,35 @@ export function TransactionEditor({
           onChange={(event) => setOccurredOn(event.target.value)}
         />
       </label>
-      <label className="field">
-        <span>{t('transactions.category')}</span>
-        <select
-          className="select"
-          value={kindCategories.some((category) => category.id === categoryId) ? categoryId : ''}
-          onChange={(event) => setCategoryId(event.target.value)}
-        >
-          <option value="">{t('category.none')}</option>
-          {kindCategories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      {transaction.isTransfer ? (
+        <div className="field transfer-note">
+          <span>{t('transactions.category')}</span>
+          <p>{t('editor.transferWith', { account: counterpartAccount?.name ?? '' })}</p>
+          <button
+            className="button"
+            type="button"
+            onClick={() => void store.transfers.unpair(transaction.id)}
+          >
+            {t('editor.unpair')}
+          </button>
+        </div>
+      ) : (
+        <label className="field">
+          <span>{t('transactions.category')}</span>
+          <select
+            className="select"
+            value={kindCategories.some((category) => category.id === categoryId) ? categoryId : ''}
+            onChange={(event) => setCategoryId(event.target.value)}
+          >
+            <option value="">{t('category.none')}</option>
+            {kindCategories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="field">
         <span>{t('transactions.account')}</span>
         <select

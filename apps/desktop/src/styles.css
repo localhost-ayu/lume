@@ -1501,3 +1501,11 @@ p {
   text-align: right;
   font-weight: 700;
 }
+
+.transfer-note {
+  justify-items: start;
+}
+
+.transfer-note p {
+  font-weight: 600;
+}

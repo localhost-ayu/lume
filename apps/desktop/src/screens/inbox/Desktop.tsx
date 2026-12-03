@@ -8,7 +8,7 @@ import {
   type UncategorizedItem,
 } from '@lume/ui';
 import { friendlyDescription } from '@lume/core';
-import { CalendarClock, CalendarX, FileText, Sparkles, Upload } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, CalendarX, FileText, Sparkles, Upload } from 'lucide-react';
 import { formatDate } from '../../format';
 import { useToast } from '../../shell/useToast';
 
@@ -80,6 +80,53 @@ export function InboxDesktop({ onReview, onImport }: Props) {
                   onClick={() => onReview(batch.id)}
                 >
                   {t('inbox.review')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {inbox.transfers.length > 0 && (
+        <section className="inbox-section" aria-labelledby="inbox-transfers">
+          <h2 id="inbox-transfers" className="panel-title">
+            {t('inbox.transfers')}
+          </h2>
+          <ul className="inbox-list">
+            {inbox.transfers.map((pair) => (
+              <li key={`${pair.outgoingId}|${pair.incomingId}`} className="inbox-item">
+                <ArrowLeftRight size={18} strokeWidth={1.75} aria-hidden="true" />
+                <div className="inbox-item-text">
+                  <strong>
+                    {pair.outgoing.description} · {pair.incoming.description}
+                  </strong>
+                  <span className="muted">
+                    {t('inbox.transferMeta', {
+                      from: accounts.get(pair.outgoing.accountId)?.name ?? '',
+                      to: accounts.get(pair.incoming.accountId)?.name ?? '',
+                      date: formatDate(pair.outgoing.occurredOn, settings.locale),
+                    })}
+                  </span>
+                </div>
+                <Money cents={pair.amountCents} />
+                <button
+                  className="button"
+                  data-variant="ghost"
+                  type="button"
+                  onClick={() => void inbox.dismissTransfer(pair)}
+                >
+                  {t('inbox.notTransfer')}
+                </button>
+                <button
+                  className="button"
+                  data-variant="primary"
+                  type="button"
+                  onClick={async () => {
+                    await inbox.pairTransfer(pair);
+                    toast({ message: t('inbox.paired') });
+                  }}
+                >
+                  {t('inbox.pair')}
                 </button>
               </li>
             ))}
