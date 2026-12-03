@@ -1,13 +1,14 @@
 import { knownUnique, moveItem, toggleItem } from './list';
 
 export type TransactionColumn =
-  'date' | 'description' | 'category' | 'account' | 'notes' | 'amount';
+  'date' | 'description' | 'category' | 'account' | 'tags' | 'notes' | 'amount';
 
 export const transactionColumns: readonly TransactionColumn[] = [
   'date',
   'description',
   'category',
   'account',
+  'tags',
   'notes',
   'amount',
 ];
@@ -27,6 +28,7 @@ const columnWidths: Record<TransactionColumn, string> = {
   description: 'minmax(0, 1fr)',
   category: 'minmax(0, 180px)',
   account: 'minmax(0, 140px)',
+  tags: 'minmax(0, 180px)',
   notes: 'minmax(0, 200px)',
   amount: '120px',
 };

@@ -44,6 +44,7 @@ export function transactionsCsv(
   categories: readonly Category[],
   locale: Locale,
   t: Translate,
+  tagNames: ReadonlyMap<string, readonly string[]> = new Map(),
 ): string {
   const style = csvStyles[locale];
   const accountNames = new Map(accounts.map((account) => [account.id, account.name]));
@@ -54,6 +55,7 @@ export function transactionsCsv(
     t('csv.amount'),
     t('csv.account'),
     t('csv.category'),
+    t('csv.tags'),
     t('csv.notes'),
   ];
   const rows = [...transactions]
@@ -72,6 +74,7 @@ export function transactionsCsv(
               .map((split) => categoryNames.get(split.categoryId ?? '') ?? '')
               .join(' + ')
           : (categoryNames.get(transaction.categoryId ?? '') ?? ''),
+      (tagNames.get(transaction.id) ?? []).join(', '),
       transaction.notes ?? '',
     ]);
   return toCsv([header, ...rows], style.separator);
@@ -91,16 +94,25 @@ export function useDataExport() {
   }, [store]);
 
   const exportTransactions = useCallback(async (): Promise<ExportedFile> => {
-    const [transactions, accounts, categories] = await Promise.all([
+    const [transactions, accounts, categories, tags, tagIds] = await Promise.all([
       store.transactions.list(),
       store.accounts.list({ includeArchived: true }),
       store.categories.list(),
+      store.tags.list(),
+      store.tags.byTransaction(),
     ]);
+    const nameById = new Map(tags.map((tag) => [tag.id, tag.name]));
+    const tagNames = new Map(
+      [...tagIds].map(([transactionId, ids]) => [
+        transactionId,
+        ids.map((id) => nameById.get(id) ?? ''),
+      ]),
+    );
     const today = new Date().toISOString().slice(0, 10);
     return {
       fileName: `lume-transacoes-${today}.csv`,
       mimeType: 'text/csv',
-      contents: `${byteOrderMark}${transactionsCsv(transactions, accounts, categories, settings.locale, t)}`,
+      contents: `${byteOrderMark}${transactionsCsv(transactions, accounts, categories, settings.locale, t, tagNames)}`,
     };
   }, [store, settings.locale, t]);
 

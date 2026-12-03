@@ -97,3 +97,11 @@ export function useCustomFields() {
     store.customFields.list('transaction'),
   );
 }
+
+export function useTags() {
+  return useLiveQuery('tags', (store) => store.tags.list());
+}
+
+export function useTagsByTransaction() {
+  return useLiveQuery('tags:byTransaction', (store) => store.tags.byTransaction());
+}

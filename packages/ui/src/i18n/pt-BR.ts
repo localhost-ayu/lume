@@ -64,7 +64,7 @@ export const ptBR = {
 
   'transactions.title': 'Transações',
   'transactions.count': '{count} transações',
-  'transactions.search': 'Buscar descrição',
+  'transactions.search': 'Buscar descrição ou tag',
   'transactions.date': 'Data',
   'transactions.description': 'Descrição',
   'transactions.category': 'Categoria',
@@ -470,6 +470,20 @@ export const ptBR = {
   'settings.security.invalid': 'O PIN precisa ter de 4 a 8 números.',
   'settings.security.mismatch': 'Os dois PINs não são iguais.',
   'settings.security.wrong': 'PIN atual incorreto.',
+  'transactions.tags': 'Tags',
+  'csv.tags': 'Tags',
+  'editor.tags': 'Tags',
+  'editor.newTag': 'Nova tag',
+  'editor.addTag': 'Criar tag',
+  'settings.tags': 'Tags',
+  'settings.tags.hint':
+    'Marcadores livres para agrupar transações de categorias diferentes, como uma viagem.',
+  'settings.tags.empty': 'Nenhuma tag ainda. Crie no editor de uma transação ou aqui.',
+  'settings.tags.rename': 'Renomear tag {name}',
+  'settings.tags.remove': 'Remover tag {name}',
+  'settings.tags.removed': 'Tag {name} removida',
+  'settings.tags.name': 'Nome da tag',
+  'settings.tags.add': 'Adicionar tag',
 };
 
 export type MessageKey = keyof typeof ptBR;

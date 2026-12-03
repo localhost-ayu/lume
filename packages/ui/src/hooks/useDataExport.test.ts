@@ -64,11 +64,12 @@ describe('transactionsCsv', () => {
       categories,
       'pt-BR',
       createTranslator('pt-BR'),
+      new Map([['a', ['viagem', 'casal']]]),
     );
     expect(csv.split('\r\n')).toEqual([
-      'Data;Descrição;Valor;Conta;Categoria;Notas',
-      '2026-11-02;iFood;-32,90;Conta;Alimentação;almoço',
-      '2026-11-05;"Pix; Ana";-32,90;Conta;Transferência;',
+      'Data;Descrição;Valor;Conta;Categoria;Tags;Notas',
+      '2026-11-02;iFood;-32,90;Conta;Alimentação;viagem, casal;almoço',
+      '2026-11-05;"Pix; Ana";-32,90;Conta;Transferência;;',
       '',
     ]);
   });
@@ -81,7 +82,7 @@ describe('transactionsCsv', () => {
       'en',
       createTranslator('en'),
     );
-    expect(csv.split('\r\n')[1]).toBe('2026-11-02,iFood,-32.90,Conta,Alimentação,');
+    expect(csv.split('\r\n')[1]).toBe('2026-11-02,iFood,-32.90,Conta,Alimentação,,');
   });
 });
 
