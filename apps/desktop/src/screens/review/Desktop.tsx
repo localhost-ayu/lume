@@ -5,6 +5,7 @@ import {
   useCategoryLookup,
   useImportReview,
   useSettings,
+  useTags,
   VirtualList,
   type CategoryView,
   type ImportRow,
@@ -44,6 +45,8 @@ export function ReviewDesktop({ batchId, onDone, onBack }: Props) {
   const { categories, byId } = useCategoryLookup();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [splittingId, setSplittingId] = useState<string | null>(null);
+  const { data: tags = [] } = useTags();
+  const tagNames = new Map(tags.map((tag) => [tag.id, tag.name]));
   const splitting = review.rows.find((row) => row.id === splittingId) ?? null;
   const [busy, setBusy] = useState(false);
   const bulkSelectRef = useRef<HTMLSelectElement>(null);
@@ -210,7 +213,12 @@ export function ReviewDesktop({ batchId, onDone, onBack }: Props) {
       )}
 
       {review.selected.size > 0 && (
-        <BulkBar review={review} categories={categories} selectRef={bulkSelectRef} />
+        <BulkBar
+          review={review}
+          categories={categories}
+          tagNames={[...tagNames.values()]}
+          selectRef={bulkSelectRef}
+        />
       )}
 
       {batch && batch.issues.length > 0 && <IssueList issues={batch.issues} />}
@@ -260,6 +268,7 @@ export function ReviewDesktop({ batchId, onDone, onBack }: Props) {
                 editing={editingId === row.id}
                 onEdit={setEditingId}
                 onSplit={setSplittingId}
+                tagNames={tagNames}
                 onEditDone={() => {
                   setEditingId(null);
                   gridRef.current?.focus();
@@ -318,6 +327,7 @@ function ReviewRow({
   editing,
   onEdit,
   onSplit,
+  tagNames,
   onEditDone,
   locale,
 }: {
@@ -327,6 +337,7 @@ function ReviewRow({
   editing: boolean;
   onEdit: (id: string) => void;
   onSplit: (id: string) => void;
+  tagNames: Map<string, string>;
   onEditDone: () => void;
   locale: string;
 }) {
@@ -367,7 +378,24 @@ function ReviewRow({
             onDone={onEditDone}
           />
         ) : (
-          row.description
+          <>
+            <span className="review-description-text">{row.description}</span>
+            {row.tagIds.map((tagId) => (
+              <button
+                key={tagId}
+                className="tag tag-remove"
+                type="button"
+                aria-label={t('review.tags.remove', { name: tagNames.get(tagId) ?? '' })}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void review.removeTag(row.id, tagId);
+                }}
+              >
+                {tagNames.get(tagId)}
+                <X size={11} aria-hidden="true" />
+              </button>
+            ))}
+          </>
         )}
       </span>
       <span role="gridcell" className="review-category">
@@ -491,10 +519,12 @@ function DescriptionInput({
 function BulkBar({
   review,
   categories,
+  tagNames,
   selectRef,
 }: {
   review: ImportReview;
   categories: CategoryView[];
+  tagNames: string[];
   selectRef: RefObject<HTMLSelectElement | null>;
 }) {
   const { t } = useSettings();
@@ -502,6 +532,13 @@ function BulkBar({
   const rows = review.rows.filter((row) => ids.includes(row.id));
   const kinds = new Set<string>(rows.map((row) => (row.amountCents < 0 ? 'expense' : 'income')));
   const options = categories.filter((category) => kinds.size === 1 && kinds.has(category.kind));
+  const [tagName, setTagName] = useState('');
+
+  function addTag() {
+    if (tagName.trim()) {
+      void review.addTag(ids, tagName).then(() => setTagName(''));
+    }
+  }
 
   return (
     <div
@@ -529,6 +566,27 @@ function BulkBar({
           </option>
         ))}
       </select>
+      <input
+        className="input"
+        list="review-tag-names"
+        maxLength={40}
+        aria-label={t('review.tags.add')}
+        placeholder={t('review.tags.add')}
+        value={tagName}
+        onChange={(event) => setTagName(event.target.value)}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            addTag();
+          }
+        }}
+      />
+      <datalist id="review-tag-names">
+        {tagNames.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
       <button className="button" type="button" onClick={() => void review.toggleIncluded(ids)}>
         {t('review.toggleIgnore')}
         <span className="kbd">I</span>

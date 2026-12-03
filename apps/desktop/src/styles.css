@@ -2219,6 +2219,35 @@ p {
   color: var(--color-text-muted);
 }
 
+.review-row .tx-description {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.review-description-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: transparent;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tag-remove:hover,
+.tag-remove:focus-visible {
+  color: var(--color-text);
+  border-color: var(--color-text-muted);
+}
+
 .tag-chips:empty {
   display: none;
 }
