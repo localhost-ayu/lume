@@ -6,5 +6,6 @@ export * from './merchant';
 export * from './money';
 export * from './monthSummary';
 export * from './quickAdd';
+export * from './recurrence';
 export * from './text';
 export * from './ulid';

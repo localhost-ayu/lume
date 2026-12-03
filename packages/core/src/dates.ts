@@ -73,3 +73,15 @@ export function daysInRange(range: DateRange): IsoDate[] {
   }
   return days;
 }
+
+const dayMs = 24 * 60 * 60 * 1000;
+
+export function daysBetween(from: IsoDate, to: IsoDate): number {
+  return Math.round((toUtcDate(to).getTime() - toUtcDate(from).getTime()) / dayMs);
+}
+
+export function addMonths(date: IsoDate, months: number, anchorDay?: number): IsoDate {
+  const source = toUtcDate(date);
+  const day = anchorDay ?? source.getUTCDate();
+  return fromUtcDate(clampedDate(source.getUTCFullYear(), source.getUTCMonth() + months, day));
+}
