@@ -290,6 +290,9 @@ importers:
       '@lume/db':
         specifier: workspace:*
         version: link:../db
+      '@lume/importers':
+        specifier: workspace:*
+        version: link:../importers
       lucide-react:
         specifier: ^1.85.0
         version: 1.85.0(@types/react@19.3.3)(react@19.3.1)

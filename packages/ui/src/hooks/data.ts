@@ -82,3 +82,7 @@ export function useMonthSummary(range: DateRange) {
   const summary = useMemo(() => summarizeMonth(transactions, range), [transactions, range]);
   return { summary, transactions, loading: query.loading, error: query.error };
 }
+
+export function useRules() {
+  return useLiveQuery('rules', (store) => store.rules.list());
+}
