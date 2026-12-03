@@ -20,3 +20,4 @@ export * from './hooks/useInbox';
 export * from './hooks/useStatementImport';
 export * from './hooks/useDataExport';
 export * from './hooks/useMonthClose';
+export * from './hooks/useSplitDraft';

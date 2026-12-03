@@ -324,6 +324,21 @@ export const ptBR = {
   'inbox.monthCloseOpen': 'Ver retrospectiva',
   'command.closeMonth': 'Fechar o mês anterior',
   'shortcut.closeMonth': 'Fechar o mês na retrospectiva',
+  'split.start': 'Dividir',
+  'split.stop': 'Usar uma categoria',
+  'split.add': 'Adicionar parte',
+  'split.category': 'Categoria da parte {n}',
+  'split.amount': 'Valor da parte {n}',
+  'split.remove': 'Remover parte {n}',
+  'split.left': 'Falta distribuir {amount}',
+  'split.over': 'Passou {amount} do total',
+  'split.done': 'Tudo distribuído',
+  'split.label': 'Dividida em {count}',
+  'split.problem.too-few': 'Divida em pelo menos duas partes.',
+  'split.problem.missing-category': 'Escolha a categoria de cada parte.',
+  'split.problem.wrong-sign': 'Cada parte precisa de um valor.',
+  'split.problem.invalid-amount': 'Algum valor não está legível.',
+  'split.problem.mismatch': 'As partes precisam somar o total.',
 };
 
 export type MessageKey = keyof typeof ptBR;
