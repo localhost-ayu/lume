@@ -77,7 +77,7 @@ function PaletteBody({
           month.next();
         },
       },
-      ...themePresets.map((preset) => ({
+      ...[...themePresets, ...theme.customThemes].map((preset) => ({
         id: `theme-${preset.id}`,
         label: t('command.theme', { name: preset.name }),
         run: () => void update('theme', selectPreset(theme, preset)),
