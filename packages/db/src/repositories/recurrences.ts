@@ -8,7 +8,9 @@ import {
   matchesExpectation,
   nextOccurrence,
   recurrenceKey,
+  subscriptionList,
   type Cadence,
+  type CustomSubscription,
   type Cents,
   type IsoDate,
   type RecurrenceCandidate,
@@ -16,6 +18,9 @@ import {
 import type { SqlDriver, Statement } from '../driver';
 import type { RepositoryDeps } from '../store';
 import { insertRow, updateRow, type WriteContext } from '../sync';
+import { settingsRepository } from './settings';
+
+const customSubscriptionsKey = 'subscriptions.custom';
 
 export type RecurrenceStatus = 'active' | 'paused' | 'ended' | 'dismissed';
 
@@ -124,7 +129,14 @@ export async function linkToRecurrences(
   return { recurrenceIds, statements };
 }
 
-export function recurrencesRepository({ driver, context, write }: RepositoryDeps) {
+export function recurrencesRepository(deps: RepositoryDeps) {
+  const { driver, context, write } = deps;
+  const settings = settingsRepository(deps);
+
+  async function customSubscriptions(): Promise<CustomSubscription[]> {
+    return (await settings.get<CustomSubscription[]>(customSubscriptionsKey)) ?? [];
+  }
+
   async function byId(id: string): Promise<Recurrence | null> {
     const [row] = await driver.select<RecurrenceRow>(
       'SELECT * FROM recurrences WHERE id = ? AND deleted_at IS NULL',
@@ -167,7 +179,7 @@ export function recurrencesRepository({ driver, context, write }: RepositoryDeps
     },
 
     async candidates(today: IsoDate): Promise<RecurrenceCandidate[]> {
-      const [samples, known] = await Promise.all([
+      const [samples, known, custom] = await Promise.all([
         driver.select<{
           id: string;
           account_id: string;
@@ -187,7 +199,9 @@ export function recurrencesRepository({ driver, context, write }: RepositoryDeps
           `SELECT account_id, merchant_key, expected_amount_cents FROM recurrences
            WHERE deleted_at IS NULL`,
         ),
+        customSubscriptions(),
       ]);
+      const list = subscriptionList(custom);
       const knownKeys = new Set(
         known.map((row) =>
           recurrenceKey(row.account_id, row.merchant_key, row.expected_amount_cents),
@@ -203,13 +217,37 @@ export function recurrencesRepository({ driver, context, write }: RepositoryDeps
         amountCents: row.amount_cents,
       }));
       const regular = detectRecurrences(recurrenceSamples, knownKeys).map((candidate) => {
-        const subscription = findSubscription(candidate.merchantKey);
+        const subscription = findSubscription(candidate.merchantKey, list);
         return subscription ? { ...candidate, subscription: subscription.name } : candidate;
       });
       const regularKeys = new Set([...knownKeys, ...regular.map((candidate) => candidate.key)]);
-      return [...regular, ...detectSubscriptions(recurrenceSamples, regularKeys)]
+      return [...regular, ...detectSubscriptions(recurrenceSamples, regularKeys, list)]
         .filter((candidate) => !isOverdue(candidate, today))
         .sort((a, b) => a.nextExpectedOn.localeCompare(b.nextExpectedOn));
+    },
+
+    customSubscriptions,
+
+    async addCustomSubscription(name: string, cadence: Cadence): Promise<boolean> {
+      const clean = name.replace(/s+/g, ' ').trim().slice(0, 60);
+      const current = await customSubscriptions();
+      if (
+        !clean ||
+        subscriptionList([{ name: clean, cadence }]).length === subscriptionList().length ||
+        current.some((item) => item.name.toLowerCase() === clean.toLowerCase())
+      ) {
+        return false;
+      }
+      await settings.set(customSubscriptionsKey, [...current, { name: clean, cadence }]);
+      return true;
+    },
+
+    async removeCustomSubscription(name: string): Promise<void> {
+      const current = await customSubscriptions();
+      await settings.set(
+        customSubscriptionsKey,
+        current.filter((item) => item.name !== name),
+      );
     },
 
     async setNextDate(id: string, nextExpectedOn: IsoDate): Promise<void> {
