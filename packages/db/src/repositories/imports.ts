@@ -307,10 +307,11 @@ export function importsRepository(deps: RepositoryDeps) {
 
   return {
     async stage(input: StageInput): Promise<string> {
-      const [categoryList, ruleList, memory, existing] = await Promise.all([
+      const [categoryList, ruleList, memory, heuristics, existing] = await Promise.all([
         categories.list(),
         rules.list(),
         rules.memory(),
+        rules.heuristics(),
         driver.select<{ id: string; external_id: string | null; dedupe_hash: string | null }>(
           `SELECT id, external_id, dedupe_hash FROM transactions
            WHERE account_id = ? AND deleted_at IS NULL
@@ -331,6 +332,7 @@ export function importsRepository(deps: RepositoryDeps) {
       const categorize = {
         rules: ruleList,
         memory,
+        heuristics,
         categoryKind: (id: string) => categoryKinds.get(id),
         categoryIdByKey: (key: string) => categoryIds.get(key),
       };

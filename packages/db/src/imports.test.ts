@@ -293,6 +293,20 @@ describe('imports', () => {
 });
 
 describe('rules', () => {
+  it('uses edited default keywords and can restore them', async () => {
+    await store.rules.setHeuristicKeywords('food', ['Feira']);
+    const batchId = await store.imports.stage(
+      input([
+        line({ rawDescription: 'FEIRA DO BAIRRO' }),
+        line({ line: 3, rawDescription: 'Padaria' }),
+      ]),
+    );
+    const rows = await store.imports.listRows(batchId);
+    expect(rows.map((row) => row.suggestion?.source ?? null)).toEqual(['heuristic', null]);
+    await store.rules.setHeuristicKeywords('food', null);
+    expect(await store.rules.heuristicOverrides()).toEqual({});
+  });
+
   it('creates, updates and removes user rules', async () => {
     const id = await store.rules.create({
       categoryId: categoryIds.leisure ?? '',
