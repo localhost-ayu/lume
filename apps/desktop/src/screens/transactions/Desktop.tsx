@@ -178,7 +178,7 @@ export function TransactionsDesktop({
           </div>
         ) : (
           <div
-            className="tx-table panel"
+            className="tx-table tx-list panel"
             style={{ '--tx-columns': columnTemplate(columns) } as CSSProperties}
             role="grid"
             aria-label={t('transactions.title')}

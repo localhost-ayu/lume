@@ -562,7 +562,7 @@ p {
   cursor: default;
 }
 
-.tx-table .tx-row {
+.tx-list .tx-row {
   grid-template-columns: var(--tx-columns);
 }
 
