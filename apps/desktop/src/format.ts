@@ -1,0 +1,38 @@
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale}:${JSON.stringify(options)}`;
+  let cached = dateFormatters.get(key);
+  if (!cached) {
+    cached = new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' });
+    dateFormatters.set(key, cached);
+  }
+  return cached;
+}
+
+function utc(isoDate: string): Date {
+  return new Date(`${isoDate}T00:00:00Z`);
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toLocaleUpperCase() + text.slice(1);
+}
+
+export function formatDate(isoDate: string, locale: string): string {
+  const parts = formatter(locale, { day: '2-digit', month: 'short' }).formatToParts(utc(isoDate));
+  const day = parts.find((part) => part.type === 'day')?.value ?? '';
+  const month = (parts.find((part) => part.type === 'month')?.value ?? '').replace('.', '');
+  return locale === 'en' ? `${month} ${day}` : `${day} ${month}`;
+}
+
+export function formatMonth(isoDate: string, locale: string): string {
+  const parts = formatter(locale, { month: 'long', year: 'numeric' }).formatToParts(utc(isoDate));
+  const month = parts.find((part) => part.type === 'month')?.value ?? '';
+  const year = parts.find((part) => part.type === 'year')?.value ?? '';
+  return `${capitalize(month)} ${year}`;
+}
+
+export function centsToInput(cents: number, locale: string): string {
+  const value = (Math.abs(cents) / 100).toFixed(2);
+  return locale === 'pt-BR' ? value.replace('.', ',') : value;
+}

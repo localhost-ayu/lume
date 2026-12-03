@@ -1,0 +1,151 @@
+import { normalizeText } from '@lume/core';
+import { selectPreset, themePresets, useSettings } from '@lume/ui';
+import { useMemo, useState } from 'react';
+import { Overlay } from './Overlay';
+import type { MonthNavigation, Screen } from './screen';
+
+type Command = { id: string; label: string; shortcut?: string; run: () => void };
+
+type PaletteProps = {
+  open: boolean;
+  onClose: () => void;
+  onNavigate: (screen: Screen) => void;
+  onQuickAdd: () => void;
+  month: MonthNavigation;
+};
+
+export function CommandPalette(props: PaletteProps) {
+  const { t } = useSettings();
+  return (
+    <Overlay open={props.open} onClose={props.onClose} label={t('palette.label')}>
+      <PaletteBody {...props} />
+    </Overlay>
+  );
+}
+
+function PaletteBody({ onClose, onNavigate, onQuickAdd, month }: PaletteProps) {
+  const { t, settings, update } = useSettings();
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState(0);
+
+  const commands = useMemo<Command[]>(() => {
+    const theme = settings.theme;
+    return [
+      { id: 'quick-add', label: t('command.quickAdd'), shortcut: 'Ctrl+N', run: onQuickAdd },
+      { id: 'home', label: t('command.goHome'), run: () => onNavigate('home') },
+      {
+        id: 'transactions',
+        label: t('command.goTransactions'),
+        run: () => onNavigate('transactions'),
+      },
+      { id: 'settings', label: t('command.goSettings'), run: () => onNavigate('settings') },
+      {
+        id: 'previous-month',
+        label: t('command.previousMonth'),
+        shortcut: '[',
+        run: () => {
+          onNavigate('home');
+          month.previous();
+        },
+      },
+      {
+        id: 'next-month',
+        label: t('command.nextMonth'),
+        shortcut: ']',
+        run: () => {
+          onNavigate('home');
+          month.next();
+        },
+      },
+      ...themePresets.map((preset) => ({
+        id: `theme-${preset.id}`,
+        label: t('command.theme', { name: preset.name }),
+        run: () => void update('theme', selectPreset(theme, preset)),
+      })),
+      {
+        id: 'glow',
+        label: t('command.toggleGlow'),
+        run: () => void update('theme', { ...theme, glow: !theme.glow }),
+      },
+      {
+        id: 'density',
+        label: t('command.toggleDensity'),
+        run: () =>
+          void update('theme', {
+            ...theme,
+            density: theme.density === 'dense' ? 'comfortable' : 'dense',
+          }),
+      },
+    ];
+  }, [t, settings.theme, update, onNavigate, onQuickAdd, month]);
+
+  const filtered = useMemo(() => {
+    const terms = normalizeText(query).split(' ').filter(Boolean);
+    return commands.filter((command) => {
+      const label = normalizeText(command.label);
+      return terms.every((term) => label.includes(term));
+    });
+  }, [commands, query]);
+
+  const active = Math.min(selected, Math.max(filtered.length - 1, 0));
+
+  function run(command: Command | undefined) {
+    if (!command) {
+      return;
+    }
+    onClose();
+    command.run();
+  }
+
+  return (
+    <div>
+      <input
+        className="overlay-input"
+        autoFocus
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="palette-list"
+        aria-activedescendant={filtered[active] ? `palette-${filtered[active].id}` : undefined}
+        aria-label={t('palette.placeholder')}
+        placeholder={t('palette.placeholder')}
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setSelected(0);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            setSelected((active + 1) % Math.max(filtered.length, 1));
+          } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            setSelected((active - 1 + filtered.length) % Math.max(filtered.length, 1));
+          } else if (event.key === 'Enter') {
+            event.preventDefault();
+            run(filtered[active]);
+          }
+        }}
+      />
+      {filtered.length === 0 ? (
+        <p className="overlay-body muted">{t('palette.empty')}</p>
+      ) : (
+        <ul className="palette-list" id="palette-list" role="listbox">
+          {filtered.map((command, index) => (
+            <li
+              key={command.id}
+              id={`palette-${command.id}`}
+              role="option"
+              className="palette-item"
+              aria-selected={index === active}
+              onMouseMove={() => setSelected(index)}
+              onClick={() => run(command)}
+            >
+              {command.label}
+              {command.shortcut && <span className="kbd">{command.shortcut}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

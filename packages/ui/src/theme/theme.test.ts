@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { contrastRatio } from './contrast';
+import { findPreset, themePresets } from './presets';
+import {
+  categoryColor,
+  defaultThemeSettings,
+  resolvePreset,
+  selectPreset,
+  themeVariables,
+} from './theme';
+
+describe('presets', () => {
+  it('include at least one light pastel and one dark preset', () => {
+    expect(themePresets.some((p) => p.scheme === 'light')).toBe(true);
+    expect(themePresets.some((p) => p.scheme === 'dark')).toBe(true);
+  });
+
+  describe.each(themePresets.map((preset) => [preset.name, preset] as const))('%s', (_, preset) => {
+    const { colors } = preset;
+
+    it('meets WCAG AA for text on every surface', () => {
+      for (const surface of [colors.background, colors.surface, colors.surfaceRaised]) {
+        expect(contrastRatio(colors.text, surface)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(colors.textMuted, surface)).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it('meets WCAG AA for accent and status colors', () => {
+      expect(contrastRatio(colors.onAccent, colors.accent)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(colors.accent, colors.background)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(colors.positive, colors.background)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(colors.danger, colors.background)).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it('keeps category colors visible against the surface', () => {
+      for (const color of preset.categoryColors) {
+        expect(contrastRatio(color, colors.surface)).toBeGreaterThanOrEqual(3);
+      }
+    });
+  });
+});
+
+describe('resolvePreset', () => {
+  it('follows the system scheme in system mode', () => {
+    expect(resolvePreset(defaultThemeSettings, false).id).toBe('alvorada');
+    expect(resolvePreset(defaultThemeSettings, true).id).toBe('grafite');
+  });
+
+  it('forces the chosen scheme', () => {
+    expect(resolvePreset({ ...defaultThemeSettings, mode: 'dark' }, false).id).toBe('grafite');
+  });
+
+  it('falls back to the first preset for unknown ids', () => {
+    expect(findPreset('missing').id).toBe(themePresets[0]?.id);
+  });
+});
+
+describe('selectPreset', () => {
+  it('stores the preset in the slot of its scheme and switches to it', () => {
+    const selected = selectPreset(defaultThemeSettings, findPreset('carvao'));
+    expect(selected).toMatchObject({
+      mode: 'dark',
+      darkPresetId: 'carvao',
+      lightPresetId: 'alvorada',
+    });
+  });
+});
+
+describe('themeVariables', () => {
+  const preset = findPreset('brisa');
+
+  it('exposes colors and density as CSS variables', () => {
+    const vars = themeVariables(preset, { glow: false, density: 'comfortable' });
+    expect(vars['--color-bg']).toBe(preset.colors.background);
+    expect(vars['--glow']).toBe('none');
+    expect(vars['--row-height']).toBe('44px');
+  });
+
+  it('uses the preset gradient when glow is on', () => {
+    expect(themeVariables(preset, { glow: true, density: 'dense' })['--glow']).toBe(preset.glow);
+  });
+});
+
+describe('categoryColor', () => {
+  it('cycles through the preset palette', () => {
+    const preset = findPreset('alvorada');
+    expect(categoryColor(preset, 0)).toBe(preset.categoryColors[0]);
+    expect(categoryColor(preset, preset.categoryColors.length)).toBe(preset.categoryColors[0]);
+  });
+});
