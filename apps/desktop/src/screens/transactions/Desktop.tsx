@@ -27,9 +27,11 @@ import { CategoryLabel } from '../CategoryLabel';
 const rowHeights = { dense: 32, comfortable: 44 } as const;
 
 export function TransactionsDesktop({
+  initialEditingId = null,
   onQuickAdd,
   onImport,
 }: {
+  initialEditingId?: string | null;
   onQuickAdd: () => void;
   onImport: () => void;
 }) {
@@ -46,8 +48,8 @@ export function TransactionsDesktop({
   const { data: fieldValues = new Map<string, Record<string, string>>() } = useCustomFieldValues();
   const fieldsById = useMemo(() => new Map(fields.map((field) => [field.id, field])), [fields]);
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialEditingId);
+  const [editingId, setEditingId] = useState<string | null>(initialEditingId);
 
   const filtered = useMemo(() => {
     const needle = normalizeText(query);

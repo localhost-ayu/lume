@@ -845,8 +845,23 @@ p {
   background: var(--color-surface-raised);
 }
 
-.palette-item .kbd {
+.palette-item .kbd,
+.palette-detail {
   margin-left: auto;
+}
+
+.palette-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-detail {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .toasts {

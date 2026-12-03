@@ -32,7 +32,16 @@ function hasFiles(event: DragEvent): boolean {
 export function Shell() {
   const { t, settings } = useSettings();
   useUpdateCheck();
-  const [screen, setScreen] = useState<Screen>('home');
+  const [screen, setScreenState] = useState<Screen>('home');
+  const [openTransactionId, setOpenTransactionId] = useState<string | null>(null);
+  const setScreen = useCallback((next: Screen) => {
+    setOpenTransactionId(null);
+    setScreenState(next);
+  }, []);
+  const openTransaction = useCallback((id: string) => {
+    setOpenTransactionId(id);
+    setScreenState('transactions');
+  }, []);
   const [reviewBatchId, setReviewBatchId] = useState<string | null>(null);
   const [closeRange, setCloseRange] = useState<DateRange | null>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -131,7 +140,12 @@ export function Shell() {
           />
         )}
         {screen === 'transactions' && (
-          <Transactions onQuickAdd={() => setQuickAddOpen(true)} onImport={openImport} />
+          <Transactions
+            key={openTransactionId ?? 'list'}
+            initialEditingId={openTransactionId}
+            onQuickAdd={() => setQuickAddOpen(true)}
+            onImport={openImport}
+          />
         )}
         {screen === 'inbox' && (
           <Inbox onReview={openReview} onImport={openImport} onCloseMonth={openMonthClose} />
@@ -188,6 +202,7 @@ export function Shell() {
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         onNavigate={setScreen}
+        onOpenTransaction={openTransaction}
         onQuickAdd={() => setQuickAddOpen(true)}
         onImport={openImport}
         onCloseMonth={() => openMonthClose()}
