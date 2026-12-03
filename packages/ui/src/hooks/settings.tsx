@@ -5,6 +5,7 @@ import {
   normalizeColumns,
   type TransactionColumn,
 } from '../layout/columns';
+import { defaultDashboardWidgets, normalizeWidgets, type DashboardWidget } from '../layout/widgets';
 import { defaultThemeSettings, type ThemeSettings } from '../theme/theme';
 import { useLiveQuery, useStore } from './store';
 
@@ -15,6 +16,7 @@ export type AppSettings = {
   onboardedAt: string | null;
   closedMonths: string[];
   transactionColumns: TransactionColumn[];
+  dashboardWidgets: DashboardWidget[];
 };
 
 export const defaultAppSettings: AppSettings = {
@@ -24,6 +26,7 @@ export const defaultAppSettings: AppSettings = {
   onboardedAt: null,
   closedMonths: [],
   transactionColumns: defaultTransactionColumns,
+  dashboardWidgets: defaultDashboardWidgets,
 };
 
 export function mergeSettings(stored: Record<string, unknown>): AppSettings {
@@ -32,6 +35,7 @@ export function mergeSettings(stored: Record<string, unknown>): AppSettings {
     ...(stored as Partial<AppSettings>),
     theme: { ...defaultThemeSettings, ...(stored.theme as Partial<ThemeSettings> | undefined) },
     transactionColumns: normalizeColumns(stored.transactionColumns),
+    dashboardWidgets: normalizeWidgets(stored.dashboardWidgets),
   };
 }
 

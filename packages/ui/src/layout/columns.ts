@@ -1,3 +1,5 @@
+import { knownUnique, moveItem, toggleItem } from './list';
+
 export type TransactionColumn =
   'date' | 'description' | 'category' | 'account' | 'notes' | 'amount';
 
@@ -34,12 +36,7 @@ export function isRequiredColumn(column: TransactionColumn): boolean {
 }
 
 export function normalizeColumns(stored: unknown): TransactionColumn[] {
-  const known = Array.isArray(stored)
-    ? stored.filter((column): column is TransactionColumn =>
-        transactionColumns.includes(column as TransactionColumn),
-      )
-    : defaultTransactionColumns;
-  const unique = [...new Set(known)];
+  const unique = knownUnique(stored, transactionColumns) ?? [...defaultTransactionColumns];
   for (const column of requiredColumns) {
     if (!unique.includes(column)) {
       unique.push(column);
@@ -52,12 +49,7 @@ export function toggleColumn(
   columns: readonly TransactionColumn[],
   column: TransactionColumn,
 ): TransactionColumn[] {
-  if (isRequiredColumn(column)) {
-    return [...columns];
-  }
-  return columns.includes(column)
-    ? columns.filter((current) => current !== column)
-    : [...columns, column];
+  return isRequiredColumn(column) ? [...columns] : toggleItem(columns, column);
 }
 
 export function moveColumn(
@@ -65,15 +57,7 @@ export function moveColumn(
   column: TransactionColumn,
   offset: -1 | 1,
 ): TransactionColumn[] {
-  const from = columns.indexOf(column);
-  const to = from + offset;
-  if (from < 0 || to < 0 || to >= columns.length) {
-    return [...columns];
-  }
-  const next = [...columns];
-  next.splice(from, 1);
-  next.splice(to, 0, column);
-  return next;
+  return moveItem(columns, column, offset);
 }
 
 export function columnTemplate(columns: readonly TransactionColumn[]): string {

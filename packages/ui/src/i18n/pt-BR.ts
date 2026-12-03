@@ -386,6 +386,23 @@ export const ptBR = {
   'settings.columns.show': 'Mostrar {name}',
   'settings.columns.left': 'Mover {name} para antes',
   'settings.columns.right': 'Mover {name} para depois',
+  'widget.customize': 'Personalizar',
+  'widget.done': 'Concluir',
+  'widget.hidden': 'Widgets ocultos',
+  'widget.byCategory': 'Gastos por categoria',
+  'widget.comparison': 'Comparativo',
+  'widget.upcoming': 'Próximas recorrências',
+  'widget.inbox': 'Caixa de entrada',
+  'widget.accounts': 'Contas',
+  'widget.moveUp': 'Mover {name} para cima',
+  'widget.moveDown': 'Mover {name} para baixo',
+  'widget.hide': 'Ocultar {name}',
+  'widget.comparison.title': 'Comparado a {month}',
+  'widget.comparison.same': 'igual',
+  'widget.upcoming.empty': 'Nenhuma recorrência prevista neste mês.',
+  'widget.inbox.clear': 'Tudo revisado.',
+  'widget.inbox.count': '{count} para revisar',
+  'widget.inbox.open': 'Abrir',
 };
 
 export type MessageKey = keyof typeof ptBR;
