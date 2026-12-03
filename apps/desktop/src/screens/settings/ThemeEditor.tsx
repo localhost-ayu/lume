@@ -22,7 +22,11 @@ const radii = Object.keys(themeRadii) as ThemeRadius[];
 
 function Preview({ preset }: { preset: ThemePreset }) {
   const { t, settings } = useSettings();
-  const style = themeVariables(preset, { glow: true, density: settings.theme.density });
+  const style = Object.fromEntries(
+    Object.entries(themeVariables(preset, { glow: true, density: settings.theme.density })).filter(
+      ([name]) => name.startsWith('--'),
+    ),
+  );
   return (
     <div
       className="theme-preview"
