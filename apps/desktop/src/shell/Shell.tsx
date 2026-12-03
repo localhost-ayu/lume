@@ -125,6 +125,7 @@ export function Shell() {
             onSeeAll={() => setScreen('transactions')}
             onQuickAdd={() => setQuickAddOpen(true)}
             onCloseMonth={openMonthClose}
+            onOpenInbox={() => setScreen('inbox')}
           />
         )}
         {screen === 'transactions' && (

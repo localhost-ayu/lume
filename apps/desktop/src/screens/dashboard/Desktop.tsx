@@ -1,20 +1,22 @@
 import { toIsoDate } from '@lume/core';
 import {
+  dashboardWidgets,
   FlowBand,
-  Icon,
   Money,
-  useAccounts,
+  moveItem,
+  toggleItem,
   useCategoryLookup,
   useMonthSummary,
   usePendingMonthClose,
-  useRecurrences,
   useSettings,
 } from '@lume/ui';
 import type { DateRange } from '@lume/core';
-import { CalendarCheck, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { CalendarCheck, ChevronLeft, ChevronRight, Plus, SlidersHorizontal } from 'lucide-react';
+import { useState } from 'react';
 import { formatDate, formatMonth } from '../../format';
 import type { MonthNavigation } from '../../shell/screen';
 import { CategoryLabel } from '../CategoryLabel';
+import { Widget } from './Widgets';
 
 const recentLimit = 8;
 
@@ -23,22 +25,27 @@ type DashboardProps = {
   onSeeAll: () => void;
   onQuickAdd: () => void;
   onCloseMonth: (range: DateRange) => void;
+  onOpenInbox: () => void;
 };
 
-export function DashboardDesktop({ month, onSeeAll, onQuickAdd, onCloseMonth }: DashboardProps) {
+export function DashboardDesktop({
+  month,
+  onSeeAll,
+  onQuickAdd,
+  onCloseMonth,
+  onOpenInbox,
+}: DashboardProps) {
   const pendingMonth = usePendingMonthClose();
-  const { t, settings } = useSettings();
+  const { t, settings, update } = useSettings();
   const { summary, transactions, loading, error } = useMonthSummary(month.range);
   const { byId } = useCategoryLookup();
-  const { data: accounts = [] } = useAccounts();
-  const { data: recurrences = [] } = useRecurrences();
-  const upcoming = recurrences.filter(
-    (recurrence) => recurrence.status === 'active' && recurrence.nextExpectedOn < month.range.end,
-  );
+  const [customizing, setCustomizing] = useState(false);
+  const widgets = settings.dashboardWidgets;
+  const hiddenWidgets = dashboardWidgets.filter((id) => !widgets.includes(id));
+  const widgetContext = { range: month.range, summary, categories: byId, onOpenInbox };
   const today = toIsoDate(new Date());
   const elapsedDays = summary.daily.filter((day) => day.date <= today).length;
   const isEmpty = !loading && summary.transactionCount === 0;
-  const maxCategory = summary.expensesByCategory[0]?.totalCents ?? 0;
 
   return (
     <div className="page">
@@ -79,7 +86,17 @@ export function DashboardDesktop({ month, onSeeAll, onQuickAdd, onCloseMonth }: 
             {t('inbox.monthClose', { month: formatMonth(pendingMonth.start, settings.locale) })}
           </button>
         )}
-        <button className="button push" data-variant="primary" type="button" onClick={onQuickAdd}>
+        <button
+          className="button push"
+          data-variant="ghost"
+          type="button"
+          aria-pressed={customizing}
+          onClick={() => setCustomizing((value) => !value)}
+        >
+          <SlidersHorizontal size={16} aria-hidden="true" />
+          {customizing ? t('widget.done') : t('widget.customize')}
+        </button>
+        <button className="button" data-variant="primary" type="button" onClick={onQuickAdd}>
           <Plus size={16} aria-hidden="true" />
           {t('command.quickAdd')}
           <span className="kbd">Ctrl+N</span>
@@ -148,69 +165,35 @@ export function DashboardDesktop({ month, onSeeAll, onQuickAdd, onCloseMonth }: 
         </section>
 
         <aside className="side">
-          <section className="panel">
-            <h2 className="panel-title">{t('dashboard.byCategory')}</h2>
-            {summary.expensesByCategory.length === 0 ? (
-              <p className="muted" style={{ marginTop: 8 }}>
-                {t('dashboard.noExpenses')}
-              </p>
-            ) : (
-              <ul className="category-bars">
-                {summary.expensesByCategory.map((total) => {
-                  const category = total.categoryId ? byId.get(total.categoryId) : null;
-                  const color = category?.color ?? 'var(--color-text-muted)';
-                  return (
-                    <li key={total.categoryId ?? 'none'}>
-                      <div className="category-bar-head">
-                        <span className="category-dot" style={{ background: color }} />
-                        {category?.name ?? t('category.none')}
-                        <Money cents={total.totalCents} />
-                      </div>
-                      <div className="category-bar-track">
-                        <div
-                          className="category-bar-fill"
-                          style={{
-                            width: `${(total.totalCents / maxCategory) * 100}%`,
-                            background: color,
-                          }}
-                        />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-          {upcoming.length > 0 && (
-            <section className="panel">
-              <h2 className="panel-title">{t('dashboard.upcoming')}</h2>
-              <ul className="upcoming-list">
-                {upcoming.map((recurrence) => (
-                  <li key={recurrence.id}>
-                    <span className="tx-date">
-                      {formatDate(recurrence.nextExpectedOn, settings.locale)}
-                    </span>
-                    <span className="upcoming-name">{recurrence.description}</span>
-                    <Money cents={recurrence.expectedAmountCents} signed />
-                  </li>
-                ))}
-              </ul>
+          {widgets.map((id, index) => (
+            <Widget
+              key={id}
+              id={id}
+              context={widgetContext}
+              editing={customizing}
+              isFirst={index === 0}
+              isLast={index === widgets.length - 1}
+              onMove={(offset) => void update('dashboardWidgets', moveItem(widgets, id, offset))}
+              onHide={() => void update('dashboardWidgets', toggleItem(widgets, id))}
+            />
+          ))}
+          {customizing && hiddenWidgets.length > 0 && (
+            <section className="widget-hidden" aria-label={t('widget.hidden')}>
+              <h2 className="panel-title">{t('widget.hidden')}</h2>
+              {hiddenWidgets.map((id) => (
+                <button
+                  key={id}
+                  className="button"
+                  data-variant="ghost"
+                  type="button"
+                  onClick={() => void update('dashboardWidgets', toggleItem(widgets, id))}
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  {t(`widget.${id}`)}
+                </button>
+              ))}
             </section>
           )}
-          <section className="panel">
-            <h2 className="panel-title">{t('dashboard.accounts')}</h2>
-            <ul className="account-list">
-              {accounts.map((account) => (
-                <li key={account.id}>
-                  <Icon name={account.kind} />
-                  {account.name}
-                  <span className="muted" style={{ marginLeft: 'auto' }}>
-                    {t(`account.kind.${account.kind}`)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
         </aside>
       </div>
     </div>

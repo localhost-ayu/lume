@@ -1919,3 +1919,77 @@ p {
 :root[data-glass='true'] .overlay {
   background: color-mix(in srgb, var(--color-bg) 72%, transparent);
 }
+
+/* Dashboard widgets */
+
+.widget {
+  position: relative;
+}
+
+.widget[data-editing] {
+  border-style: dashed;
+}
+
+.widget-tools {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 2px;
+}
+
+.widget-empty {
+  margin-top: 8px;
+}
+
+.widget-hidden {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-large);
+}
+
+.widget-hidden .button {
+  justify-content: flex-start;
+}
+
+.comparison-list {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comparison-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  align-items: baseline;
+}
+
+.comparison-list .money {
+  font-weight: 700;
+  text-align: right;
+}
+
+.comparison-delta {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.inbox-widget {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.inbox-widget .link-button {
+  margin-left: auto;
+}
