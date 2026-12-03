@@ -9,6 +9,11 @@ import { defaultDashboardWidgets, normalizeWidgets, type DashboardWidget } from 
 import { defaultThemeSettings, type ThemeSettings } from '../theme/theme';
 import { useLiveQuery, useStore } from './store';
 
+export type Profile = {
+  name: string;
+  photo: string | null;
+};
+
 export type AppSettings = {
   theme: ThemeSettings;
   locale: Locale;
@@ -18,6 +23,7 @@ export type AppSettings = {
   transactionColumns: TransactionColumn[];
   dashboardWidgets: DashboardWidget[];
   checkForUpdates: boolean;
+  profile: Profile;
 };
 
 export const defaultAppSettings: AppSettings = {
@@ -29,6 +35,7 @@ export const defaultAppSettings: AppSettings = {
   transactionColumns: defaultTransactionColumns,
   dashboardWidgets: defaultDashboardWidgets,
   checkForUpdates: true,
+  profile: { name: '', photo: null },
 };
 
 export function mergeSettings(stored: Record<string, unknown>): AppSettings {
@@ -38,6 +45,7 @@ export function mergeSettings(stored: Record<string, unknown>): AppSettings {
     theme: { ...defaultThemeSettings, ...(stored.theme as Partial<ThemeSettings> | undefined) },
     transactionColumns: normalizeColumns(stored.transactionColumns),
     dashboardWidgets: normalizeWidgets(stored.dashboardWidgets),
+    profile: { ...defaultAppSettings.profile, ...(stored.profile as Partial<Profile> | undefined) },
   };
 }
 

@@ -422,6 +422,20 @@ export const ptBR = {
   'settings.updates.check': 'Procurar nova versão ao abrir',
   'updates.available': 'Lume {version} disponível',
   'updates.install': 'Instalar e reiniciar',
+  'greeting.morning': 'Bom dia',
+  'greeting.afternoon': 'Boa tarde',
+  'greeting.night': 'Boa noite',
+  'greeting.morning.named': 'Bom dia, {name}',
+  'greeting.afternoon.named': 'Boa tarde, {name}',
+  'greeting.night.named': 'Boa noite, {name}',
+  'greeting.welcome': 'Bem-vindo(a) de volta ao Lume.',
+  'settings.profile': 'Perfil',
+  'settings.profile.name': 'Como quer ser chamado(a)',
+  'settings.profile.namePlaceholder': 'Seu nome',
+  'settings.profile.addPhoto': 'Escolher foto',
+  'settings.profile.changePhoto': 'Trocar foto',
+  'settings.profile.removePhoto': 'Remover foto',
+  'settings.profile.photoFailed': 'Não consegui abrir essa imagem.',
 };
 
 export type MessageKey = keyof typeof ptBR;
