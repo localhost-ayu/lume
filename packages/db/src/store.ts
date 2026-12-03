@@ -4,6 +4,7 @@ import { categoriesRepository } from './repositories/categories';
 import { importsRepository } from './repositories/imports';
 import { recurrencesRepository } from './repositories/recurrences';
 import { rulesRepository } from './repositories/rules';
+import { transfersRepository } from './repositories/transfers';
 import { settingsRepository } from './repositories/settings';
 import { transactionsRepository } from './repositories/transactions';
 import type { WriteContext } from './sync';
@@ -42,6 +43,7 @@ export function createStore(driver: SqlDriver, context: WriteContext) {
     rules: rulesRepository(deps),
     imports: importsRepository(deps),
     recurrences: recurrencesRepository(deps),
+    transfers: transfersRepository(deps),
   };
 }
 
