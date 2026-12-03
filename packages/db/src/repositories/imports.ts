@@ -217,6 +217,29 @@ export function importsRepository(deps: RepositoryDeps) {
   const rules = rulesRepository(deps);
   const settings = settingsRepository(deps);
 
+  async function ruleHitStatements(rows: readonly RowRow[], direction: 1 | -1) {
+    const accepted = countBy(
+      rows
+        .filter(
+          (row) => row.suggested_rule_id && row.final_category_id === row.suggested_category_id,
+        )
+        .map((row) => row.suggested_rule_id ?? ''),
+    );
+    const ruleList = await rules.list();
+    const statements: Statement[] = [];
+    for (const [ruleId, hits] of accepted) {
+      const rule = ruleList.find((candidate) => candidate.id === ruleId);
+      if (rule) {
+        const changes =
+          direction === 1
+            ? { hits: rule.hits + hits, last_hit_at: context.now() }
+            : { hits: Math.max(0, rule.hits - hits) };
+        statements.push(...updateRow('category_rules', ruleId, changes, context));
+      }
+    }
+    return statements;
+  }
+
   async function rowsOf(batchId: string): Promise<RowRow[]> {
     return driver.select<RowRow>(
       'SELECT * FROM import_rows WHERE batch_id = ? ORDER BY occurred_on DESC, line',
@@ -497,27 +520,7 @@ export function importsRepository(deps: RepositoryDeps) {
           ...merchantMemoryStatements(delta.merchantKey, delta.categoryId, delta.count, context),
         );
       }
-      const acceptedRules = countBy(
-        rows
-          .filter(
-            (row) => row.suggested_rule_id && row.final_category_id === row.suggested_category_id,
-          )
-          .map((row) => row.suggested_rule_id ?? ''),
-      );
-      const ruleList = await rules.list();
-      for (const [ruleId, hits] of acceptedRules) {
-        const rule = ruleList.find((candidate) => candidate.id === ruleId);
-        if (rule) {
-          statements.push(
-            ...updateRow(
-              'category_rules',
-              ruleId,
-              { hits: rule.hits + hits, last_hit_at: context.now() },
-              context,
-            ),
-          );
-        }
-      }
+      statements.push(...(await ruleHitStatements(rows, 1)));
       statements.push(...links.statements);
       statements.push({
         sql: `UPDATE import_batches SET status = 'committed', committed_at = ? WHERE id = ?`,
@@ -541,6 +544,7 @@ export function importsRepository(deps: RepositoryDeps) {
           ...merchantMemoryStatements(delta.merchantKey, delta.categoryId, -delta.count, context),
         );
       }
+      statements.push(...(await ruleHitStatements(rows, -1)));
       statements.push(
         {
           sql: 'UPDATE import_rows SET transaction_id = NULL WHERE batch_id = ?',

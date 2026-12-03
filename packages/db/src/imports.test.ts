@@ -226,6 +226,9 @@ describe('imports', () => {
     await store.imports.commit(batchId);
     const rule = (await store.rules.list()).find((candidate) => candidate.id === ruleId);
     expect(rule?.hits).toBe(1);
+    await store.imports.revert(batchId);
+    const reverted = (await store.rules.list()).find((candidate) => candidate.id === ruleId);
+    expect(reverted?.hits).toBe(0);
   });
 
   it('hides dismissed proposals', async () => {
