@@ -506,6 +506,16 @@ export const ptBR = {
     'Quando a descrição tem uma dessas palavras e nenhuma regra sua casou, o Lume sugere a categoria. Separe por vírgula.',
   'settings.heuristics.keywords': 'Palavras de {name}',
   'settings.heuristics.reset': 'Restaurar padrão',
+  'settings.subscriptions': 'Assinaturas que o Lume reconhece',
+  'settings.subscriptions.hint':
+    'Uma cobrança com um desses nomes já vira sugestão de recorrência na caixa de entrada, sem esperar três meses.',
+  'settings.subscriptions.name': 'Nome como aparece no extrato',
+  'settings.subscriptions.cadence': 'Frequência',
+  'settings.subscriptions.add': 'Adicionar assinatura',
+  'settings.subscriptions.remove': 'Remover {name}',
+  'settings.subscriptions.removed': '{name} removida da lista',
+  'settings.subscriptions.rejected': 'Esse nome já está na lista ou não tem letras nem números.',
+  'settings.subscriptions.builtIn': 'Já reconhecidas ({count})',
 };
 
 export type MessageKey = keyof typeof ptBR;

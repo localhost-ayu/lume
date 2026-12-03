@@ -507,4 +507,15 @@ export const en: Record<MessageKey, string> = {
     'When a description has one of these words and none of your rules matched, Lume suggests the category. Separate with commas.',
   'settings.heuristics.keywords': 'Words for {name}',
   'settings.heuristics.reset': 'Restore default',
+  'settings.subscriptions': 'Subscriptions Lume recognizes',
+  'settings.subscriptions.hint':
+    'A charge with one of these names becomes a recurrence suggestion in the inbox right away, without waiting three months.',
+  'settings.subscriptions.name': 'Name as it shows on the statement',
+  'settings.subscriptions.cadence': 'Frequency',
+  'settings.subscriptions.add': 'Add subscription',
+  'settings.subscriptions.remove': 'Remove {name}',
+  'settings.subscriptions.removed': '{name} removed from the list',
+  'settings.subscriptions.rejected':
+    'That name is already on the list or has no letters or numbers.',
+  'settings.subscriptions.builtIn': 'Already recognized ({count})',
 };

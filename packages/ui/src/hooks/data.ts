@@ -123,3 +123,7 @@ export function useHeuristics() {
 export function useHeuristicOverrides() {
   return useLiveQuery('heuristics:overrides', (store) => store.rules.heuristicOverrides());
 }
+
+export function useCustomSubscriptions() {
+  return useLiveQuery('subscriptions:custom', (store) => store.recurrences.customSubscriptions());
+}
