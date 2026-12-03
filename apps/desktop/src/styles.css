@@ -851,6 +851,22 @@ p {
   font-weight: 700;
 }
 
+.data-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.restore-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius-small);
+  background: var(--color-surface-raised);
+}
+
 .setting-row {
   display: flex;
   align-items: center;

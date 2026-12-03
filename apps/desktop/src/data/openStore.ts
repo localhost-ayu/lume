@@ -26,9 +26,13 @@ export async function openStore(): Promise<LumeStore> {
   const { driver, backup } = await openDriver();
   await migrate(driver, backup ? { beforeMigrate: backup } : {});
   const deviceId = await ensureDeviceId(driver, () => createUlid());
-  return createStore(driver, {
-    deviceId,
-    now: () => new Date().toISOString(),
-    newId: () => createUlid(),
-  });
+  return createStore(
+    driver,
+    {
+      deviceId,
+      now: () => new Date().toISOString(),
+      newId: () => createUlid(),
+    },
+    backup ? { backup } : {},
+  );
 }

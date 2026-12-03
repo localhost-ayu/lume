@@ -1,6 +1,7 @@
 import { normalizeText } from '@lume/core';
-import { selectPreset, themePresets, useSettings } from '@lume/ui';
+import { selectPreset, themePresets, useDataExport, useSettings } from '@lume/ui';
 import { useMemo, useState } from 'react';
+import { useSaveExport } from '../data/useSaveExport';
 import { Overlay } from './Overlay';
 import type { MonthNavigation, Screen } from './screen';
 
@@ -26,6 +27,8 @@ export function CommandPalette(props: PaletteProps) {
 
 function PaletteBody({ onClose, onNavigate, onQuickAdd, onImport, month }: PaletteProps) {
   const { t, settings, update } = useSettings();
+  const { exportBackup } = useDataExport();
+  const saveExport = useSaveExport();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
 
@@ -35,6 +38,11 @@ function PaletteBody({ onClose, onNavigate, onQuickAdd, onImport, month }: Palet
       { id: 'quick-add', label: t('command.quickAdd'), shortcut: 'Ctrl+N', run: onQuickAdd },
       { id: 'import', label: t('command.import'), shortcut: 'Ctrl+O', run: onImport },
       { id: 'inbox', label: t('command.goInbox'), run: () => onNavigate('inbox') },
+      {
+        id: 'export',
+        label: t('command.exportAll'),
+        run: () => void saveExport(exportBackup),
+      },
       { id: 'home', label: t('command.goHome'), run: () => onNavigate('home') },
       {
         id: 'transactions',
@@ -80,7 +88,17 @@ function PaletteBody({ onClose, onNavigate, onQuickAdd, onImport, month }: Palet
           }),
       },
     ];
-  }, [t, settings.theme, update, onNavigate, onQuickAdd, onImport, month]);
+  }, [
+    t,
+    settings.theme,
+    update,
+    onNavigate,
+    onQuickAdd,
+    onImport,
+    month,
+    saveExport,
+    exportBackup,
+  ]);
 
   const filtered = useMemo(() => {
     const terms = normalizeText(query).split(' ').filter(Boolean);

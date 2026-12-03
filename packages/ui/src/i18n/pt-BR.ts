@@ -274,6 +274,32 @@ export const ptBR = {
   'transfer.label': 'Transferência',
   'editor.transferWith': 'Transferência com {account}',
   'editor.unpair': 'Desfazer pareamento',
+  'csv.date': 'Data',
+  'csv.description': 'Descrição',
+  'csv.amount': 'Valor',
+  'csv.account': 'Conta',
+  'csv.category': 'Categoria',
+  'csv.notes': 'Notas',
+  'settings.data': 'Seus dados',
+  'settings.data.hint':
+    'Tudo fica neste computador. Exporte quando quiser levar ou guardar uma cópia.',
+  'settings.data.exportAll': 'Exportar tudo (JSON)',
+  'settings.data.exportCsv': 'Exportar transações (CSV)',
+  'settings.data.restore': 'Restaurar backup',
+  'settings.data.saved': 'Salvo em {path}',
+  'settings.data.downloaded': 'Arquivo baixado: {name}',
+  'settings.data.saveError': 'Não foi possível salvar o arquivo',
+  'settings.data.invalid': 'Esse arquivo não é um backup do Lume.',
+  'settings.data.newer':
+    'Esse backup veio de uma versão mais nova do Lume. Atualize o app para restaurar.',
+  'settings.data.confirmTitle': 'Restaurar backup de {date}?',
+  'settings.data.confirmBody':
+    'Contas: {accounts} · Transações: {transactions}. Os dados atuais serão substituídos; antes disso, o Lume guarda uma cópia automática.',
+  'settings.data.confirm': 'Restaurar',
+  'settings.data.cancel': 'Cancelar',
+  'settings.data.restored': 'Backup restaurado',
+  'settings.data.restoreError': 'Não foi possível restaurar. Nada foi alterado.',
+  'command.exportAll': 'Exportar todos os dados',
 };
 
 export type MessageKey = keyof typeof ptBR;

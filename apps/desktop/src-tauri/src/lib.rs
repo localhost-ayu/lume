@@ -1,4 +1,5 @@
 mod database;
+mod exports;
 
 use tauri::Manager;
 
@@ -13,7 +14,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             database::db_select,
             database::db_batch,
-            database::db_backup
+            database::db_backup,
+            exports::save_export
         ])
         .run(tauri::generate_context!())
         .expect("error while running Lume");
