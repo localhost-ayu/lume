@@ -114,6 +114,25 @@ describe('imports', () => {
     expect(await store.imports.commit(second)).toBe(1);
   });
 
+  it('marks a line already typed by hand as a duplicate', async () => {
+    const manualId = await store.transactions.create({
+      accountId,
+      amountCents: -3290,
+      description: 'ifood',
+      occurredOn: '2026-11-01',
+      categoryId: null,
+      source: 'manual',
+    });
+    const batchId = await store.imports.stage(
+      input([line(), line({ line: 3, rawDescription: 'Outra loja' })]),
+    );
+    const rows = await store.imports.listRows(batchId);
+    expect(rows.map((row) => [row.status, row.duplicateOf])).toEqual([
+      ['duplicate', manualId],
+      ['new', null],
+    ]);
+  });
+
   it('skips rows committed meanwhile by another staged batch', async () => {
     const first = await store.imports.stage(input([line()]));
     const second = await store.imports.stage(input([line()]));

@@ -1,6 +1,8 @@
 import {
+  addDays,
   dedupeHashes,
   friendlyDescription,
+  matchManualDuplicates,
   merchantKey,
   proposeLearnedRules,
   splitProblem,
@@ -240,6 +242,34 @@ export function importsRepository(deps: RepositoryDeps) {
     return statements;
   }
 
+  async function withManualDuplicates(
+    input: StageInput,
+    known: readonly (string | null)[],
+  ): Promise<(string | null)[]> {
+    const open = input.lines.filter((_, index) => !known[index]);
+    if (open.length === 0) {
+      return [...known];
+    }
+    const dates = open.map((line) => line.occurredOn).sort();
+    const manual = await driver.select<{ id: string; occurred_on: string; amount_cents: number }>(
+      `SELECT id, occurred_on, amount_cents FROM transactions
+       WHERE account_id = ? AND deleted_at IS NULL AND source <> 'import'
+         AND occurred_on BETWEEN ? AND ?
+       ORDER BY occurred_on, id`,
+      [input.accountId, addDays(dates[0] ?? '', -1), addDays(dates.at(-1) ?? '', 1)],
+    );
+    const matches = matchManualDuplicates(
+      open,
+      manual.map((row) => ({
+        id: row.id,
+        occurredOn: row.occurred_on,
+        amountCents: row.amount_cents,
+      })),
+    );
+    let next = 0;
+    return known.map((id) => id ?? matches[next++] ?? null);
+  }
+
   async function rowsOf(batchId: string): Promise<RowRow[]> {
     return driver.select<RowRow>(
       'SELECT * FROM import_rows WHERE batch_id = ? ORDER BY occurred_on DESC, line',
@@ -287,6 +317,13 @@ export function importsRepository(deps: RepositoryDeps) {
         })),
       );
 
+      const knownDuplicates = input.lines.map((line, index) =>
+        line.externalId
+          ? (byExternalId.get(line.externalId) ?? null)
+          : (byHash.get(hashes[index] ?? '') ?? null),
+      );
+      const duplicates = await withManualDuplicates(input, knownDuplicates);
+
       const batchId = context.newId();
       const statements: Statement[] = [
         {
@@ -307,9 +344,7 @@ export function importsRepository(deps: RepositoryDeps) {
       input.lines.forEach((line, index) => {
         const key = keys[index] ?? '';
         const hash = hashes[index] ?? '';
-        const duplicateOf = line.externalId
-          ? (byExternalId.get(line.externalId) ?? null)
-          : (byHash.get(hash) ?? null);
+        const duplicateOf = duplicates[index] ?? null;
         const suggestion = suggestForRow(
           { description: line.rawDescription, merchantKey: key, amountCents: line.amountCents },
           categorize,
