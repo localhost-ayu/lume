@@ -1,0 +1,178 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import {
+  decodeText,
+  detectParser,
+  hashFile,
+  nubankAccountCsv,
+  nubankCardCsv,
+  ofx,
+  parseCsv,
+  parseStatementAmount,
+  parseStatementDate,
+  toFileInput,
+} from './index';
+
+function fixture(name: string) {
+  const bytes = new Uint8Array(readFileSync(new URL(`../fixtures/${name}`, import.meta.url)));
+  return toFileInput(name, bytes);
+}
+
+describe('parseStatementAmount', () => {
+  it.each([
+    ['-32.90', -3290],
+    ['32,90', 3290],
+    ['1.234,56', 123456],
+    ['1,234.56', 123456],
+    ['R$ 1.234', 123400],
+    ['1200', 120000],
+    ['(45,10)', -4510],
+    ['45,10-', -4510],
+    ['+0.5', 50],
+    ['0', 0],
+  ])('%s → %d', (raw, expected) => {
+    expect(parseStatementAmount(raw)).toBe(expected);
+  });
+
+  it.each(['', 'abc', '1,2345', '12.', '--'])('rejects %j', (raw) => {
+    expect(parseStatementAmount(raw)).toBeNull();
+  });
+});
+
+describe('parseStatementDate', () => {
+  it.each([
+    ['02/11/2026', '2026-11-02'],
+    ['2/1/26', '2026-01-02'],
+    ['2026-11-03', '2026-11-03'],
+    ['20261103120000[-3:BRT]', '2026-11-03'],
+  ])('%s → %s', (raw, expected) => {
+    expect(parseStatementDate(raw)).toBe(expected);
+  });
+
+  it.each(['31/11/2026', '2026-02-30', 'ontem', ''])('rejects %j', (raw) => {
+    expect(parseStatementDate(raw)).toBeNull();
+  });
+});
+
+describe('parseCsv', () => {
+  it('handles quotes, escaped quotes, semicolons and line numbers', () => {
+    expect(parseCsv('a;b\r\n"x;1";"say ""hi"""\n\n"multi\nline";2\n')).toEqual([
+      { line: 1, cells: ['a', 'b'] },
+      { line: 2, cells: ['x;1', 'say "hi"'] },
+      { line: 4, cells: ['multi\nline', '2'] },
+    ]);
+  });
+});
+
+describe('decodeText', () => {
+  it('falls back to windows-1252 and strips the BOM', () => {
+    expect(decodeText(new Uint8Array([0x50, 0x41, 0xc7, 0xc3, 0x4f]))).toBe('PAÇÃO');
+    expect(decodeText(new Uint8Array([0xef, 0xbb, 0xbf, 0x61]))).toBe('a');
+  });
+});
+
+describe('detectParser', () => {
+  it.each([
+    ['nubank-account.csv', 'nubank-account-csv'],
+    ['nubank-card.csv', 'nubank-card-csv'],
+    ['bank.ofx', 'ofx'],
+  ])('%s → %s', (name, id) => {
+    expect(detectParser(fixture(name))?.id).toBe(id);
+  });
+
+  it('returns null for unknown files', () => {
+    expect(detectParser(toFileInput('x.csv', new TextEncoder().encode('foo,bar\n1,2')))).toBeNull();
+  });
+});
+
+describe('nubank account csv', () => {
+  const result = nubankAccountCsv.parse(fixture('nubank-account.csv'));
+
+  it('reads signed amounts, ids and descriptions', () => {
+    expect(result.transactions).toHaveLength(6);
+    expect(result.transactions[0]).toEqual({
+      line: 2,
+      occurredOn: '2026-11-01',
+      amountCents: 480000,
+      rawDescription: expect.stringContaining('EMPRESA FICTICIA LTDA'),
+      externalId: '6a1f0c2e-0001-4000-8000-000000000001',
+    });
+    expect(result.transactions[1]).toMatchObject({ amountCents: -3290 });
+    expect(result.transactions[5]).toMatchObject({
+      rawDescription: 'Compra no débito - POSTO EXEMPLO, LOJA 2',
+      amountCents: -4510,
+    });
+  });
+
+  it('reports invalid lines instead of throwing', () => {
+    expect(result.issues).toEqual([
+      expect.objectContaining({ line: 7, reason: 'invalid-date' }),
+      expect.objectContaining({ line: 8, reason: 'invalid-amount' }),
+    ]);
+  });
+
+  it('reports a wrong header', () => {
+    const input = toFileInput('x.csv', new TextEncoder().encode('a,b\n1,2'));
+    expect(nubankAccountCsv.parse(input).issues[0]?.reason).toBe('missing-columns');
+  });
+});
+
+describe('nubank card csv', () => {
+  const result = nubankCardCsv.parse(fixture('nubank-card.csv'));
+
+  it('turns purchases into expenses and payments into income', () => {
+    expect(result.transactions.map((row) => row.amountCents)).toEqual([
+      -2345, -5590, -12000, 85000, 2345,
+    ]);
+    expect(result.transactions[0]).toMatchObject({
+      occurredOn: '2026-11-03',
+      rawDescription: 'Uber *Trip',
+      externalId: null,
+    });
+  });
+
+  it('reports rows without description', () => {
+    expect(result.issues).toEqual([
+      expect.objectContaining({ line: 7, reason: 'missing-description' }),
+    ]);
+  });
+});
+
+describe('ofx', () => {
+  const result = ofx.parse(fixture('bank.ofx'));
+
+  it('reads transactions with fitid, name fallback and entities', () => {
+    expect(result.transactions).toEqual([
+      {
+        line: 17,
+        occurredOn: '2026-11-03',
+        amountCents: -8990,
+        rawDescription: 'SUPERMERCADO EXEMPLO',
+        externalId: 'OFX0001',
+      },
+      {
+        line: 24,
+        occurredOn: '2026-11-05',
+        amountCents: 150000,
+        rawDescription: 'FREELA CLIENTE & CIA',
+        externalId: 'OFX0002',
+      },
+      {
+        line: 38,
+        occurredOn: '2026-11-10',
+        amountCents: -1250,
+        rawDescription: 'CAFE DA ESQUINA',
+        externalId: 'OFX0004',
+      },
+    ]);
+    expect(result.issues).toEqual([expect.objectContaining({ line: 31, reason: 'invalid-date' })]);
+  });
+});
+
+describe('hashFile', () => {
+  it('returns the sha-256 of the bytes', async () => {
+    expect(await hashFile(new TextEncoder().encode('abc'))).toBe(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    );
+  });
+});

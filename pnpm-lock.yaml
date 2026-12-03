@@ -276,7 +276,11 @@ importers:
         specifier: workspace:*
         version: link:../core
 
-  packages/importers: {}
+  packages/importers:
+    dependencies:
+      '@lume/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/ui:
     dependencies:

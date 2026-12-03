@@ -14,6 +14,7 @@ docs/
 *.sqlite3
 *.db
 *.ofx
+!packages/importers/fixtures/*.ofx
 /extratos/
 /backups/
 
