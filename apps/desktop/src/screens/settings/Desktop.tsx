@@ -17,6 +17,7 @@ import { ThemePicker } from '../ThemePicker';
 import { ColumnsSection } from './ColumnsSection';
 import { CustomFieldsSection } from './CustomFieldsSection';
 import { DataSection } from './DataSection';
+import { ProfileSection } from './ProfileSection';
 import { RecurrencesSection } from './RecurrencesSection';
 import { RulesSection } from './RulesSection';
 import { ThemeEditorSection } from './ThemeEditor';
@@ -71,6 +72,8 @@ export function SettingsDesktop() {
         <h1 className="page-title">{t('settings.title')}</h1>
       </header>
       <div className="settings">
+        <ProfileSection />
+
         <section>
           <h2>{t('settings.appearance')}</h2>
           <Row label={t('settings.mode')}>

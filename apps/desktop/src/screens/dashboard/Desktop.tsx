@@ -16,6 +16,7 @@ import { useState } from 'react';
 import { formatDate, formatMonth } from '../../format';
 import type { MonthNavigation } from '../../shell/screen';
 import { CategoryLabel } from '../CategoryLabel';
+import { Greeting } from './Greeting';
 import { Widget } from './Widgets';
 
 const recentLimit = 8;
@@ -49,6 +50,7 @@ export function DashboardDesktop({
 
   return (
     <div className="page">
+      <Greeting />
       <header className="page-header">
         <div className="month-nav">
           <button
