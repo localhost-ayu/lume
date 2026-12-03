@@ -11,6 +11,7 @@ type PaletteProps = {
   onClose: () => void;
   onNavigate: (screen: Screen) => void;
   onQuickAdd: () => void;
+  onImport: () => void;
   month: MonthNavigation;
 };
 
@@ -23,7 +24,7 @@ export function CommandPalette(props: PaletteProps) {
   );
 }
 
-function PaletteBody({ onClose, onNavigate, onQuickAdd, month }: PaletteProps) {
+function PaletteBody({ onClose, onNavigate, onQuickAdd, onImport, month }: PaletteProps) {
   const { t, settings, update } = useSettings();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
@@ -32,6 +33,8 @@ function PaletteBody({ onClose, onNavigate, onQuickAdd, month }: PaletteProps) {
     const theme = settings.theme;
     return [
       { id: 'quick-add', label: t('command.quickAdd'), shortcut: 'Ctrl+N', run: onQuickAdd },
+      { id: 'import', label: t('command.import'), shortcut: 'Ctrl+O', run: onImport },
+      { id: 'inbox', label: t('command.goInbox'), run: () => onNavigate('inbox') },
       { id: 'home', label: t('command.goHome'), run: () => onNavigate('home') },
       {
         id: 'transactions',
@@ -77,7 +80,7 @@ function PaletteBody({ onClose, onNavigate, onQuickAdd, month }: PaletteProps) {
           }),
       },
     ];
-  }, [t, settings.theme, update, onNavigate, onQuickAdd, month]);
+  }, [t, settings.theme, update, onNavigate, onQuickAdd, onImport, month]);
 
   const filtered = useMemo(() => {
     const terms = normalizeText(query).split(' ').filter(Boolean);

@@ -1,0 +1,251 @@
+import { createUlid } from '@lume/core';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { SqlDriver } from './driver';
+import { migrate } from './migrations';
+import type { StageInput, StatementLine } from './repositories/imports';
+import { createStore, ensureDeviceId, type LumeStore } from './store';
+import { createNodeDriver } from './testing/nodeDriver';
+
+let driver: SqlDriver & { close(): void };
+let store: LumeStore;
+let clock: number;
+let accountId: string;
+let categoryIds: Record<string, string>;
+
+beforeEach(async () => {
+  driver = createNodeDriver();
+  await migrate(driver);
+  clock = Date.UTC(2026, 11, 3, 12);
+  const deviceId = await ensureDeviceId(driver, () => 'device-a');
+  store = createStore(driver, {
+    deviceId,
+    now: () => new Date(clock++).toISOString(),
+    newId: () => createUlid(clock++),
+  });
+  await store.categories.seedDefaults({});
+  accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+  const categories = await store.categories.list();
+  categoryIds = Object.fromEntries(categories.map((category) => [category.key, category.id]));
+});
+
+afterEach(() => driver.close());
+
+function line(overrides: Partial<StatementLine> = {}): StatementLine {
+  return {
+    line: 2,
+    occurredOn: '2026-11-02',
+    amountCents: -3290,
+    rawDescription: 'Compra no débito - IFOOD *IFD*RESTAURANTE 12',
+    externalId: null,
+    ...overrides,
+  };
+}
+
+function input(lines: StatementLine[], overrides: Partial<StageInput> = {}): StageInput {
+  return {
+    accountId,
+    parserId: 'nubank-account-csv',
+    fileName: 'extrato.csv',
+    fileHash: 'hash-1',
+    lines,
+    issues: [],
+    ...overrides,
+  };
+}
+
+async function transactionCount() {
+  const [row] = await driver.select<{ total: number }>(
+    'SELECT COUNT(*) AS total FROM transactions WHERE deleted_at IS NULL',
+  );
+  return row?.total ?? 0;
+}
+
+describe('imports', () => {
+  it('stages rows with merchant key, friendly description and suggestion', async () => {
+    const batchId = await store.imports.stage(
+      input([line()], { issues: [{ line: 3, reason: 'invalid-date', content: 'x' }] }),
+    );
+    const [row] = await store.imports.listRows(batchId);
+    expect(row).toMatchObject({
+      merchantKey: 'ifood restaurante',
+      description: 'Ifood Restaurante',
+      status: 'new',
+      categoryId: categoryIds.food,
+      suggestion: { categoryId: categoryIds.food, source: 'heuristic', detail: 'ifood' },
+    });
+    const batch = await store.imports.getBatch(batchId);
+    expect(batch).toMatchObject({ status: 'staged', rowCount: 1 });
+    expect(batch?.issues).toHaveLength(1);
+    expect(await transactionCount()).toBe(0);
+  });
+
+  it('commits new rows as transactions in one step and logs changes', async () => {
+    const batchId = await store.imports.stage(
+      input([line(), line({ rawDescription: 'Lugar qualquer', amountCents: -100 })]),
+    );
+    expect(await store.imports.commit(batchId)).toBe(2);
+    const transactions = await store.transactions.list();
+    expect(transactions).toHaveLength(2);
+    expect(transactions.every((transaction) => transaction.source === 'import')).toBe(true);
+    const [batch] = await store.imports.listBatches('committed');
+    expect(batch?.id).toBe(batchId);
+    const changes = await driver.select<{ entity: string }>(
+      "SELECT entity FROM changes WHERE entity = 'transactions'",
+    );
+    expect(changes.length).toBeGreaterThanOrEqual(2);
+    await expect(store.imports.commit(batchId)).rejects.toThrow();
+  });
+
+  it('marks rows already imported as duplicates, by external id or hash', async () => {
+    const first = await store.imports.stage(
+      input([line({ externalId: 'a' }), line({ amountCents: -650, rawDescription: 'Café' })]),
+    );
+    await store.imports.commit(first);
+    const second = await store.imports.stage(
+      input([
+        line({ externalId: 'a', amountCents: -1 }),
+        line({ amountCents: -650, rawDescription: 'Café' }),
+        line({ amountCents: -650, rawDescription: 'Café' }),
+      ]),
+    );
+    const rows = await store.imports.listRows(second);
+    expect(rows.map((row) => row.status).sort()).toEqual(['duplicate', 'duplicate', 'new']);
+    expect(rows.find((row) => row.status === 'duplicate')?.duplicateOf).toBeTruthy();
+    expect(await store.imports.commit(second)).toBe(1);
+  });
+
+  it('skips rows committed meanwhile by another staged batch', async () => {
+    const first = await store.imports.stage(input([line()]));
+    const second = await store.imports.stage(input([line()]));
+    await store.imports.commit(first);
+    expect(await store.imports.commit(second)).toBe(0);
+    expect(await transactionCount()).toBe(1);
+  });
+
+  it('applies edits, ignores rows and finds a committed file by hash', async () => {
+    const batchId = await store.imports.stage(
+      input([line(), line({ rawDescription: 'Outra', amountCents: -10 })]),
+    );
+    const [first, second] = await store.imports.listRows(batchId);
+    await store.imports.updateRows([first?.id ?? ''], {
+      categoryId: categoryIds.leisure ?? null,
+      description: '  Jantar  ',
+    });
+    await store.imports.updateRows([second?.id ?? ''], { status: 'ignored' });
+    expect(await store.imports.commit(batchId)).toBe(1);
+    const [transaction] = await store.transactions.list();
+    expect(transaction).toMatchObject({ description: 'Jantar', categoryId: categoryIds.leisure });
+    expect((await store.imports.findCommittedByHash('hash-1'))?.id).toBe(batchId);
+    expect(await store.imports.findCommittedByHash('other')).toBeNull();
+  });
+
+  it('learns merchants on commit and forgets them on revert', async () => {
+    const stageAndCommit = async (amountCents: number) => {
+      const batchId = await store.imports.stage(
+        input([line({ rawDescription: 'Loja Nova', amountCents })]),
+      );
+      const [row] = await store.imports.listRows(batchId);
+      await store.imports.updateRows([row?.id ?? ''], { categoryId: categoryIds.leisure ?? null });
+      await store.imports.commit(batchId);
+      return batchId;
+    };
+    await stageAndCommit(-500);
+    const last = await stageAndCommit(-600);
+    expect(await store.rules.memory()).toEqual([
+      { merchantKey: 'loja nova', categoryId: categoryIds.leisure, count: 2 },
+    ]);
+    const next = await store.imports.stage(
+      input([line({ rawDescription: 'LOJA NOVA', amountCents: -900, line: 9 })]),
+    );
+    const [suggested] = await store.imports.listRows(next);
+    expect(suggested?.suggestion).toMatchObject({ source: 'memory', detail: '2' });
+
+    await store.imports.revert(last);
+    expect(await store.rules.memory()).toEqual([
+      { merchantKey: 'loja nova', categoryId: categoryIds.leisure, count: 1 },
+    ]);
+    expect((await store.imports.getBatch(last))?.status).toBe('staged');
+    expect(await transactionCount()).toBe(1);
+  });
+
+  it('proposes a learned rule after two corrections and counts its hits', async () => {
+    for (const fileHash of ['h1', 'h2']) {
+      const batchId = await store.imports.stage(
+        input([line({ amountCents: fileHash === 'h1' ? -100 : -200 })], { fileHash }),
+      );
+      const [row] = await store.imports.listRows(batchId);
+      await store.imports.updateRows([row?.id ?? ''], { categoryId: categoryIds.leisure ?? null });
+      await store.imports.commit(batchId);
+    }
+    const [proposal] = await store.imports.ruleProposals();
+    expect(proposal).toEqual({
+      merchantKey: 'ifood restaurante',
+      categoryId: categoryIds.leisure,
+      corrections: 2,
+    });
+    const ruleId = await store.imports.acceptProposal(proposal!);
+    expect(await store.imports.ruleProposals()).toEqual([]);
+
+    const batchId = await store.imports.stage(input([line({ amountCents: -300 })]));
+    const [row] = await store.imports.listRows(batchId);
+    expect(row?.suggestion).toMatchObject({ source: 'learned', categoryId: categoryIds.leisure });
+    await store.imports.commit(batchId);
+    const rule = (await store.rules.list()).find((candidate) => candidate.id === ruleId);
+    expect(rule?.hits).toBe(1);
+  });
+
+  it('hides dismissed proposals', async () => {
+    for (const fileHash of ['h1', 'h2']) {
+      const batchId = await store.imports.stage(
+        input([line({ amountCents: fileHash === 'h1' ? -100 : -200 })], { fileHash }),
+      );
+      const [row] = await store.imports.listRows(batchId);
+      await store.imports.updateRows([row?.id ?? ''], { categoryId: categoryIds.leisure ?? null });
+      await store.imports.commit(batchId);
+    }
+    const [proposal] = await store.imports.ruleProposals();
+    await store.imports.dismissProposal(proposal!);
+    expect(await store.imports.ruleProposals()).toEqual([]);
+  });
+
+  it('discards a staged batch and its rows', async () => {
+    const batchId = await store.imports.stage(input([line()]));
+    await store.imports.discard(batchId);
+    expect(await store.imports.listRows(batchId)).toEqual([]);
+    expect((await store.imports.getBatch(batchId))?.status).toBe('discarded');
+  });
+});
+
+describe('rules', () => {
+  it('creates, updates and removes user rules', async () => {
+    const id = await store.rules.create({
+      categoryId: categoryIds.leisure ?? '',
+      matchField: 'description',
+      matchType: 'contains',
+      pattern: ' ifood ',
+    });
+    await store.rules.update(id, { enabled: false, priority: 3 });
+    expect(await store.rules.list()).toEqual([
+      expect.objectContaining({
+        id,
+        pattern: 'ifood',
+        enabled: false,
+        priority: 3,
+        origin: 'user',
+      }),
+    ]);
+    await store.rules.remove(id);
+    expect(await store.rules.list()).toEqual([]);
+  });
+
+  it('hides rules whose category was removed', async () => {
+    await store.rules.create({
+      categoryId: categoryIds.leisure ?? '',
+      matchField: 'merchant_key',
+      matchType: 'equals',
+      pattern: 'x',
+    });
+    await store.categories.remove(categoryIds.leisure ?? '');
+    expect(await store.rules.list()).toEqual([]);
+  });
+});

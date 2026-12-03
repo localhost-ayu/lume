@@ -14,6 +14,7 @@ import {
 import { Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { ThemePicker } from '../ThemePicker';
+import { RulesSection } from './RulesSection';
 
 const modes: ThemeMode[] = ['system', 'light', 'dark'];
 const densities: Density[] = ['dense', 'comfortable'];
@@ -154,6 +155,7 @@ export function SettingsDesktop() {
 
         <AccountsSection />
         <CategoriesSection />
+        <RulesSection />
 
         <section>
           <h2>{t('settings.shortcuts')}</h2>
@@ -166,6 +168,14 @@ export function SettingsDesktop() {
               <span className="kbd">Ctrl+K</span>
             </dt>
             <dd>{t('shortcut.palette')}</dd>
+            <dt>
+              <span className="kbd">Ctrl+O</span>
+            </dt>
+            <dd>{t('shortcut.import')}</dd>
+            <dt>
+              <span className="kbd">Ctrl+Enter</span>
+            </dt>
+            <dd>{t('shortcut.confirmImport')}</dd>
             <dt>
               <span className="kbd">[</span> <span className="kbd">]</span>
             </dt>

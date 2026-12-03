@@ -4,5 +4,7 @@ export * from './store';
 export * from './sync';
 export * from './repositories/accounts';
 export * from './repositories/categories';
+export * from './repositories/imports';
+export * from './repositories/rules';
 export * from './repositories/settings';
 export * from './repositories/transactions';

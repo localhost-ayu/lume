@@ -14,6 +14,7 @@ docs/
 *.sqlite3
 *.db
 *.ofx
+!packages/importers/fixtures/*.ofx
 /extratos/
 /backups/
 
@@ -27,3 +28,7 @@ target/
 *.tsbuildinfo
 coverage/
 apps/desktop/src-tauri/gen/schemas/
+
+# e2e
+test-results/
+playwright-report/

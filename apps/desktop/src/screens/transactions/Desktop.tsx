@@ -9,7 +9,7 @@ import {
   useTransactions,
   VirtualList,
 } from '@lume/ui';
-import { Plus } from 'lucide-react';
+import { Plus, Upload } from 'lucide-react';
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { formatDate } from '../../format';
 import { useToast } from '../../shell/useToast';
@@ -17,7 +17,13 @@ import { TransactionEditor } from './TransactionEditor';
 
 const rowHeights = { dense: 32, comfortable: 44 } as const;
 
-export function TransactionsDesktop({ onQuickAdd }: { onQuickAdd: () => void }) {
+export function TransactionsDesktop({
+  onQuickAdd,
+  onImport,
+}: {
+  onQuickAdd: () => void;
+  onImport: () => void;
+}) {
   const { t, settings } = useSettings();
   const store = useStore();
   const toast = useToast();
@@ -105,6 +111,10 @@ export function TransactionsDesktop({ onQuickAdd }: { onQuickAdd: () => void }) 
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
+        <button className="button" type="button" onClick={onImport}>
+          <Upload size={16} aria-hidden="true" />
+          {t('import.button')}
+        </button>
         <button className="button" data-variant="primary" type="button" onClick={onQuickAdd}>
           <Plus size={16} aria-hidden="true" />
           {t('command.quickAdd')}

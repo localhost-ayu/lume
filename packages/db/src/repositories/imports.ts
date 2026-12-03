@@ -1,0 +1,540 @@
+import {
+  dedupeHashes,
+  friendlyDescription,
+  merchantKey,
+  proposeLearnedRules,
+  suggestForRow,
+  type Cents,
+  type IsoDate,
+  type RuleProposal,
+  type SuggestionSource,
+} from '@lume/core';
+import type { SqlValue, Statement } from '../driver';
+import type { RepositoryDeps } from '../store';
+import { insertRow, merchantMemoryStatements, softDeleteRow, updateRow } from '../sync';
+import { categoriesRepository } from './categories';
+import { rulesRepository } from './rules';
+import { settingsRepository } from './settings';
+
+export type StatementLine = {
+  line: number;
+  occurredOn: IsoDate;
+  amountCents: Cents;
+  rawDescription: string;
+  externalId: string | null;
+};
+
+export type ImportIssue = {
+  line: number;
+  reason: string;
+  content: string;
+};
+
+export type StageInput = {
+  accountId: string;
+  parserId: string;
+  fileName: string;
+  fileHash: string;
+  lines: readonly StatementLine[];
+  issues: readonly ImportIssue[];
+};
+
+export type ImportBatchStatus = 'staged' | 'committed' | 'discarded';
+export type ImportRowStatus = 'new' | 'duplicate' | 'ignored';
+
+export type ImportBatch = {
+  id: string;
+  accountId: string;
+  parserId: string;
+  fileName: string;
+  fileHash: string;
+  status: ImportBatchStatus;
+  issues: ImportIssue[];
+  createdAt: string;
+  committedAt: string | null;
+  rowCount: number;
+};
+
+export type ImportSuggestion = {
+  categoryId: string;
+  source: SuggestionSource;
+  detail: string;
+};
+
+export type ImportRow = {
+  id: string;
+  batchId: string;
+  line: number;
+  occurredOn: IsoDate;
+  amountCents: Cents;
+  rawDescription: string;
+  merchantKey: string;
+  externalId: string | null;
+  duplicateOf: string | null;
+  suggestion: ImportSuggestion | null;
+  categoryId: string | null;
+  description: string;
+  status: ImportRowStatus;
+  transactionId: string | null;
+};
+
+export type ImportRowPatch = {
+  categoryId?: string | null;
+  description?: string;
+  status?: ImportRowStatus;
+};
+
+type BatchRow = {
+  id: string;
+  account_id: string;
+  parser_id: string;
+  file_name: string;
+  file_hash: string;
+  status: ImportBatchStatus;
+  issues_json: string;
+  created_at: string;
+  committed_at: string | null;
+  row_count: number;
+};
+
+type RowRow = {
+  id: string;
+  batch_id: string;
+  line: number;
+  occurred_on: string;
+  amount_cents: number;
+  raw_description: string;
+  merchant_key: string;
+  external_id: string | null;
+  dedupe_hash: string;
+  duplicate_of: string | null;
+  suggested_category_id: string | null;
+  suggestion_source: SuggestionSource | null;
+  suggestion_detail: string | null;
+  suggested_rule_id: string | null;
+  final_category_id: string | null;
+  final_description: string;
+  status: ImportRowStatus;
+  transaction_id: string | null;
+};
+
+function toBatch(row: BatchRow): ImportBatch {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    parserId: row.parser_id,
+    fileName: row.file_name,
+    fileHash: row.file_hash,
+    status: row.status,
+    issues: JSON.parse(row.issues_json) as ImportIssue[],
+    createdAt: row.created_at,
+    committedAt: row.committed_at,
+    rowCount: row.row_count,
+  };
+}
+
+function toImportRow(row: RowRow): ImportRow {
+  return {
+    id: row.id,
+    batchId: row.batch_id,
+    line: row.line,
+    occurredOn: row.occurred_on,
+    amountCents: row.amount_cents,
+    rawDescription: row.raw_description,
+    merchantKey: row.merchant_key,
+    externalId: row.external_id,
+    duplicateOf: row.duplicate_of,
+    suggestion:
+      row.suggested_category_id && row.suggestion_source
+        ? {
+            categoryId: row.suggested_category_id,
+            source: row.suggestion_source,
+            detail: row.suggestion_detail ?? '',
+          }
+        : null,
+    categoryId: row.final_category_id,
+    description: row.final_description,
+    status: row.status,
+    transactionId: row.transaction_id,
+  };
+}
+
+const batchColumns = `b.id, b.account_id, b.parser_id, b.file_name, b.file_hash, b.status,
+  b.issues_json, b.created_at, b.committed_at,
+  (SELECT COUNT(*) FROM import_rows r WHERE r.batch_id = b.id) AS row_count`;
+
+const dismissedProposalsKey = 'import.dismissedRuleProposals';
+
+function proposalKey(proposal: Pick<RuleProposal, 'merchantKey' | 'categoryId'>): string {
+  return `${proposal.merchantKey}|${proposal.categoryId}`;
+}
+
+function countBy(keys: string[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const key of keys) {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function memoryDeltas(
+  rows: readonly { merchant_key: string; final_category_id: string | null }[],
+): Map<string, { merchantKey: string; categoryId: string; count: number }> {
+  const deltas = new Map<string, { merchantKey: string; categoryId: string; count: number }>();
+  for (const row of rows) {
+    if (!row.merchant_key || !row.final_category_id) {
+      continue;
+    }
+    const key = `${row.merchant_key}|${row.final_category_id}`;
+    const current = deltas.get(key) ?? {
+      merchantKey: row.merchant_key,
+      categoryId: row.final_category_id,
+      count: 0,
+    };
+    current.count += 1;
+    deltas.set(key, current);
+  }
+  return deltas;
+}
+
+export function importsRepository(deps: RepositoryDeps) {
+  const { driver, context, write } = deps;
+  const categories = categoriesRepository(deps);
+  const rules = rulesRepository(deps);
+  const settings = settingsRepository(deps);
+
+  async function rowsOf(batchId: string): Promise<RowRow[]> {
+    return driver.select<RowRow>(
+      'SELECT * FROM import_rows WHERE batch_id = ? ORDER BY occurred_on DESC, line',
+      [batchId],
+    );
+  }
+
+  return {
+    async stage(input: StageInput): Promise<string> {
+      const [categoryList, ruleList, memory, existing] = await Promise.all([
+        categories.list(),
+        rules.list(),
+        rules.memory(),
+        driver.select<{ id: string; external_id: string | null; dedupe_hash: string | null }>(
+          `SELECT id, external_id, dedupe_hash FROM transactions
+           WHERE account_id = ? AND deleted_at IS NULL
+             AND (external_id IS NOT NULL OR dedupe_hash IS NOT NULL)`,
+          [input.accountId],
+        ),
+      ]);
+      const byExternalId = new Map(
+        existing.filter((row) => row.external_id).map((row) => [row.external_id, row.id]),
+      );
+      const byHash = new Map(
+        existing.filter((row) => row.dedupe_hash).map((row) => [row.dedupe_hash, row.id]),
+      );
+      const categoryKinds = new Map(categoryList.map((category) => [category.id, category.kind]));
+      const categoryIds = new Map(
+        categoryList.flatMap((category) => (category.key ? [[category.key, category.id]] : [])),
+      );
+      const categorize = {
+        rules: ruleList,
+        memory,
+        categoryKind: (id: string) => categoryKinds.get(id),
+        categoryIdByKey: (key: string) => categoryIds.get(key),
+      };
+
+      const keys = input.lines.map((line) => merchantKey(line.rawDescription));
+      const hashes = dedupeHashes(
+        input.lines.map((line, index) => ({
+          accountId: input.accountId,
+          occurredOn: line.occurredOn,
+          amountCents: line.amountCents,
+          merchantKey: keys[index] ?? '',
+        })),
+      );
+
+      const batchId = context.newId();
+      const statements: Statement[] = [
+        {
+          sql: `INSERT INTO import_batches
+                (id, account_id, parser_id, file_name, file_hash, status, issues_json, created_at)
+                VALUES (?, ?, ?, ?, ?, 'staged', ?, ?)`,
+          params: [
+            batchId,
+            input.accountId,
+            input.parserId,
+            input.fileName,
+            input.fileHash,
+            JSON.stringify(input.issues),
+            context.now(),
+          ],
+        },
+      ];
+      input.lines.forEach((line, index) => {
+        const key = keys[index] ?? '';
+        const hash = hashes[index] ?? '';
+        const duplicateOf = line.externalId
+          ? (byExternalId.get(line.externalId) ?? null)
+          : (byHash.get(hash) ?? null);
+        const suggestion = suggestForRow(
+          { description: line.rawDescription, merchantKey: key, amountCents: line.amountCents },
+          categorize,
+        );
+        statements.push({
+          sql: `INSERT INTO import_rows
+                (id, batch_id, line, occurred_on, amount_cents, raw_description, merchant_key,
+                 external_id, dedupe_hash, duplicate_of, suggested_category_id, suggestion_source,
+                 suggestion_detail, suggested_rule_id, final_category_id, final_description, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          params: [
+            context.newId(),
+            batchId,
+            line.line,
+            line.occurredOn,
+            line.amountCents,
+            line.rawDescription,
+            key,
+            line.externalId,
+            hash,
+            duplicateOf,
+            suggestion?.categoryId ?? null,
+            suggestion?.source ?? null,
+            suggestion?.detail ?? null,
+            suggestion?.ruleId ?? null,
+            suggestion?.categoryId ?? null,
+            friendlyDescription(line.rawDescription),
+            duplicateOf ? 'duplicate' : 'new',
+          ],
+        });
+      });
+      await write(statements);
+      return batchId;
+    },
+
+    async listBatches(status?: ImportBatchStatus): Promise<ImportBatch[]> {
+      const rows = await driver.select<BatchRow>(
+        `SELECT ${batchColumns} FROM import_batches b
+         ${status ? 'WHERE b.status = ?' : ''}
+         ORDER BY b.created_at DESC`,
+        status ? [status] : [],
+      );
+      return rows.map(toBatch);
+    },
+
+    async getBatch(id: string): Promise<ImportBatch | null> {
+      const [row] = await driver.select<BatchRow>(
+        `SELECT ${batchColumns} FROM import_batches b WHERE b.id = ?`,
+        [id],
+      );
+      return row ? toBatch(row) : null;
+    },
+
+    async findCommittedByHash(fileHash: string): Promise<ImportBatch | null> {
+      const [row] = await driver.select<BatchRow>(
+        `SELECT ${batchColumns} FROM import_batches b
+         WHERE b.file_hash = ? AND b.status = 'committed'
+         ORDER BY b.committed_at DESC LIMIT 1`,
+        [fileHash],
+      );
+      return row ? toBatch(row) : null;
+    },
+
+    async listRows(batchId: string): Promise<ImportRow[]> {
+      return (await rowsOf(batchId)).map(toImportRow);
+    },
+
+    async updateRows(ids: readonly string[], patch: ImportRowPatch): Promise<void> {
+      const assignments: string[] = [];
+      const params: SqlValue[] = [];
+      if (patch.categoryId !== undefined) {
+        assignments.push('final_category_id = ?');
+        params.push(patch.categoryId);
+      }
+      if (patch.description !== undefined) {
+        assignments.push('final_description = ?');
+        params.push(patch.description.trim());
+      }
+      if (patch.status !== undefined) {
+        assignments.push('status = ?');
+        params.push(patch.status);
+      }
+      if (assignments.length === 0 || ids.length === 0) {
+        return;
+      }
+      await write([
+        {
+          sql: `UPDATE import_rows SET ${assignments.join(', ')}
+                WHERE transaction_id IS NULL AND id IN (${ids.map(() => '?').join(', ')})`,
+          params: [...params, ...ids],
+        },
+      ]);
+    },
+
+    async commit(batchId: string): Promise<number> {
+      const [batch] = await driver.select<{ account_id: string; status: ImportBatchStatus }>(
+        'SELECT account_id, status FROM import_batches WHERE id = ?',
+        [batchId],
+      );
+      if (!batch || batch.status !== 'staged') {
+        throw new Error(`Batch ${batchId} is not staged`);
+      }
+      const existing = await driver.select<{
+        external_id: string | null;
+        dedupe_hash: string | null;
+      }>(
+        `SELECT external_id, dedupe_hash FROM transactions
+         WHERE account_id = ? AND deleted_at IS NULL`,
+        [batch.account_id],
+      );
+      const externalIds = new Set(existing.map((row) => row.external_id).filter(Boolean));
+      const hashes = new Set(existing.map((row) => row.dedupe_hash).filter(Boolean));
+      const rows = (await rowsOf(batchId)).filter(
+        (row) =>
+          row.status === 'new' &&
+          !(row.external_id ? externalIds.has(row.external_id) : hashes.has(row.dedupe_hash)),
+      );
+      const statements: Statement[] = [];
+      for (const row of rows) {
+        const transactionId = context.newId();
+        statements.push(
+          ...insertRow(
+            'transactions',
+            {
+              id: transactionId,
+              account_id: batch.account_id,
+              category_id: row.final_category_id,
+              occurred_on: row.occurred_on,
+              amount_cents: row.amount_cents,
+              description: row.final_description,
+              raw_description: row.raw_description,
+              merchant_key: row.merchant_key || null,
+              notes: null,
+              source: 'import',
+              import_batch_id: batchId,
+              external_id: row.external_id,
+              dedupe_hash: row.dedupe_hash,
+            },
+            context,
+          ),
+          {
+            sql: 'UPDATE import_rows SET transaction_id = ? WHERE id = ?',
+            params: [transactionId, row.id],
+          },
+        );
+      }
+      for (const delta of memoryDeltas(rows).values()) {
+        statements.push(
+          ...merchantMemoryStatements(delta.merchantKey, delta.categoryId, delta.count, context),
+        );
+      }
+      const acceptedRules = countBy(
+        rows
+          .filter(
+            (row) => row.suggested_rule_id && row.final_category_id === row.suggested_category_id,
+          )
+          .map((row) => row.suggested_rule_id ?? ''),
+      );
+      const ruleList = await rules.list();
+      for (const [ruleId, hits] of acceptedRules) {
+        const rule = ruleList.find((candidate) => candidate.id === ruleId);
+        if (rule) {
+          statements.push(
+            ...updateRow(
+              'category_rules',
+              ruleId,
+              { hits: rule.hits + hits, last_hit_at: context.now() },
+              context,
+            ),
+          );
+        }
+      }
+      statements.push({
+        sql: `UPDATE import_batches SET status = 'committed', committed_at = ? WHERE id = ?`,
+        params: [context.now(), batchId],
+      });
+      await write(statements);
+      return rows.length;
+    },
+
+    async revert(batchId: string): Promise<void> {
+      const rows = (await rowsOf(batchId)).filter((row) => row.transaction_id);
+      const live = await driver.select<{ id: string }>(
+        'SELECT id FROM transactions WHERE import_batch_id = ? AND deleted_at IS NULL',
+        [batchId],
+      );
+      const statements: Statement[] = live.flatMap((row) =>
+        softDeleteRow('transactions', row.id, context),
+      );
+      for (const delta of memoryDeltas(rows).values()) {
+        statements.push(
+          ...merchantMemoryStatements(delta.merchantKey, delta.categoryId, -delta.count, context),
+        );
+      }
+      statements.push(
+        {
+          sql: 'UPDATE import_rows SET transaction_id = NULL WHERE batch_id = ?',
+          params: [batchId],
+        },
+        {
+          sql: `UPDATE import_batches SET status = 'staged', committed_at = NULL WHERE id = ?`,
+          params: [batchId],
+        },
+      );
+      await write(statements);
+    },
+
+    async discard(batchId: string): Promise<void> {
+      await write([
+        {
+          sql: 'DELETE FROM import_rows WHERE batch_id = ? AND transaction_id IS NULL',
+          params: [batchId],
+        },
+        {
+          sql: `UPDATE import_batches SET status = 'discarded' WHERE id = ? AND status = 'staged'`,
+          params: [batchId],
+        },
+      ]);
+    },
+
+    async ruleProposals(): Promise<RuleProposal[]> {
+      const [corrections, ruleList, dismissed, categoryList] = await Promise.all([
+        driver.select<{
+          merchant_key: string;
+          suggested_category_id: string | null;
+          final_category_id: string | null;
+        }>(
+          `SELECT r.merchant_key, r.suggested_category_id, r.final_category_id
+           FROM import_rows r JOIN import_batches b ON b.id = r.batch_id
+           WHERE b.status = 'committed' AND r.status = 'new'`,
+        ),
+        rules.list(),
+        settings.get<string[]>(dismissedProposalsKey),
+        categories.list(),
+      ]);
+      const hidden = new Set(dismissed ?? []);
+      const liveCategories = new Set(categoryList.map((category) => category.id));
+      return proposeLearnedRules(
+        corrections.map((row) => ({
+          merchantKey: row.merchant_key,
+          suggestedCategoryId: row.suggested_category_id,
+          finalCategoryId: row.final_category_id,
+        })),
+        ruleList,
+      ).filter(
+        (proposal) => !hidden.has(proposalKey(proposal)) && liveCategories.has(proposal.categoryId),
+      );
+    },
+
+    async acceptProposal(proposal: RuleProposal): Promise<string> {
+      return rules.create({
+        categoryId: proposal.categoryId,
+        matchField: 'merchant_key',
+        matchType: 'equals',
+        pattern: proposal.merchantKey,
+        origin: 'learned',
+      });
+    },
+
+    async dismissProposal(proposal: RuleProposal): Promise<void> {
+      const dismissed = (await settings.get<string[]>(dismissedProposalsKey)) ?? [];
+      await settings.set(dismissedProposalsKey, [...dismissed, proposalKey(proposal)]);
+    },
+  };
+}
