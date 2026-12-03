@@ -35,8 +35,8 @@ describe('transaction columns', () => {
   });
 
   it('builds a grid template in column order', () => {
-    expect(columnTemplate(['amount', 'description'])).toBe('120px minmax(0, 1fr)');
-    expect(columnTemplate([fieldColumn('f1')])).toBe('minmax(0, 160px)');
+    expect(columnTemplate(['amount', 'description'])).toBe('120px minmax(140px, 3fr)');
+    expect(columnTemplate([fieldColumn('f1')])).toBe('minmax(0, 1fr)');
   });
 
   it('keeps custom field columns and reads their field id', () => {

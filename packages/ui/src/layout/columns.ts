@@ -29,15 +29,15 @@ export const defaultTransactionColumns: TransactionColumn[] = [
 
 const requiredColumns: readonly BaseColumn[] = ['description', 'amount'];
 
-const fieldWidth = 'minmax(0, 160px)';
+const fieldWidth = 'minmax(0, 1fr)';
 
 const columnWidths: Record<BaseColumn, string> = {
   date: '76px',
-  description: 'minmax(0, 1fr)',
-  category: 'minmax(0, 180px)',
-  account: 'minmax(0, 140px)',
-  tags: 'minmax(0, 180px)',
-  notes: 'minmax(0, 200px)',
+  description: 'minmax(140px, 3fr)',
+  category: 'minmax(0, 1.2fr)',
+  account: 'minmax(0, 1fr)',
+  tags: 'minmax(0, 1.2fr)',
+  notes: 'minmax(0, 1.3fr)',
   amount: '120px',
 };
 
