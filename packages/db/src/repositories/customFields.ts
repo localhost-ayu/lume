@@ -31,7 +31,7 @@ type FieldRow = {
 };
 
 function toField(row: FieldRow): CustomField {
-  let options: string[] = [];
+  let options: string[];
   try {
     const parsed: unknown = JSON.parse(row.options_json);
     options = Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : [];
