@@ -7,7 +7,7 @@ import type {
 } from '@lume/core';
 import type { SqlValue } from '../driver';
 import type { RepositoryDeps } from '../store';
-import { insertRow, softDeleteRow, updateRow } from '../sync';
+import { insertRow, merchantMemoryStatements, softDeleteRow, updateRow } from '../sync';
 
 export type StoredCategoryRule = CategoryRule & {
   hits: number;
@@ -116,6 +116,12 @@ export function rulesRepository({ driver, context, write }: RepositoryDeps) {
 
     async remove(id: string): Promise<void> {
       await write(softDeleteRow('category_rules', id, context));
+    },
+
+    async remember(merchantKey: string, categoryId: string): Promise<void> {
+      if (merchantKey) {
+        await write(merchantMemoryStatements(merchantKey, categoryId, 1, context));
+      }
     },
 
     async memory(): Promise<MerchantMemoryEntry[]> {

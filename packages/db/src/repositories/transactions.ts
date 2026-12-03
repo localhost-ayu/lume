@@ -15,6 +15,7 @@ export type Transaction = {
   notes: string | null;
   source: TransactionSource;
   isTransfer: boolean;
+  merchantKey: string | null;
   createdAt: string;
 };
 
@@ -45,12 +46,13 @@ type TransactionRow = {
   notes: string | null;
   source: TransactionSource;
   transfer_pair_id: string | null;
+  merchant_key: string | null;
   created_at: string;
 };
 
 const columns = `t.id, t.account_id,
   CASE WHEN c.id IS NULL THEN NULL ELSE t.category_id END AS category_id,
-  t.occurred_on, t.amount_cents, t.description, t.notes, t.source, t.transfer_pair_id, t.created_at`;
+  t.occurred_on, t.amount_cents, t.description, t.notes, t.source, t.transfer_pair_id, t.merchant_key, t.created_at`;
 
 const fromClause = `FROM transactions t
   LEFT JOIN categories c ON c.id = t.category_id AND c.deleted_at IS NULL
@@ -67,6 +69,7 @@ function toTransaction(row: TransactionRow): Transaction {
     notes: row.notes,
     source: row.source,
     isTransfer: row.transfer_pair_id !== null,
+    merchantKey: row.merchant_key,
     createdAt: row.created_at,
   };
 }
@@ -95,6 +98,15 @@ export function transactionsRepository({ driver, context, write }: RepositoryDep
          ${range ? 'AND t.occurred_on >= ? AND t.occurred_on < ?' : ''}
          ORDER BY t.occurred_on DESC, t.created_at DESC, t.id DESC`,
         params,
+      );
+      return rows.map(toTransaction);
+    },
+
+    async listUncategorized(): Promise<Transaction[]> {
+      const rows = await driver.select<TransactionRow>(
+        `SELECT ${columns} ${fromClause}
+         AND c.id IS NULL AND t.transfer_pair_id IS NULL
+         ORDER BY t.occurred_on DESC, t.created_at DESC, t.id DESC`,
       );
       return rows.map(toTransaction);
     },
