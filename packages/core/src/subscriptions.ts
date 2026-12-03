@@ -1,0 +1,110 @@
+import {
+  nextOccurrence,
+  recurrenceKey,
+  toleranceFor,
+  type Cadence,
+  type RecurrenceCandidate,
+  type RecurrenceSample,
+} from './recurrence';
+
+export type KnownSubscription = {
+  name: string;
+  patterns: readonly string[];
+  cadence: Cadence;
+};
+
+export const knownSubscriptions: readonly KnownSubscription[] = [
+  { name: 'Netflix', patterns: ['netflix'], cadence: 'monthly' },
+  { name: 'Spotify', patterns: ['spotify'], cadence: 'monthly' },
+  {
+    name: 'YouTube Premium',
+    patterns: ['youtube premium', 'youtube member', 'youtubepremium'],
+    cadence: 'monthly',
+  },
+  {
+    name: 'Amazon Prime',
+    patterns: ['amazon prime', 'amazonprime', 'prime video', 'primevideo'],
+    cadence: 'monthly',
+  },
+  { name: 'Disney+', patterns: ['disney plus', 'disneyplus', 'disney'], cadence: 'monthly' },
+  { name: 'Max', patterns: ['hbo max', 'hbomax'], cadence: 'monthly' },
+  { name: 'Globoplay', patterns: ['globoplay'], cadence: 'monthly' },
+  { name: 'Paramount+', patterns: ['paramount'], cadence: 'monthly' },
+  { name: 'Crunchyroll', patterns: ['crunchyroll'], cadence: 'monthly' },
+  { name: 'Deezer', patterns: ['deezer'], cadence: 'monthly' },
+  {
+    name: 'Apple',
+    patterns: ['apple bill', 'icloud', 'apple music', 'apple tv'],
+    cadence: 'monthly',
+  },
+  { name: 'Google One', patterns: ['google one', 'google storage'], cadence: 'monthly' },
+  { name: 'Xbox Game Pass', patterns: ['xbox', 'game pass', 'gamepass'], cadence: 'monthly' },
+  { name: 'PlayStation Plus', patterns: ['playstation', 'psn'], cadence: 'monthly' },
+  { name: 'Nintendo Switch Online', patterns: ['nintendo'], cadence: 'monthly' },
+  { name: 'Fortnite Crew', patterns: ['fortnite'], cadence: 'monthly' },
+  { name: 'Discord Nitro', patterns: ['discord nitro'], cadence: 'monthly' },
+  { name: 'Twitch', patterns: ['twitch'], cadence: 'monthly' },
+  { name: 'ChatGPT', patterns: ['openai', 'chatgpt'], cadence: 'monthly' },
+  { name: 'Microsoft 365', patterns: ['microsoft 365', 'msft', 'office 365'], cadence: 'monthly' },
+  { name: 'Adobe', patterns: ['adobe'], cadence: 'monthly' },
+  { name: 'Canva', patterns: ['canva'], cadence: 'monthly' },
+  { name: 'Duolingo', patterns: ['duolingo'], cadence: 'monthly' },
+  { name: 'Wellhub', patterns: ['wellhub', 'gympass'], cadence: 'monthly' },
+  { name: 'Smart Fit', patterns: ['smart fit', 'smartfit'], cadence: 'monthly' },
+];
+
+function containsWords(merchantKey: string, pattern: string): boolean {
+  return ` ${merchantKey} `.includes(` ${pattern} `);
+}
+
+export function findSubscription(merchantKey: string): KnownSubscription | null {
+  if (!merchantKey) {
+    return null;
+  }
+  return (
+    knownSubscriptions.find((subscription) =>
+      subscription.patterns.some((pattern) => containsWords(merchantKey, pattern)),
+    ) ?? null
+  );
+}
+
+export function detectSubscriptions(
+  samples: readonly RecurrenceSample[],
+  knownKeys: ReadonlySet<string> = new Set(),
+): RecurrenceCandidate[] {
+  const latestByKey = new Map<
+    string,
+    { sample: RecurrenceSample; subscription: KnownSubscription }
+  >();
+  for (const sample of samples) {
+    if (sample.amountCents >= 0) {
+      continue;
+    }
+    const subscription = findSubscription(sample.merchantKey);
+    if (!subscription) {
+      continue;
+    }
+    const key = recurrenceKey(sample.accountId, sample.merchantKey, sample.amountCents);
+    if (knownKeys.has(key)) {
+      continue;
+    }
+    const current = latestByKey.get(key);
+    if (!current || current.sample.occurredOn < sample.occurredOn) {
+      latestByKey.set(key, { sample, subscription });
+    }
+  }
+  return [...latestByKey.entries()].map(([key, { sample, subscription }]) => ({
+    key,
+    accountId: sample.accountId,
+    merchantKey: sample.merchantKey,
+    description: subscription.name,
+    categoryId: sample.categoryId,
+    cadence: subscription.cadence,
+    expectedAmountCents: sample.amountCents,
+    toleranceCents: toleranceFor(sample.amountCents),
+    lastOccurredOn: sample.occurredOn,
+    nextExpectedOn: nextOccurrence(sample.occurredOn, subscription.cadence),
+    transactionIds: [sample.id],
+    subscription: subscription.name,
+  }));
+}
