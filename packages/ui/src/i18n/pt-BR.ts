@@ -175,7 +175,7 @@ export const ptBR = {
   'review.discard': 'Descartar',
   'review.discarded': 'Importação descartada',
   'review.include': 'Importar esta linha',
-  'review.duplicate': 'Já importada',
+  'review.duplicate': 'Já existe',
   'review.reason': 'Motivo',
   'review.source.rule': 'regra: {detail}',
   'review.source.learned': 'regra aprendida: {detail}',
@@ -489,6 +489,8 @@ export const ptBR = {
   'review.split.single': 'Sem divisão: a linha volta a usar uma categoria só.',
   'review.split.cancel': 'Cancelar',
   'review.split.save': 'Salvar divisão',
+  'review.tags.add': 'Adicionar tag',
+  'review.tags.remove': 'Remover tag {name}',
 };
 
 export type MessageKey = keyof typeof ptBR;

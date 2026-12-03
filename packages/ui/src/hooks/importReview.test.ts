@@ -22,6 +22,7 @@ function row(overrides: Partial<ImportRow>): ImportRow {
     suggestion: null,
     categoryId: null,
     splits: [],
+    tagIds: [],
     description: 'X',
     status: 'new',
     transactionId: null,

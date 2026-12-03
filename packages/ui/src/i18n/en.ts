@@ -177,7 +177,7 @@ export const en: Record<MessageKey, string> = {
   'review.discard': 'Discard',
   'review.discarded': 'Import discarded',
   'review.include': 'Import this line',
-  'review.duplicate': 'Already imported',
+  'review.duplicate': 'Already exists',
   'review.reason': 'Reason',
   'review.source.rule': 'rule: {detail}',
   'review.source.learned': 'learned rule: {detail}',
@@ -490,4 +490,6 @@ export const en: Record<MessageKey, string> = {
   'review.split.single': 'No split: the row goes back to a single category.',
   'review.split.cancel': 'Cancel',
   'review.split.save': 'Save split',
+  'review.tags.add': 'Add tag',
+  'review.tags.remove': 'Remove tag {name}',
 };
