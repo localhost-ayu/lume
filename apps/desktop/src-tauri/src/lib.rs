@@ -17,7 +17,8 @@ pub fn run() {
             database::db_select,
             database::db_batch,
             database::db_backup,
-            exports::save_export
+            exports::save_export,
+            exports::save_export_bytes
         ])
         .run(tauri::generate_context!())
         .expect("error while running Lume");
