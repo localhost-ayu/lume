@@ -1,0 +1,215 @@
+import { createUlid } from '@lume/core';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { SqlDriver } from './driver';
+import { migrate, migrations, pendingMigrations } from './migrations';
+import { createStore, ensureDeviceId, type LumeStore } from './store';
+import { createNodeDriver } from './testing/nodeDriver';
+
+let driver: SqlDriver & { close(): void };
+let store: LumeStore;
+let clock: number;
+
+const names = {
+  food: 'Alimentação',
+  transport: 'Transporte',
+  salary: 'Salário',
+};
+
+beforeEach(async () => {
+  driver = createNodeDriver();
+  await migrate(driver);
+  clock = Date.UTC(2026, 11, 3, 12);
+  const deviceId = await ensureDeviceId(driver, () => 'device-a');
+  store = createStore(driver, {
+    deviceId,
+    now: () => new Date(clock++).toISOString(),
+    newId: () => createUlid(clock++),
+  });
+});
+
+afterEach(() => driver.close());
+
+async function changes() {
+  return driver.select<{ entity: string; op: string; entity_id: string; device_id: string }>(
+    'SELECT entity, op, entity_id, device_id FROM changes ORDER BY seq',
+  );
+}
+
+describe('migrate', () => {
+  it('applies every migration once', async () => {
+    expect(await pendingMigrations(driver)).toEqual([]);
+    expect(await migrate(driver)).toEqual([]);
+    const applied = await driver.select<{ version: number }>(
+      'SELECT version FROM schema_migrations',
+    );
+    expect(applied.map((row) => row.version)).toEqual(migrations.map((m) => m.version));
+  });
+
+  it('runs the backup hook only when something is pending', async () => {
+    const fresh = createNodeDriver();
+    let backups = 0;
+    await migrate(fresh, { beforeMigrate: async () => void backups++ });
+    await migrate(fresh, { beforeMigrate: async () => void backups++ });
+    expect(backups).toBe(1);
+    fresh.close();
+  });
+
+  it('rolls back a failing migration entirely', async () => {
+    const fresh = createNodeDriver();
+    const broken = [{ version: 1, name: 'broken', statements: ['CREATE TABLE a (id)', 'NOPE'] }];
+    await expect(migrate(fresh, { available: broken })).rejects.toThrow();
+    expect(await fresh.select("SELECT name FROM sqlite_master WHERE name = 'a'")).toEqual([]);
+    fresh.close();
+  });
+});
+
+describe('ensureDeviceId', () => {
+  it('keeps the first generated id', async () => {
+    expect(await ensureDeviceId(driver, () => 'device-b')).toBe('device-a');
+  });
+});
+
+describe('accounts', () => {
+  it('creates, renames and archives accounts', async () => {
+    const id = await store.accounts.create({ name: ' Conta corrente ', kind: 'checking' });
+    await store.accounts.rename(id, 'Nubank');
+    expect(await store.accounts.list()).toMatchObject([
+      { id, name: 'Nubank', kind: 'checking', currency: 'BRL' },
+    ]);
+    await store.accounts.setArchived(id, true);
+    expect(await store.accounts.list()).toEqual([]);
+    expect(await store.accounts.list({ includeArchived: true })).toHaveLength(1);
+    expect((await changes()).map((c) => c.op)).toEqual(['insert', 'update', 'update']);
+  });
+});
+
+describe('categories', () => {
+  it('seeds defaults only once, with localized names', async () => {
+    expect(await store.categories.seedDefaults(names)).toBe(true);
+    expect(await store.categories.seedDefaults(names)).toBe(false);
+    const categories = await store.categories.list();
+    expect(categories).toHaveLength(11);
+    expect(categories.find((c) => c.key === 'food')).toMatchObject({
+      name: 'Alimentação',
+      kind: 'expense',
+      icon: 'utensils',
+    });
+    expect(categories.find((c) => c.key === 'housing')?.name).toBe('housing');
+  });
+
+  it('hides a removed category from its transactions', async () => {
+    const accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+    const categoryId = await store.categories.create({ name: 'Pets', kind: 'expense' });
+    await store.transactions.create({
+      accountId,
+      categoryId,
+      occurredOn: '2026-12-03',
+      amountCents: -5000,
+      description: 'ração',
+    });
+    await store.categories.remove(categoryId);
+    expect(await store.categories.list()).toEqual([]);
+    expect((await store.transactions.list())[0]?.categoryId).toBeNull();
+  });
+});
+
+describe('transactions', () => {
+  let accountId: string;
+
+  beforeEach(async () => {
+    accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+  });
+
+  async function add(occurredOn: string, amountCents: number, description = 'x') {
+    return store.transactions.create({
+      accountId,
+      categoryId: null,
+      occurredOn,
+      amountCents,
+      description,
+    });
+  }
+
+  it('lists newest first and filters by range', async () => {
+    await add('2026-11-30', -100, 'nov');
+    await add('2026-12-02', -200, 'dez a');
+    await add('2026-12-02', -300, 'dez b');
+    const all = await store.transactions.list();
+    expect(all.map((t) => t.description)).toEqual(['dez b', 'dez a', 'nov']);
+    const december = await store.transactions.list({ start: '2026-12-01', end: '2027-01-01' });
+    expect(december).toHaveLength(2);
+  });
+
+  it('updates only the given fields', async () => {
+    const id = await add('2026-12-02', -200, 'ifood');
+    await store.transactions.update(id, { amountCents: -250, description: ' iFood ' });
+    expect((await store.transactions.list())[0]).toMatchObject({
+      amountCents: -250,
+      description: 'iFood',
+      occurredOn: '2026-12-02',
+      source: 'manual',
+    });
+  });
+
+  it('soft deletes and restores', async () => {
+    const id = await add('2026-12-02', -200);
+    await store.transactions.remove(id);
+    expect(await store.transactions.list()).toEqual([]);
+    const [row] = await driver.select<{ deleted_at: string | null }>(
+      'SELECT deleted_at FROM transactions WHERE id = ?',
+      [id],
+    );
+    expect(row?.deleted_at).not.toBeNull();
+    await store.transactions.restore(id);
+    expect(await store.transactions.list()).toHaveLength(1);
+  });
+
+  it('rejects fractional amounts', async () => {
+    await expect(add('2026-12-02', -12.5)).rejects.toThrow(RangeError);
+  });
+
+  it('logs every write to changes in the same transaction', async () => {
+    const id = await add('2026-12-02', -200);
+    await store.transactions.update(id, { description: 'y' });
+    await store.transactions.remove(id);
+    const log = (await changes()).filter((c) => c.entity === 'transactions');
+    expect(log.map((c) => c.op)).toEqual(['insert', 'update', 'delete']);
+    expect(log.every((c) => c.entity_id === id && c.device_id === 'device-a')).toBe(true);
+  });
+
+  it('does not log a change when the write fails', async () => {
+    const before = (await changes()).length;
+    await expect(
+      store.transactions.create({
+        accountId: 'missing',
+        categoryId: null,
+        occurredOn: '2026-12-02',
+        amountCents: -1,
+        description: '',
+      }),
+    ).rejects.toThrow();
+    expect(await changes()).toHaveLength(before);
+  });
+});
+
+describe('settings', () => {
+  it('stores JSON values and logs changes', async () => {
+    expect(await store.settings.get('theme')).toBeUndefined();
+    await store.settings.set('theme', { preset: 'aurora' });
+    await store.settings.set('theme', { preset: 'grafite' });
+    expect(await store.settings.get('theme')).toEqual({ preset: 'grafite' });
+    expect(await store.settings.all()).toEqual({ theme: { preset: 'grafite' } });
+    expect((await changes()).filter((c) => c.entity === 'settings')).toHaveLength(2);
+  });
+});
+
+describe('subscribe', () => {
+  it('notifies listeners after each write', async () => {
+    let calls = 0;
+    const unsubscribe = store.subscribe(() => calls++);
+    await store.settings.set('a', 1);
+    unsubscribe();
+    await store.settings.set('a', 2);
+    expect(calls).toBe(1);
+  });
+});
