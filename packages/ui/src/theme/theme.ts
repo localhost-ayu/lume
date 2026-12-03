@@ -1,0 +1,77 @@
+import { findPreset, type ThemePreset, type ThemeScheme } from './presets';
+
+export type ThemeMode = 'system' | 'light' | 'dark';
+export type Density = 'dense' | 'comfortable';
+
+export type ThemeSettings = {
+  mode: ThemeMode;
+  lightPresetId: string;
+  darkPresetId: string;
+  glow: boolean;
+  density: Density;
+  reduceMotion: boolean;
+};
+
+export const defaultThemeSettings: ThemeSettings = {
+  mode: 'system',
+  lightPresetId: 'alvorada',
+  darkPresetId: 'grafite',
+  glow: true,
+  density: 'dense',
+  reduceMotion: false,
+};
+
+export function activeScheme(mode: ThemeMode, systemPrefersDark: boolean): ThemeScheme {
+  if (mode === 'system') {
+    return systemPrefersDark ? 'dark' : 'light';
+  }
+  return mode;
+}
+
+export function resolvePreset(settings: ThemeSettings, systemPrefersDark: boolean): ThemePreset {
+  const scheme = activeScheme(settings.mode, systemPrefersDark);
+  return findPreset(scheme === 'dark' ? settings.darkPresetId : settings.lightPresetId);
+}
+
+export function selectPreset(settings: ThemeSettings, preset: ThemePreset): ThemeSettings {
+  return {
+    ...settings,
+    mode: preset.scheme,
+    ...(preset.scheme === 'dark' ? { darkPresetId: preset.id } : { lightPresetId: preset.id }),
+  };
+}
+
+const densityScale: Record<Density, { row: string; gap: string; pad: string }> = {
+  dense: { row: '32px', gap: '8px', pad: '12px' },
+  comfortable: { row: '44px', gap: '12px', pad: '18px' },
+};
+
+export function themeVariables(
+  preset: ThemePreset,
+  settings: Pick<ThemeSettings, 'glow' | 'density'>,
+): Record<string, string> {
+  const { colors } = preset;
+  const density = densityScale[settings.density];
+  return {
+    '--color-bg': colors.background,
+    '--color-surface': colors.surface,
+    '--color-surface-raised': colors.surfaceRaised,
+    '--color-border': colors.border,
+    '--color-text': colors.text,
+    '--color-text-muted': colors.textMuted,
+    '--color-accent': colors.accent,
+    '--color-on-accent': colors.onAccent,
+    '--color-positive': colors.positive,
+    '--color-danger': colors.danger,
+    '--glow': settings.glow ? preset.glow : 'none',
+    '--row-height': density.row,
+    '--space-gap': density.gap,
+    '--space-pad': density.pad,
+    'color-scheme': preset.scheme,
+  };
+}
+
+export function categoryColor(preset: ThemePreset, index: number): string {
+  const colors = preset.categoryColors;
+  return colors[((index % colors.length) + colors.length) % colors.length] ?? preset.colors.accent;
+}

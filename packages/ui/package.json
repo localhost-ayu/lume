@@ -8,5 +8,14 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@lume/core": "workspace:*",
+    "@lume/db": "workspace:*",
+    "lucide-react": "^1.85.0",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3"
   }
 }
