@@ -3,33 +3,46 @@ import {
   useAccountLookup,
   useCategoryLookup,
   useInbox,
+  usePendingMonthClose,
   useSettings,
   type CategoryView,
   type UncategorizedItem,
 } from '@lume/ui';
 import { friendlyDescription } from '@lume/core';
-import { ArrowLeftRight, CalendarClock, CalendarX, FileText, Sparkles, Upload } from 'lucide-react';
-import { formatDate } from '../../format';
+import type { DateRange } from '@lume/core';
+import {
+  ArrowLeftRight,
+  CalendarCheck,
+  CalendarClock,
+  CalendarX,
+  FileText,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
+import { formatDate, formatMonth } from '../../format';
 import { useToast } from '../../shell/useToast';
 
 type Props = {
   onReview: (batchId: string) => void;
   onImport: () => void;
+  onCloseMonth: (range: DateRange) => void;
 };
 
-export function InboxDesktop({ onReview, onImport }: Props) {
+export function InboxDesktop({ onReview, onImport, onCloseMonth }: Props) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const inbox = useInbox();
   const accounts = useAccountLookup();
   const { categories, byId } = useCategoryLookup();
-  const empty = !inbox.loading && inbox.count === 0;
+  const pendingMonth = usePendingMonthClose();
+  const count = inbox.count + (pendingMonth ? 1 : 0);
+  const empty = !inbox.loading && count === 0;
 
   return (
     <div className="page inbox">
       <header className="page-header">
         <h1 className="page-title">{t('inbox.title')}</h1>
-        {inbox.count > 0 && <span className="count-badge">{inbox.count}</span>}
+        {count > 0 && <span className="count-badge">{count}</span>}
         <button className="button push" type="button" onClick={onImport}>
           <Upload size={16} aria-hidden="true" />
           {t('import.button')}
@@ -45,6 +58,32 @@ export function InboxDesktop({ onReview, onImport }: Props) {
           <h2>{t('inbox.empty.title')}</h2>
           <p className="muted">{t('inbox.empty.body')}</p>
         </div>
+      )}
+
+      {pendingMonth && (
+        <section className="inbox-section" aria-labelledby="inbox-month-close">
+          <ul className="inbox-list">
+            <li className="inbox-item inbox-month-close">
+              <CalendarCheck size={18} strokeWidth={1.75} aria-hidden="true" />
+              <div className="inbox-item-text">
+                <strong id="inbox-month-close">
+                  {t('inbox.monthClose', {
+                    month: formatMonth(pendingMonth.start, settings.locale),
+                  })}
+                </strong>
+                <span className="muted">{t('inbox.monthCloseMeta')}</span>
+              </div>
+              <button
+                className="button"
+                data-variant="primary"
+                type="button"
+                onClick={() => onCloseMonth(pendingMonth)}
+              >
+                {t('inbox.monthCloseOpen')}
+              </button>
+            </li>
+          </ul>
+        </section>
       )}
 
       {inbox.batches.length > 0 && (

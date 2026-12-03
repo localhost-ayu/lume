@@ -1525,3 +1525,140 @@ p {
 .transfer-note p {
   font-weight: 600;
 }
+
+/* Month close */
+
+.close-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.close-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.1fr) minmax(260px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.close-main {
+  display: grid;
+  gap: 18px;
+}
+
+.month-close .hero {
+  position: relative;
+}
+
+.month-close .hero::before {
+  content: '';
+  position: absolute;
+  inset: -24px auto auto -32px;
+  width: 280px;
+  height: 160px;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--color-accent) 40%, transparent),
+    transparent
+  );
+  opacity: 0;
+  pointer-events: none;
+}
+
+.month-close .hero[data-celebrate]::before {
+  animation: close-glow 1.6s var(--motion-ease) forwards;
+}
+
+@keyframes close-glow {
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.35;
+  }
+}
+
+:root[data-reduce-motion='true'] .month-close .hero[data-celebrate]::before {
+  animation: none;
+  opacity: 0.35;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .month-close .hero[data-celebrate]::before {
+    animation: none;
+    opacity: 0.35;
+  }
+}
+
+.close-comparison {
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.closed-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: var(--color-surface-raised);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.close-bars .category-bar-track {
+  position: relative;
+  overflow: visible;
+}
+
+.category-bar-previous {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 12px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--color-text-muted);
+}
+
+.change-list {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.change-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.change-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.close-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.inbox-month-close {
+  border-left: 3px solid var(--color-accent);
+}

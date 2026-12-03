@@ -179,7 +179,9 @@ export function SettingsDesktop() {
             <dt>
               <span className="kbd">Ctrl+Enter</span>
             </dt>
-            <dd>{t('shortcut.confirmImport')}</dd>
+            <dd>
+              {t('shortcut.confirmImport')} / {t('shortcut.closeMonth')}
+            </dd>
             <dt>
               <span className="kbd">[</span> <span className="kbd">]</span>
             </dt>

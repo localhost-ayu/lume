@@ -13,6 +13,7 @@ type PaletteProps = {
   onNavigate: (screen: Screen) => void;
   onQuickAdd: () => void;
   onImport: () => void;
+  onCloseMonth: () => void;
   month: MonthNavigation;
 };
 
@@ -25,7 +26,14 @@ export function CommandPalette(props: PaletteProps) {
   );
 }
 
-function PaletteBody({ onClose, onNavigate, onQuickAdd, onImport, month }: PaletteProps) {
+function PaletteBody({
+  onClose,
+  onNavigate,
+  onQuickAdd,
+  onImport,
+  onCloseMonth,
+  month,
+}: PaletteProps) {
   const { t, settings, update } = useSettings();
   const { exportBackup } = useDataExport();
   const saveExport = useSaveExport();
@@ -38,6 +46,7 @@ function PaletteBody({ onClose, onNavigate, onQuickAdd, onImport, month }: Palet
       { id: 'quick-add', label: t('command.quickAdd'), shortcut: 'Ctrl+N', run: onQuickAdd },
       { id: 'import', label: t('command.import'), shortcut: 'Ctrl+O', run: onImport },
       { id: 'inbox', label: t('command.goInbox'), run: () => onNavigate('inbox') },
+      { id: 'close-month', label: t('command.closeMonth'), run: onCloseMonth },
       {
         id: 'export',
         label: t('command.exportAll'),
@@ -95,6 +104,7 @@ function PaletteBody({ onClose, onNavigate, onQuickAdd, onImport, month }: Palet
     onNavigate,
     onQuickAdd,
     onImport,
+    onCloseMonth,
     month,
     saveExport,
     exportBackup,

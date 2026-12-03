@@ -6,10 +6,12 @@ import {
   useAccounts,
   useCategoryLookup,
   useMonthSummary,
+  usePendingMonthClose,
   useRecurrences,
   useSettings,
 } from '@lume/ui';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import type { DateRange } from '@lume/core';
+import { CalendarCheck, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { formatDate, formatMonth } from '../../format';
 import type { MonthNavigation } from '../../shell/screen';
 
@@ -19,9 +21,11 @@ type DashboardProps = {
   month: MonthNavigation;
   onSeeAll: () => void;
   onQuickAdd: () => void;
+  onCloseMonth: (range: DateRange) => void;
 };
 
-export function DashboardDesktop({ month, onSeeAll, onQuickAdd }: DashboardProps) {
+export function DashboardDesktop({ month, onSeeAll, onQuickAdd, onCloseMonth }: DashboardProps) {
+  const pendingMonth = usePendingMonthClose();
   const { t, settings } = useSettings();
   const { summary, transactions, loading, error } = useMonthSummary(month.range);
   const { byId } = useCategoryLookup();
@@ -64,6 +68,16 @@ export function DashboardDesktop({ month, onSeeAll, onQuickAdd }: DashboardProps
             </button>
           )}
         </div>
+        {pendingMonth && (
+          <button
+            className="link-button close-link"
+            type="button"
+            onClick={() => onCloseMonth(pendingMonth)}
+          >
+            <CalendarCheck size={15} aria-hidden="true" />
+            {t('inbox.monthClose', { month: formatMonth(pendingMonth.start, settings.locale) })}
+          </button>
+        )}
         <button className="button push" data-variant="primary" type="button" onClick={onQuickAdd}>
           <Plus size={16} aria-hidden="true" />
           {t('command.quickAdd')}
