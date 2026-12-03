@@ -18,7 +18,7 @@ const byteOrderMark = String.fromCharCode(0xfeff);
 export type ExportedFile = {
   fileName: string;
   mimeType: string;
-  contents: string;
+  contents: string | Uint8Array<ArrayBuffer>;
 };
 
 export type BackupSummary = {

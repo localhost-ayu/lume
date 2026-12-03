@@ -17,9 +17,12 @@ export async function saveFile(file: ExportedFile): Promise<SavedFile> {
   if (!isTauri()) {
     return download(file);
   }
-  const path = await invoke<string>('save_export', {
-    fileName: file.fileName,
-    contents: file.contents,
-  });
+  const path =
+    typeof file.contents === 'string'
+      ? await invoke<string>('save_export', { fileName: file.fileName, contents: file.contents })
+      : await invoke<string>('save_export_bytes', {
+          fileName: file.fileName,
+          contents: Array.from(file.contents),
+        });
   return { where: 'path', path };
 }

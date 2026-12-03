@@ -308,6 +308,7 @@ export const en: Record<MessageKey, string> = {
   'close.spentLess': 'Spent {amount} less than in {month}',
   'close.spentSame': 'Spent the same as in {month}',
   'close.whereWent': 'Where the money went',
+  'close.saveImage': 'Save as image',
   'close.previousMark': 'Mark: {month}',
   'close.changes': 'Biggest changes since {month}',
   'close.changeUp': '{amount} more',

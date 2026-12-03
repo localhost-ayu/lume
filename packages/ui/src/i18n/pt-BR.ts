@@ -307,6 +307,7 @@ export const ptBR = {
   'close.spentLess': 'Gastos {amount} abaixo de {month}',
   'close.spentSame': 'Gastos iguais aos de {month}',
   'close.whereWent': 'Para onde foi o dinheiro',
+  'close.saveImage': 'Salvar como imagem',
   'close.previousMark': 'Marca: {month}',
   'close.changes': 'Maiores mudanças desde {month}',
   'close.changeUp': '{amount} a mais',
