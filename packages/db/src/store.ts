@@ -1,6 +1,7 @@
 import type { SqlDriver, Statement } from './driver';
 import { accountsRepository } from './repositories/accounts';
 import { categoriesRepository } from './repositories/categories';
+import { dataRepository } from './repositories/data';
 import { importsRepository } from './repositories/imports';
 import { recurrencesRepository } from './repositories/recurrences';
 import { rulesRepository } from './repositories/rules';
@@ -13,9 +14,14 @@ export type RepositoryDeps = {
   driver: SqlDriver;
   context: WriteContext;
   write: (statements: Statement[]) => Promise<void>;
+  backup: () => Promise<void>;
 };
 
-export function createStore(driver: SqlDriver, context: WriteContext) {
+export type StoreOptions = {
+  backup?: () => Promise<void>;
+};
+
+export function createStore(driver: SqlDriver, context: WriteContext, options: StoreOptions = {}) {
   const listeners = new Set<() => void>();
 
   async function write(statements: Statement[]) {
@@ -25,7 +31,12 @@ export function createStore(driver: SqlDriver, context: WriteContext) {
     }
   }
 
-  const deps: RepositoryDeps = { driver, context, write };
+  const deps: RepositoryDeps = {
+    driver,
+    context,
+    write,
+    backup: options.backup ?? (async () => {}),
+  };
 
   return {
     deviceId: context.deviceId,
@@ -44,6 +55,7 @@ export function createStore(driver: SqlDriver, context: WriteContext) {
     imports: importsRepository(deps),
     recurrences: recurrencesRepository(deps),
     transfers: transfersRepository(deps),
+    data: dataRepository(deps),
   };
 }
 

@@ -376,6 +376,7 @@ export function importsRepository(deps: RepositoryDeps) {
       if (!batch || batch.status !== 'staged') {
         throw new Error(`Batch ${batchId} is not staged`);
       }
+      await deps.backup();
       const existing = await driver.select<{
         external_id: string | null;
         dedupe_hash: string | null;
