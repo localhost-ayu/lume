@@ -31,3 +31,10 @@ describe('flowGeometry', () => {
     expect(flowGeometry([], 100, 50).line).toBe('');
   });
 });
+
+describe('flowGeometry slots', () => {
+  it('spaces points over the full month even when only part of it has passed', () => {
+    const geometry = flowGeometry([0, 10], 300, 100, 0, 4);
+    expect(geometry.points.map((p) => p.x)).toEqual([0, 100]);
+  });
+});

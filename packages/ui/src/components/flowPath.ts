@@ -12,6 +12,7 @@ export function flowGeometry(
   width: number,
   height: number,
   padding = 4,
+  slots = values.length,
 ): FlowGeometry {
   const min = Math.min(0, ...values);
   const max = Math.max(0, ...values);
@@ -19,7 +20,7 @@ export function flowGeometry(
   const usable = height - padding * 2;
   const toY = (value: number) =>
     max === min ? height / 2 : padding + ((max - value) / span) * usable;
-  const step = values.length > 1 ? width / (values.length - 1) : 0;
+  const step = slots > 1 ? width / (slots - 1) : 0;
   const points = values.map((value, index) => ({
     x: Number((index * step).toFixed(2)),
     y: Number(toY(value).toFixed(2)),
