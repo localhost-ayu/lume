@@ -14,6 +14,7 @@ import type { DateRange } from '@lume/core';
 import { CalendarCheck, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { formatDate, formatMonth } from '../../format';
 import type { MonthNavigation } from '../../shell/screen';
+import { CategoryLabel } from '../CategoryLabel';
 
 const recentLimit = 8;
 
@@ -126,7 +127,6 @@ export function DashboardDesktop({ month, onSeeAll, onQuickAdd, onCloseMonth }: 
               </div>
               <div className="recent">
                 {transactions.slice(0, recentLimit).map((transaction) => {
-                  const category = transaction.categoryId ? byId.get(transaction.categoryId) : null;
                   return (
                     <div className="tx-row" key={transaction.id}>
                       <span className="tx-date">
@@ -136,10 +136,7 @@ export function DashboardDesktop({ month, onSeeAll, onQuickAdd, onCloseMonth }: 
                         {transaction.description || t('transactions.noDescription')}
                       </span>
                       <span className="tx-category">
-                        {category && (
-                          <span className="category-dot" style={{ background: category.color }} />
-                        )}
-                        {category?.name ?? t('category.none')}
+                        <CategoryLabel transaction={transaction} categories={byId} />
                       </span>
                       <Money cents={transaction.amountCents} className="tx-amount" signed />
                     </div>

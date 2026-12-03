@@ -1662,3 +1662,81 @@ p {
 .inbox-month-close {
   border-left: 3px solid var(--color-accent);
 }
+
+/* Splits */
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.field-label-row .link-button,
+.split-footer .link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.split-fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.split-legend {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+}
+
+.split-rows {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.split-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.split-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.split-status {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.split-status[data-state='done'] {
+  color: var(--color-positive);
+}
+
+.split-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.split-dots {
+  display: inline-flex;
+}
+
+.split-dots .category-dot + .category-dot {
+  margin-left: -3px;
+}

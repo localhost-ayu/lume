@@ -14,6 +14,7 @@ import { useMemo, useState, type KeyboardEvent } from 'react';
 import { formatDate } from '../../format';
 import { useToast } from '../../shell/useToast';
 import { TransactionEditor } from './TransactionEditor';
+import { CategoryLabel } from '../CategoryLabel';
 
 const rowHeights = { dense: 32, comfortable: 44 } as const;
 
@@ -150,9 +151,6 @@ export function TransactionsDesktop({
                 getKey={(transaction) => transaction.id}
                 scrollToIndex={selectedIndex}
                 renderRow={(transaction) => {
-                  const category = transaction.categoryId
-                    ? categories.get(transaction.categoryId)
-                    : null;
                   return (
                     <div
                       className="tx-row"
@@ -168,12 +166,7 @@ export function TransactionsDesktop({
                         {transaction.description || t('transactions.noDescription')}
                       </span>
                       <span className="tx-category" role="gridcell">
-                        {category && (
-                          <span className="category-dot" style={{ background: category.color }} />
-                        )}
-                        {transaction.isTransfer
-                          ? t('transfer.label')
-                          : (category?.name ?? t('category.none'))}
+                        <CategoryLabel transaction={transaction} categories={categories} />
                       </span>
                       <span className="muted" role="gridcell">
                         {accounts.get(transaction.accountId)?.name}
