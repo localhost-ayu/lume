@@ -2,6 +2,30 @@
 
 All notable changes to Lume are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-03
+
+Personalization and monthly rituals. First version with installers and automatic updates.
+
+### Added
+
+- Recurrences: weekly, monthly and yearly detection, automatic linking and follow-up in the inbox.
+- Transfers between your own accounts: suggested pairs in the inbox.
+- Backup before imports and restores, export everything as JSON or transactions as CSV, restore a backup with undo.
+- Month close: a retrospective of where the money went compared with the month before.
+- Split a transaction across categories.
+- Theme editor (colors, font, corners, gradient, contrast checks, theme files) and a liquid glass toggle.
+- Choose, reorder and hide transaction list columns and home widgets.
+- Custom fields on transactions.
+- Signed installers for Windows and Linux, and update checks on launch.
+
+### Changed
+
+- Licensed under GPL-3.0.
+
+### Fixed
+
+- The import review table keeps its layout when the list columns change.
+
 ## [0.2.0] - 2026-12-03
 
 Statement import: the app fills the data, you review it.
