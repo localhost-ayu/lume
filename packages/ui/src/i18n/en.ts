@@ -502,4 +502,9 @@ export const en: Record<MessageKey, string> = {
   'inbox.billPaired': 'Bill payment recorded as a transfer',
   'account.openingBalance': 'Balance before the first transaction',
   'account.openingBalanceInvalid': 'Use an amount like 1,234.56 or -50.00.',
+  'settings.heuristics': 'Words that suggest a category',
+  'settings.heuristics.hint':
+    'When a description has one of these words and none of your rules matched, Lume suggests the category. Separate with commas.',
+  'settings.heuristics.keywords': 'Words for {name}',
+  'settings.heuristics.reset': 'Restore default',
 };

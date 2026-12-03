@@ -501,6 +501,11 @@ export const ptBR = {
   'inbox.billPaired': 'Pagamento de fatura registrado como transferência',
   'account.openingBalance': 'Saldo antes da primeira transação',
   'account.openingBalanceInvalid': 'Use um valor como 1.234,56 ou -50,00.',
+  'settings.heuristics': 'Palavras que sugerem categoria',
+  'settings.heuristics.hint':
+    'Quando a descrição tem uma dessas palavras e nenhuma regra sua casou, o Lume sugere a categoria. Separe por vírgula.',
+  'settings.heuristics.keywords': 'Palavras de {name}',
+  'settings.heuristics.reset': 'Restaurar padrão',
 };
 
 export type MessageKey = keyof typeof ptBR;

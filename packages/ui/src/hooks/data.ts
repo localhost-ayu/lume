@@ -115,3 +115,11 @@ export function useTagsByTransaction() {
 export function useAccountBalances(today: string = toIsoDate(new Date())) {
   return useLiveQuery(`balances:${today}`, (store) => store.accounts.balances(today));
 }
+
+export function useHeuristics() {
+  return useLiveQuery('heuristics', (store) => store.rules.heuristics());
+}
+
+export function useHeuristicOverrides() {
+  return useLiveQuery('heuristics:overrides', (store) => store.rules.heuristicOverrides());
+}

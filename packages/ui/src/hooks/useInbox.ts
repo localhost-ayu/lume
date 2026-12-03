@@ -28,11 +28,12 @@ export function useInbox(today: string = toIsoDate(new Date())) {
   const batches = useLiveQuery('inbox:batches', (s) => s.imports.listBatches('staged'));
   const proposals = useLiveQuery('inbox:proposals', (s) => s.imports.ruleProposals());
   const uncategorized = useLiveQuery('inbox:uncategorized', async (s) => {
-    const [transactions, rules, memory, categories] = await Promise.all([
+    const [transactions, rules, memory, categories, heuristics] = await Promise.all([
       s.transactions.listUncategorized(),
       s.rules.list(),
       s.rules.memory(),
       s.categories.list(),
+      s.rules.heuristics(),
     ]);
     const kinds = new Map(categories.map((category) => [category.id, category.kind]));
     const keys = new Map(
@@ -49,6 +50,7 @@ export function useInbox(today: string = toIsoDate(new Date())) {
         {
           rules,
           memory,
+          heuristics,
           categoryKind: (id) => kinds.get(id),
           categoryIdByKey: (key) => keys.get(key),
         },
