@@ -1,6 +1,7 @@
 {
   "name": "lume",
   "private": true,
+  "license": "GPL-3.0-only",
   "type": "module",
   "packageManager": "pnpm@12.25.1",
   "scripts": {
