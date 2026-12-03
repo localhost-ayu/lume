@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMoney, isCents } from './money';
+import { formatMoney, isCents, parseMoney } from './money';
 
 const nbsp = ' ';
 
@@ -21,6 +21,28 @@ describe('formatMoney', () => {
 
   it.each([12.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53])('rejects %s', (value) => {
     expect(() => formatMoney(value)).toThrow(RangeError);
+  });
+});
+
+describe('parseMoney', () => {
+  it.each([
+    ['32,90', 3290],
+    ['32,9', 3290],
+    ['32', 3200],
+    ['0,05', 5],
+    ['1.234,56', 123456],
+    ['1.234', 123400],
+    ['1.000.000', 100000000],
+    ['R$ 15,00', 1500],
+    ['R$15', 1500],
+    ['32.90', 3290],
+    ['32.5', 3250],
+  ])('parses %s as %i cents', (text, cents) => {
+    expect(parseMoney(text)).toBe(cents);
+  });
+
+  it.each(['', 'ifood', '12,345', '1.23.4', '-5', '1,2,3', '12.3456'])('rejects %s', (text) => {
+    expect(parseMoney(text)).toBeNull();
   });
 });
 

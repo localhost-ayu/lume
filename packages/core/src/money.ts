@@ -21,6 +21,21 @@ export function isCents(value: number): value is Cents {
   return Number.isSafeInteger(value);
 }
 
+const moneyPattern =
+  /^(?:R\$\s?)?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$|^(?:R\$\s?)?(\d+)\.(\d{1,2})$/;
+
+export function parseMoney(text: string): Cents | null {
+  const match = moneyPattern.exec(text.trim());
+  if (!match) {
+    return null;
+  }
+  const [, commaInteger, commaDecimals, dotInteger, dotDecimals] = match;
+  const integerPart = (commaInteger ?? dotInteger ?? '').replaceAll('.', '');
+  const decimalPart = (commaDecimals ?? dotDecimals ?? '').padEnd(2, '0');
+  const cents = Number(integerPart) * 100 + Number(decimalPart);
+  return isCents(cents) ? cents : null;
+}
+
 export function formatMoney(
   amountCents: Cents,
   { currency = 'BRL', locale = 'pt-BR' }: FormatMoneyOptions = {},
