@@ -233,6 +233,13 @@ export const migrations: readonly Migration[] = [
     name: 'import row tags',
     statements: [`ALTER TABLE import_rows ADD COLUMN final_tag_ids_json TEXT NULL`],
   },
+  {
+    version: 9,
+    name: 'account opening balance',
+    statements: [
+      `ALTER TABLE accounts ADD COLUMN opening_balance_cents INTEGER NOT NULL DEFAULT 0`,
+    ],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (

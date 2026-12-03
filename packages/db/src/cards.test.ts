@@ -27,7 +27,12 @@ describe('credit card details', () => {
   it('starts empty and stores limit, closing and due days with a change log', async () => {
     const id = await store.accounts.create({ name: 'Cartão roxo', kind: 'credit_card' });
     const [created] = await store.accounts.list();
-    expect(created).toMatchObject({ creditLimitCents: null, closingDay: null, dueDay: null });
+    expect(created).toMatchObject({
+      creditLimitCents: null,
+      closingDay: null,
+      dueDay: null,
+      openingBalanceCents: 0,
+    });
 
     await store.accounts.setCardDetails(id, {
       creditLimitCents: 500_000,
@@ -59,5 +64,38 @@ describe('partial card updates', () => {
     await store.accounts.setCardDetails(id, { creditLimitCents: 100_000 });
     const [account] = await store.accounts.list();
     expect(account).toMatchObject({ creditLimitCents: 100_000, closingDay: 1, dueDay: 10 });
+  });
+});
+
+describe('account balances', () => {
+  it('adds the opening balance to transactions up to today', async () => {
+    const id = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+    const empty = await store.accounts.create({ name: 'Carteira', kind: 'cash' });
+    await store.accounts.setOpeningBalance(id, 100000);
+    for (const [occurredOn, amountCents] of [
+      ['2026-11-30', -2500],
+      ['2026-12-03', 480000],
+      ['2026-12-20', -9900],
+    ] as const) {
+      await store.transactions.create({
+        accountId: id,
+        amountCents,
+        description: 'x',
+        occurredOn,
+        categoryId: null,
+      });
+    }
+    const removed = await store.transactions.create({
+      accountId: id,
+      amountCents: -1,
+      description: 'apagada',
+      occurredOn: '2026-12-01',
+      categoryId: null,
+    });
+    await store.transactions.remove(removed);
+    const balances = await store.accounts.balances('2026-12-03');
+    expect(balances.get(id)).toBe(577500);
+    expect(balances.get(empty)).toBe(0);
+    await expect(store.accounts.setOpeningBalance(id, 1.5)).rejects.toThrow(RangeError);
   });
 });
