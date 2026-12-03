@@ -98,7 +98,7 @@ export const ptBR = {
   'toast.restored': 'Transação restaurada',
   'toast.saved': 'Alterações salvas',
 
-  'palette.placeholder': 'Buscar comando',
+  'palette.placeholder': 'Buscar comando ou transação',
   'palette.empty': 'Nenhum comando encontrado.',
   'palette.label': 'Paleta de comandos',
   'command.quickAdd': 'Adicionar transação',

@@ -100,7 +100,7 @@ export const en: Record<MessageKey, string> = {
   'toast.restored': 'Transaction restored',
   'toast.saved': 'Changes saved',
 
-  'palette.placeholder': 'Search commands',
+  'palette.placeholder': 'Search commands or transactions',
   'palette.empty': 'No commands found.',
   'palette.label': 'Command palette',
   'command.quickAdd': 'Add transaction',
