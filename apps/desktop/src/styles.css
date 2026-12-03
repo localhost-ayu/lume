@@ -1308,6 +1308,49 @@ p {
   color: var(--color-text-muted);
 }
 
+.review-category > svg {
+  right: 34px;
+}
+
+.review-category button svg {
+  position: static;
+}
+
+.review-split {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-left: 4px;
+  opacity: 0;
+}
+
+.review-row:hover .review-split,
+.review-row[data-focused='true'] .review-split,
+.review-split:focus-visible {
+  opacity: 1;
+}
+
+.split-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.split-dialog {
+  width: min(520px, 100%);
+}
+
+.split-dialog-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+
 .cell-select,
 .cell-input {
   width: 100%;

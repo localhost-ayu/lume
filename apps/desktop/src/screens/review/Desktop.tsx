@@ -10,10 +10,12 @@ import {
   type ImportRow,
   type ImportReview,
 } from '@lume/ui';
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown, Split, X } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { formatDate } from '../../format';
+import { Overlay } from '../../shell/Overlay';
 import { useToast } from '../../shell/useToast';
+import { SplitDialog } from './SplitDialog';
 
 const rowHeights = { dense: 36, comfortable: 46 } as const;
 
@@ -41,6 +43,8 @@ export function ReviewDesktop({ batchId, onDone, onBack }: Props) {
   const accounts = useAccountLookup();
   const { categories, byId } = useCategoryLookup();
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [splittingId, setSplittingId] = useState<string | null>(null);
+  const splitting = review.rows.find((row) => row.id === splittingId) ?? null;
   const [busy, setBusy] = useState(false);
   const bulkSelectRef = useRef<HTMLSelectElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -255,6 +259,7 @@ export function ReviewDesktop({ batchId, onDone, onBack }: Props) {
                 categories={categories}
                 editing={editingId === row.id}
                 onEdit={setEditingId}
+                onSplit={setSplittingId}
                 onEditDone={() => {
                   setEditingId(null);
                   gridRef.current?.focus();
@@ -265,6 +270,27 @@ export function ReviewDesktop({ batchId, onDone, onBack }: Props) {
           />
         )}
       </div>
+
+      <Overlay
+        open={Boolean(splitting)}
+        label={t('review.split.title')}
+        onClose={() => {
+          setSplittingId(null);
+          gridRef.current?.focus();
+        }}
+      >
+        {splitting && (
+          <SplitDialog
+            row={splitting}
+            categories={categories}
+            onSave={(parts) => review.setSplits(splitting.id, parts)}
+            onClose={() => {
+              setSplittingId(null);
+              gridRef.current?.focus();
+            }}
+          />
+        )}
+      </Overlay>
 
       <footer className="review-footer" aria-live="polite">
         <span>{t('review.summary.new', { count: summary.included })}</span>
@@ -291,6 +317,7 @@ function ReviewRow({
   categories,
   editing,
   onEdit,
+  onSplit,
   onEditDone,
   locale,
 }: {
@@ -299,6 +326,7 @@ function ReviewRow({
   categories: CategoryView[];
   editing: boolean;
   onEdit: (id: string) => void;
+  onSplit: (id: string) => void;
   onEditDone: () => void;
   locale: string;
 }) {
@@ -343,24 +371,52 @@ function ReviewRow({
         )}
       </span>
       <span role="gridcell" className="review-category">
-        <select
-          id={categoryFieldId(row.id)}
-          className="cell-select"
-          value={row.categoryId ?? ''}
-          aria-label={t('transactions.category')}
-          onClick={(event) => event.stopPropagation()}
-          onChange={(event) => void review.setCategory([row.id], event.target.value || null)}
-        >
-          <option value="">{t('category.none')}</option>
-          {categories
-            .filter((category) => category.kind === kind)
-            .map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-        </select>
-        <ChevronDown size={14} aria-hidden="true" />
+        {row.splits.length > 0 ? (
+          <button
+            className="cell-select split-label"
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onSplit(row.id);
+            }}
+          >
+            <Split size={13} aria-hidden="true" />
+            {t('split.label', { count: row.splits.length })}
+          </button>
+        ) : (
+          <>
+            <select
+              id={categoryFieldId(row.id)}
+              className="cell-select"
+              value={row.categoryId ?? ''}
+              aria-label={t('transactions.category')}
+              onClick={(event) => event.stopPropagation()}
+              onChange={(event) => void review.setCategory([row.id], event.target.value || null)}
+            >
+              <option value="">{t('category.none')}</option>
+              {categories
+                .filter((category) => category.kind === kind)
+                .map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+            </select>
+            <ChevronDown size={14} aria-hidden="true" />
+            <button
+              className="icon-button review-split"
+              type="button"
+              aria-label={t('review.split.open', { description: row.description })}
+              title={t('split.start')}
+              onClick={(event) => {
+                event.stopPropagation();
+                onSplit(row.id);
+              }}
+            >
+              <Split size={13} aria-hidden="true" />
+            </button>
+          </>
+        )}
       </span>
       <span role="gridcell">
         <ReasonChip row={row} />
