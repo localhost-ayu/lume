@@ -79,6 +79,7 @@ export type ImportRow = {
   suggestion: ImportSuggestion | null;
   categoryId: string | null;
   splits: SplitPart[];
+  tagIds: string[];
   description: string;
   status: ImportRowStatus;
   transactionId: string | null;
@@ -120,6 +121,7 @@ type RowRow = {
   suggested_rule_id: string | null;
   final_category_id: string | null;
   final_splits_json: string | null;
+  final_tag_ids_json: string | null;
   final_description: string;
   status: ImportRowStatus;
   transaction_id: string | null;
@@ -148,6 +150,11 @@ function readSplits(json: string | null): SplitPart[] {
   return Array.isArray(parsed) ? (parsed as SplitPart[]) : [];
 }
 
+function readTagIds(json: string | null): string[] {
+  const parsed: unknown = json ? JSON.parse(json) : [];
+  return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : [];
+}
+
 function toImportRow(row: RowRow): ImportRow {
   return {
     id: row.id,
@@ -169,6 +176,7 @@ function toImportRow(row: RowRow): ImportRow {
         : null,
     categoryId: row.final_category_id,
     splits: readSplits(row.final_splits_json),
+    tagIds: readTagIds(row.final_tag_ids_json),
     description: row.final_description,
     status: row.status,
     transactionId: row.transaction_id,
@@ -268,6 +276,26 @@ export function importsRepository(deps: RepositoryDeps) {
     );
     let next = 0;
     return known.map((id) => id ?? matches[next++] ?? null);
+  }
+
+  async function changeTags(ids: readonly string[], change: (current: string[]) => string[]) {
+    if (ids.length === 0) {
+      return;
+    }
+    const rows = await driver.select<{ id: string; final_tag_ids_json: string | null }>(
+      `SELECT id, final_tag_ids_json FROM import_rows
+       WHERE transaction_id IS NULL AND id IN (${ids.map(() => '?').join(', ')})`,
+      [...ids],
+    );
+    await write(
+      rows.map((row) => {
+        const next = change(readTagIds(row.final_tag_ids_json));
+        return {
+          sql: 'UPDATE import_rows SET final_tag_ids_json = ? WHERE id = ?',
+          params: [next.length > 0 ? JSON.stringify(next) : null, row.id],
+        };
+      }),
+    );
   }
 
   async function rowsOf(batchId: string): Promise<RowRow[]> {
@@ -439,6 +467,14 @@ export function importsRepository(deps: RepositoryDeps) {
       ]);
     },
 
+    async addTag(ids: readonly string[], tagId: string): Promise<void> {
+      await changeTags(ids, (current) => (current.includes(tagId) ? current : [...current, tagId]));
+    },
+
+    async removeTag(ids: readonly string[], tagId: string): Promise<void> {
+      await changeTags(ids, (current) => current.filter((id) => id !== tagId));
+    },
+
     async setSplits(rowId: string, parts: readonly SplitPart[]): Promise<void> {
       const [row] = await driver.select<{ amount_cents: number }>(
         'SELECT amount_cents FROM import_rows WHERE id = ? AND transaction_id IS NULL',
@@ -508,6 +544,11 @@ export function importsRepository(deps: RepositoryDeps) {
           amountCents: row.amount_cents,
         })),
       );
+      const liveTags = new Set(
+        (await driver.select<{ id: string }>('SELECT id FROM tags WHERE deleted_at IS NULL')).map(
+          (tag) => tag.id,
+        ),
+      );
       const statements: Statement[] = [];
       for (const [index, row] of rows.entries()) {
         const transactionId = context.newId();
@@ -544,6 +585,15 @@ export function importsRepository(deps: RepositoryDeps) {
               context,
             ),
           ),
+          ...readTagIds(row.final_tag_ids_json)
+            .filter((tagId) => liveTags.has(tagId))
+            .flatMap((tagId) =>
+              insertRow(
+                'transaction_tags',
+                { id: context.newId(), transaction_id: transactionId, tag_id: tagId },
+                context,
+              ),
+            ),
           {
             sql: 'UPDATE import_rows SET transaction_id = ? WHERE id = ?',
             params: [transactionId, row.id],

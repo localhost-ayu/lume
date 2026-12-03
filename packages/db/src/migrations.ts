@@ -228,6 +228,11 @@ export const migrations: readonly Migration[] = [
     name: 'import row splits',
     statements: [`ALTER TABLE import_rows ADD COLUMN final_splits_json TEXT NULL`],
   },
+  {
+    version: 8,
+    name: 'import row tags',
+    statements: [`ALTER TABLE import_rows ADD COLUMN final_tag_ids_json TEXT NULL`],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (

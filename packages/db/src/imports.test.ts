@@ -180,6 +180,26 @@ describe('imports', () => {
     ).toEqual(parts);
   });
 
+  it('tags staged rows and links the tags on commit', async () => {
+    const batchId = await store.imports.stage(
+      input([line(), line({ line: 3, rawDescription: 'Outra', amountCents: -10 })]),
+    );
+    const [first, second] = await store.imports.listRows(batchId);
+    const trip = (await store.tags.create('Viagem')) ?? '';
+    const gone = (await store.tags.create('Antiga')) ?? '';
+    await store.imports.addTag([first?.id ?? '', second?.id ?? ''], trip);
+    await store.imports.addTag([first?.id ?? ''], gone);
+    await store.imports.removeTag([second?.id ?? ''], trip);
+    await store.tags.remove(gone);
+    expect((await store.imports.listRows(batchId)).map((row) => row.tagIds)).toEqual([
+      [trip, gone],
+      [],
+    ]);
+    await store.imports.commit(batchId);
+    const tagged = await store.tags.byTransaction();
+    expect([...tagged.values()]).toEqual([[trip]]);
+  });
+
   it('drops the split when a category is chosen', async () => {
     const batchId = await store.imports.stage(input([line({ amountCents: -10000 })]));
     const [row] = await store.imports.listRows(batchId);
