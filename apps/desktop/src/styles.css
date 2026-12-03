@@ -2230,6 +2230,15 @@ p {
   flex: none;
 }
 
+.known-subscriptions {
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.known-subscriptions summary {
+  cursor: pointer;
+}
+
 /* Tags */
 
 .tx-tags {

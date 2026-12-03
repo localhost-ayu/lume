@@ -26,6 +26,7 @@ import { RecurrencesSection } from './RecurrencesSection';
 import { SecuritySection } from './SecuritySection';
 import { HeuristicsSection } from './HeuristicsSection';
 import { RulesSection } from './RulesSection';
+import { SubscriptionsSection } from './SubscriptionsSection';
 import { TagsSection } from './TagsSection';
 import { ThemeEditorSection } from './ThemeEditor';
 
@@ -237,6 +238,7 @@ export function SettingsDesktop() {
         <RulesSection />
         <HeuristicsSection />
         <RecurrencesSection />
+        <SubscriptionsSection />
         <SecuritySection />
         <DataSection />
 
