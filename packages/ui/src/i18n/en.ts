@@ -492,4 +492,12 @@ export const en: Record<MessageKey, string> = {
   'review.split.save': 'Save split',
   'review.tags.add': 'Add tag',
   'review.tags.remove': 'Remove tag {name}',
+  'inbox.bills': 'Card bill payments',
+  'inbox.billMeta': '{account} · {date}',
+  'inbox.billCard': 'Card paid',
+  'inbox.billSource': 'Account that paid',
+  'inbox.notBill': 'Not this',
+  'inbox.payCard': '{account} bill',
+  'inbox.paidFrom': 'Paid from {account}',
+  'inbox.billPaired': 'Bill payment recorded as a transfer',
 };

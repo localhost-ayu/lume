@@ -491,6 +491,14 @@ export const ptBR = {
   'review.split.save': 'Salvar divisão',
   'review.tags.add': 'Adicionar tag',
   'review.tags.remove': 'Remover tag {name}',
+  'inbox.bills': 'Pagamentos de fatura',
+  'inbox.billMeta': '{account} · {date}',
+  'inbox.billCard': 'Cartão pago',
+  'inbox.billSource': 'Conta que pagou',
+  'inbox.notBill': 'Não é',
+  'inbox.payCard': 'Fatura de {account}',
+  'inbox.paidFrom': 'Pago por {account}',
+  'inbox.billPaired': 'Pagamento de fatura registrado como transferência',
 };
 
 export type MessageKey = keyof typeof ptBR;
