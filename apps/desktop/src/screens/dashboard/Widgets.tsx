@@ -2,6 +2,7 @@ import { formatMoney, limitUsage, type DateRange, type MonthSummary } from '@lum
 import {
   Icon,
   Money,
+  useAccountBalances,
   useAccounts,
   useCardStatements,
   type CardSummary,
@@ -196,6 +197,7 @@ function Accounts() {
   const { t } = useSettings();
   const { data: accounts = [] } = useAccounts();
   const statements = useCardStatements();
+  const { data: balances } = useAccountBalances();
   return (
     <>
       <h2 className="panel-title">{t('dashboard.accounts')}</h2>
@@ -207,9 +209,15 @@ function Accounts() {
               <div className="account-line">
                 <Icon name={account.kind} />
                 {account.name}
-                <span className="muted" style={{ marginLeft: 'auto' }}>
-                  {t(`account.kind.${account.kind}`)}
-                </span>
+                {account.kind === 'credit_card' || !balances ? (
+                  <span className="muted account-trailing">
+                    {t(`account.kind.${account.kind}`)}
+                  </span>
+                ) : (
+                  <span className="account-trailing">
+                    <Money cents={balances.get(account.id) ?? 0} />
+                  </span>
+                )}
               </div>
               {statement && <CardStatementLine statement={statement} />}
             </li>

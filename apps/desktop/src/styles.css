@@ -2211,6 +2211,15 @@ p {
   vertical-align: middle;
 }
 
+.account-trailing {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.opening-balance .input {
+  width: 160px;
+}
+
 /* Tags */
 
 .tx-tags {

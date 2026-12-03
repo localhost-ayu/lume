@@ -18,6 +18,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { ThemePicker } from '../ThemePicker';
 import { CardDetailsFields } from './CardDetailsFields';
 import { ColumnsSection } from './ColumnsSection';
+import { OpeningBalanceField } from './OpeningBalanceField';
 import { CustomFieldsSection } from './CustomFieldsSection';
 import { DataSection } from './DataSection';
 import { ProfileSection } from './ProfileSection';
@@ -347,9 +348,13 @@ function AccountsSection() {
                 {account.archivedAt ? t('settings.unarchive') : t('settings.archive')}
               </button>
             </li>
-            {account.kind === 'credit_card' && !account.archivedAt && (
+            {!account.archivedAt && (
               <li className="list-editor-detail">
-                <CardDetailsFields account={account} />
+                {account.kind === 'credit_card' ? (
+                  <CardDetailsFields account={account} />
+                ) : (
+                  <OpeningBalanceField account={account} />
+                )}
               </li>
             )}
           </Fragment>
