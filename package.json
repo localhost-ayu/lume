@@ -10,7 +10,8 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "pnpm -r typecheck",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "pnpm --filter @lume/desktop e2e"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

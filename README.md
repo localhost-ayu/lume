@@ -16,6 +16,7 @@ pnpm dev          # desktop app with hot reload
 pnpm lint
 pnpm typecheck
 pnpm test
+pnpm e2e          # Playwright; first run: pnpm --filter @lume/desktop exec playwright install chromium
 pnpm tauri build  # desktop installers
 ```
 
