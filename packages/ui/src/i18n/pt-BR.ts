@@ -58,7 +58,7 @@ export const ptBR = {
   'dashboard.currentMonth': 'Voltar para o mês atual',
   'dashboard.flowLabel': 'Saldo acumulado do mês, dia a dia',
   'dashboard.empty.title': 'Nada lançado neste mês',
-  'dashboard.empty.body': 'Aperte Ctrl+N e escreva "32,90 ifood" para lançar o primeiro gasto.',
+  'dashboard.empty.body': 'Aperte {shortcut} e escreva "32,90 ifood" para lançar o primeiro gasto.',
   'dashboard.noExpenses': 'Nenhum gasto neste mês.',
   'dashboard.accounts': 'Contas',
 
@@ -71,7 +71,7 @@ export const ptBR = {
   'transactions.account': 'Conta',
   'transactions.amount': 'Valor',
   'transactions.empty.title': 'Nenhuma transação ainda',
-  'transactions.empty.body': 'Aperte Ctrl+N para lançar a primeira.',
+  'transactions.empty.body': 'Aperte {shortcut} para lançar a primeira.',
   'transactions.noResults': 'Nenhuma transação com "{query}".',
   'transactions.noDescription': 'Sem descrição',
 
@@ -139,6 +139,15 @@ export const ptBR = {
   'settings.removeCategory': 'Remover {name}',
   'settings.rename': 'Renomear {name}',
   'settings.shortcuts': 'Atalhos',
+  'settings.shortcuts.hint':
+    'Clique em um atalho e pressione a nova combinação. Use Ctrl ou Alt com uma letra ou número, ou uma tecla de F1 a F12.',
+  'settings.shortcuts.change': 'Trocar o atalho de {name}',
+  'settings.shortcuts.recording': 'Pressione as teclas',
+  'settings.shortcuts.reset': 'Restaurar',
+  'settings.shortcuts.reserved':
+    'Essa combinação já é usada pelo sistema, como copiar, colar ou desfazer.',
+  'settings.shortcuts.taken': 'Essa combinação já abre: {name}.',
+  'settings.shortcuts.fixed': 'Atalhos dentro das telas',
   'shortcut.quickAdd': 'Adicionar transação',
   'shortcut.palette': 'Paleta de comandos',
   'shortcut.navigate': 'Mover na lista',

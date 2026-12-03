@@ -60,7 +60,7 @@ export const en: Record<MessageKey, string> = {
   'dashboard.currentMonth': 'Back to the current month',
   'dashboard.flowLabel': 'Running balance for the month, day by day',
   'dashboard.empty.title': 'Nothing added this month',
-  'dashboard.empty.body': 'Press Ctrl+N and type "32.90 lunch" to add your first expense.',
+  'dashboard.empty.body': 'Press {shortcut} and type "32.90 lunch" to add your first expense.',
   'dashboard.noExpenses': 'No expenses this month.',
   'dashboard.accounts': 'Accounts',
 
@@ -73,7 +73,7 @@ export const en: Record<MessageKey, string> = {
   'transactions.account': 'Account',
   'transactions.amount': 'Amount',
   'transactions.empty.title': 'No transactions yet',
-  'transactions.empty.body': 'Press Ctrl+N to add the first one.',
+  'transactions.empty.body': 'Press {shortcut} to add the first one.',
   'transactions.noResults': 'No transactions matching "{query}".',
   'transactions.noDescription': 'No description',
 
@@ -141,6 +141,15 @@ export const en: Record<MessageKey, string> = {
   'settings.removeCategory': 'Remove {name}',
   'settings.rename': 'Rename {name}',
   'settings.shortcuts': 'Shortcuts',
+  'settings.shortcuts.hint':
+    'Click a shortcut and press the new combination. Use Ctrl or Alt with a letter or number, or a key from F1 to F12.',
+  'settings.shortcuts.change': 'Change the shortcut for {name}',
+  'settings.shortcuts.recording': 'Press the keys',
+  'settings.shortcuts.reset': 'Reset',
+  'settings.shortcuts.reserved':
+    'The system already uses this combination, like copy, paste or undo.',
+  'settings.shortcuts.taken': 'This combination already opens: {name}.',
+  'settings.shortcuts.fixed': 'Shortcuts inside screens',
   'shortcut.quickAdd': 'Add transaction',
   'shortcut.palette': 'Command palette',
   'shortcut.navigate': 'Move through the list',
