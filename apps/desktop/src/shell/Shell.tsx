@@ -57,10 +57,13 @@ export function Shell() {
     fileInputRef.current?.click();
   }, []);
 
-  const openReview = useCallback((batchId: string) => {
-    setReviewBatchId(batchId);
-    setScreen('review');
-  }, []);
+  const openReview = useCallback(
+    (batchId: string) => {
+      setReviewBatchId(batchId);
+      setScreen('review');
+    },
+    [setScreen],
+  );
 
   const openMonthClose = useCallback(
     (range?: DateRange) => {
@@ -68,7 +71,7 @@ export function Shell() {
       setCloseRange(range ?? previousFinancialMonth(toIsoDate(new Date()), settings.monthStartDay));
       setScreen('close');
     },
-    [settings.monthStartDay],
+    [settings.monthStartDay, setScreen],
   );
 
   const closeImport = useCallback(() => setPickedFile(null), []);
