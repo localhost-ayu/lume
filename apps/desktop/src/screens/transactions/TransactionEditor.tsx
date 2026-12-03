@@ -9,6 +9,7 @@ import {
   useSettings,
   useSplitDraft,
   useStore,
+  useTags,
 } from '@lume/ui';
 import { Split, X } from 'lucide-react';
 import { useCallback, useState } from 'react';
@@ -16,6 +17,7 @@ import { centsToInput, customValueToInput } from '../../format';
 import { CustomFieldInputs } from './CustomFieldInputs';
 import { useToast } from '../../shell/useToast';
 import { SplitFields } from './SplitFields';
+import { TagPicker } from './TagPicker';
 
 type Kind = 'expense' | 'income';
 
@@ -58,6 +60,11 @@ export function TransactionEditor({
         customValueToInput(field.type, storedValues?.[field.id] ?? '', settings.locale),
     ]),
   );
+  const { data: tags = [] } = useTags();
+  const { data: storedTagIds = [] } = useLiveQuery(`tags:${transaction.id}`, (s) =>
+    s.tags.forTransaction(transaction.id),
+  );
+  const [tagDraft, setTagDraft] = useState<string[] | null>(null);
   const split = useSplitDraft(transaction.splits, formatCents);
   const totalCents = (kind === 'income' ? 1 : -1) * (parseMoney(amount) ?? 0);
   const splitDraft = readSplitDraft(split.rows, totalCents);
@@ -102,6 +109,9 @@ export function TransactionEditor({
           : null,
       accountId,
     });
+    if (tagDraft) {
+      await store.tags.setForTransaction(transaction.id, tagDraft);
+    }
     if (split.enabled) {
       await store.transactions.setSplits(transaction.id, splitDraft.parts);
     }
@@ -243,6 +253,7 @@ export function TransactionEditor({
           setFieldDraft((current) => ({ ...current, [fieldId]: value }));
         }}
       />
+      <TagPicker tags={tags} selected={tagDraft ?? storedTagIds} onChange={setTagDraft} />
       <label className="field">
         <span>{t('transactions.account')}</span>
         <select

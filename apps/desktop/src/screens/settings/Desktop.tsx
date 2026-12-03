@@ -24,6 +24,7 @@ import { ProfileSection } from './ProfileSection';
 import { RecurrencesSection } from './RecurrencesSection';
 import { SecuritySection } from './SecuritySection';
 import { RulesSection } from './RulesSection';
+import { TagsSection } from './TagsSection';
 import { ThemeEditorSection } from './ThemeEditor';
 
 const modes: ThemeMode[] = ['system', 'light', 'dark'];
@@ -228,6 +229,7 @@ export function SettingsDesktop() {
 
         <AccountsSection />
         <CategoriesSection />
+        <TagsSection />
         <CustomFieldsSection />
         <ColumnsSection />
         <RulesSection />

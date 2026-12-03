@@ -2153,6 +2153,45 @@ p {
   vertical-align: middle;
 }
 
+/* Tags */
+
+.tx-tags {
+  display: flex;
+  gap: 4px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.tag {
+  flex: none;
+  max-width: 100%;
+  padding: 0 7px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-muted);
+}
+
+.tag-chips:empty {
+  display: none;
+}
+
+.tag-new {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.tag-new .input {
+  flex: 1;
+  min-width: 0;
+}
+
 /* Lock */
 
 .lock {

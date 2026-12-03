@@ -7,6 +7,8 @@ import {
   useCategoryLookup,
   useSettings,
   useStore,
+  useTags,
+  useTagsByTransaction,
   useTransactions,
   VirtualList,
   type TransactionColumn,
@@ -33,6 +35,9 @@ export function TransactionsDesktop({
   const { data: transactions = [], loading, error } = useTransactions();
   const { byId: categories } = useCategoryLookup();
   const accounts = useAccountLookup();
+  const { data: tags = [] } = useTags();
+  const { data: tagsByTransaction = new Map<string, string[]>() } = useTagsByTransaction();
+  const tagNames = useMemo(() => new Map(tags.map((tag) => [tag.id, tag.name])), [tags]);
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -42,10 +47,14 @@ export function TransactionsDesktop({
     if (!needle) {
       return transactions;
     }
-    return transactions.filter((transaction) =>
-      normalizeText(transaction.description).includes(needle),
+    return transactions.filter(
+      (transaction) =>
+        normalizeText(transaction.description).includes(needle) ||
+        (tagsByTransaction.get(transaction.id) ?? []).some((tagId) =>
+          normalizeText(tagNames.get(tagId) ?? '').includes(needle),
+        ),
     );
-  }, [transactions, query]);
+  }, [transactions, query, tagsByTransaction, tagNames]);
 
   const selectedIndex = filtered.findIndex((transaction) => transaction.id === selectedId);
   const editing = transactions.find((transaction) => transaction.id === editingId) ?? null;
@@ -128,6 +137,16 @@ export function TransactionsDesktop({
         return (
           <span key={column} className="muted" role="gridcell">
             {accounts.get(transaction.accountId)?.name}
+          </span>
+        );
+      case 'tags':
+        return (
+          <span key={column} className="tx-tags" role="gridcell">
+            {(tagsByTransaction.get(transaction.id) ?? []).map((tagId) => (
+              <span key={tagId} className="tag">
+                {tagNames.get(tagId)}
+              </span>
+            ))}
           </span>
         );
       case 'notes':
