@@ -1,5 +1,6 @@
 export * from './categories';
 export * from './categorize';
+export * from './csvExport';
 export * from './dates';
 export * from './dedupe';
 export * from './merchant';
