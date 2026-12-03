@@ -1,8 +1,10 @@
-import { formatMoney, type DateRange, type MonthSummary } from '@lume/core';
+import { formatMoney, limitUsage, type DateRange, type MonthSummary } from '@lume/core';
 import {
   Icon,
   Money,
   useAccounts,
+  useCardStatements,
+  type CardSummary,
   useInboxCount,
   useMonthClose,
   useRecurrences,
@@ -157,22 +159,62 @@ function InboxWidget({ onOpenInbox }: WidgetContext) {
   );
 }
 
+function CardStatementLine({ statement }: { statement: CardSummary }) {
+  const { t, settings } = useSettings();
+  const usage =
+    statement.limitCents === null
+      ? null
+      : Math.min(1, limitUsage(statement.totalCents, statement.limitCents));
+  return (
+    <div className="card-statement">
+      <div className="account-line">
+        <span className="muted">{t('card.openStatement')}</span>
+        <Money cents={statement.totalCents} className="card-total" />
+      </div>
+      {usage !== null && (
+        <div
+          className="card-limit"
+          role="meter"
+          aria-label={t('card.limitUsed')}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(usage * 100)}
+        >
+          <span style={{ width: `${usage * 100}%` }} />
+        </div>
+      )}
+      <p className="muted card-meta">
+        {statement.dueOn
+          ? t('card.dueOn', { date: formatDate(statement.dueOn, settings.locale) })
+          : t('card.closesOn', { date: formatDate(statement.range.end, settings.locale) })}
+      </p>
+    </div>
+  );
+}
+
 function Accounts() {
   const { t } = useSettings();
   const { data: accounts = [] } = useAccounts();
+  const statements = useCardStatements();
   return (
     <>
       <h2 className="panel-title">{t('dashboard.accounts')}</h2>
       <ul className="account-list">
-        {accounts.map((account) => (
-          <li key={account.id}>
-            <Icon name={account.kind} />
-            {account.name}
-            <span className="muted" style={{ marginLeft: 'auto' }}>
-              {t(`account.kind.${account.kind}`)}
-            </span>
-          </li>
-        ))}
+        {accounts.map((account) => {
+          const statement = statements.get(account.id);
+          return (
+            <li key={account.id}>
+              <div className="account-line">
+                <Icon name={account.kind} />
+                {account.name}
+                <span className="muted" style={{ marginLeft: 'auto' }}>
+                  {t(`account.kind.${account.kind}`)}
+                </span>
+              </div>
+              {statement && <CardStatementLine statement={statement} />}
+            </li>
+          );
+        })}
       </ul>
     </>
   );

@@ -547,10 +547,49 @@ p {
 }
 
 .account-list li {
+  display: grid;
+  gap: 4px;
+}
+
+.account-line {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: var(--row-height);
+  min-height: var(--row-height);
+}
+
+.card-statement {
+  display: grid;
+  gap: 4px;
+  padding: 0 0 8px 26px;
+}
+
+.card-statement .account-line {
+  min-height: 0;
+}
+
+.card-total {
+  margin-left: auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-limit {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-surface-raised);
+  overflow: hidden;
+}
+
+.card-limit span {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+}
+
+.card-meta {
+  margin: 0;
+  font-size: 12px;
 }
 
 /* Transaction rows */
@@ -2087,4 +2126,19 @@ p {
 .range {
   width: 180px;
   accent-color: var(--color-accent);
+}
+
+.list-editor-detail {
+  padding-left: 28px;
+}
+
+.card-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 8px;
+}
+
+.card-details .input {
+  width: 140px;
 }

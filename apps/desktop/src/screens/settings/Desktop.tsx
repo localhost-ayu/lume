@@ -14,8 +14,9 @@ import {
   type ThemeMode,
 } from '@lume/ui';
 import { Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { ThemePicker } from '../ThemePicker';
+import { CardDetailsFields } from './CardDetailsFields';
 import { ColumnsSection } from './ColumnsSection';
 import { CustomFieldsSection } from './CustomFieldsSection';
 import { DataSection } from './DataSection';
@@ -322,25 +323,32 @@ function AccountsSection() {
       <h2>{t('settings.accounts')}</h2>
       <ul className="list-editor">
         {accounts.map((account) => (
-          <li key={account.id}>
-            <Icon name={account.kind} />
-            <RenameInput
-              value={account.name}
-              label={t('settings.rename', { name: account.name })}
-              onRename={(next) => void store.accounts.rename(account.id, next)}
-            />
-            <span className="muted">
-              {account.archivedAt ? t('settings.archived') : t(`account.kind.${account.kind}`)}
-            </span>
-            <button
-              className="button"
-              data-variant="ghost"
-              type="button"
-              onClick={() => void store.accounts.setArchived(account.id, !account.archivedAt)}
-            >
-              {account.archivedAt ? t('settings.unarchive') : t('settings.archive')}
-            </button>
-          </li>
+          <Fragment key={account.id}>
+            <li>
+              <Icon name={account.kind} />
+              <RenameInput
+                value={account.name}
+                label={t('settings.rename', { name: account.name })}
+                onRename={(next) => void store.accounts.rename(account.id, next)}
+              />
+              <span className="muted">
+                {account.archivedAt ? t('settings.archived') : t(`account.kind.${account.kind}`)}
+              </span>
+              <button
+                className="button"
+                data-variant="ghost"
+                type="button"
+                onClick={() => void store.accounts.setArchived(account.id, !account.archivedAt)}
+              >
+                {account.archivedAt ? t('settings.unarchive') : t('settings.archive')}
+              </button>
+            </li>
+            {account.kind === 'credit_card' && !account.archivedAt && (
+              <li className="list-editor-detail">
+                <CardDetailsFields account={account} />
+              </li>
+            )}
+          </Fragment>
         ))}
       </ul>
       <form
