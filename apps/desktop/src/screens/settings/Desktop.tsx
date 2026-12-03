@@ -14,6 +14,7 @@ import {
 import { Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { ThemePicker } from '../ThemePicker';
+import { ColumnsSection } from './ColumnsSection';
 import { DataSection } from './DataSection';
 import { RecurrencesSection } from './RecurrencesSection';
 import { RulesSection } from './RulesSection';
@@ -175,6 +176,7 @@ export function SettingsDesktop() {
 
         <AccountsSection />
         <CategoriesSection />
+        <ColumnsSection />
         <RulesSection />
         <RecurrencesSection />
         <DataSection />

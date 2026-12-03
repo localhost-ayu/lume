@@ -562,6 +562,10 @@ p {
   cursor: default;
 }
 
+.tx-table .tx-row {
+  grid-template-columns: var(--tx-columns);
+}
+
 .tx-row[aria-selected='true'] {
   background: var(--color-surface-raised);
 }
