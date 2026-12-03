@@ -2,20 +2,24 @@ import { normalizeText } from '@lume/core';
 import type { Transaction } from '@lume/db';
 import {
   columnTemplate,
+  fieldIdOf,
   Money,
   useAccountLookup,
   useCategoryLookup,
+  useCustomFields,
+  useCustomFieldValues,
   useSettings,
   useStore,
   useTags,
   useTagsByTransaction,
   useTransactions,
   VirtualList,
+  type BaseColumn,
   type TransactionColumn,
 } from '@lume/ui';
 import { Plus, Upload } from 'lucide-react';
 import { useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { formatDate } from '../../format';
+import { customValueToInput, formatDate } from '../../format';
 import { useToast } from '../../shell/useToast';
 import { TransactionEditor } from './TransactionEditor';
 import { CategoryLabel } from '../CategoryLabel';
@@ -38,6 +42,9 @@ export function TransactionsDesktop({
   const { data: tags = [] } = useTags();
   const { data: tagsByTransaction = new Map<string, string[]>() } = useTagsByTransaction();
   const tagNames = useMemo(() => new Map(tags.map((tag) => [tag.id, tag.name])), [tags]);
+  const { data: fields = [] } = useCustomFields();
+  const { data: fieldValues = new Map<string, Record<string, string>>() } = useCustomFieldValues();
+  const fieldsById = useMemo(() => new Map(fields.map((field) => [field.id, field])), [fields]);
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -98,7 +105,33 @@ export function TransactionsDesktop({
     }
   }
 
-  const columns = settings.transactionColumns;
+  const columns = settings.transactionColumns.filter((column) => {
+    const fieldId = fieldIdOf(column);
+    return fieldId === null || fieldsById.has(fieldId);
+  });
+
+  function columnLabel(column: TransactionColumn): string {
+    const fieldId = fieldIdOf(column);
+    return fieldId === null
+      ? t(`transactions.${column as BaseColumn}`)
+      : (fieldsById.get(fieldId)?.name ?? '');
+  }
+
+  function fieldCell(transaction: Transaction, column: TransactionColumn, fieldId: string) {
+    const field = fieldsById.get(fieldId);
+    const stored = fieldValues.get(transaction.id)?.[fieldId] ?? '';
+    const shown =
+      !stored || !field
+        ? ''
+        : field.type === 'date'
+          ? formatDate(stored, settings.locale)
+          : customValueToInput(field.type, stored, settings.locale);
+    return (
+      <span key={column} className="muted" role="gridcell">
+        {shown}
+      </span>
+    );
+  }
   const header = (
     <div className="tx-row tx-head" role="row">
       {columns.map((column) => (
@@ -107,13 +140,17 @@ export function TransactionsDesktop({
           role="columnheader"
           className={column === 'amount' ? 'tx-amount' : undefined}
         >
-          {t(`transactions.${column}`)}
+          {columnLabel(column)}
         </span>
       ))}
     </div>
   );
 
   function cell(transaction: Transaction, column: TransactionColumn) {
+    const fieldId = fieldIdOf(column);
+    if (fieldId !== null) {
+      return fieldCell(transaction, column, fieldId);
+    }
     switch (column) {
       case 'date':
         return (
