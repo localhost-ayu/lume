@@ -131,6 +131,20 @@ export function customFieldsRepository({ driver, context, write }: RepositoryDep
       return Object.fromEntries(rows.map((row) => [row.field_id, row.value]));
     },
 
+    async valuesByEntity(entity: CustomFieldEntity): Promise<Map<string, Record<string, string>>> {
+      const rows = await driver.select<{ entity_id: string; field_id: string; value: string }>(
+        `SELECT v.entity_id, v.field_id, v.value FROM custom_field_values v
+         JOIN custom_fields f ON f.id = v.field_id AND f.deleted_at IS NULL
+         WHERE f.entity = ? AND v.deleted_at IS NULL`,
+        [entity],
+      );
+      const map = new Map<string, Record<string, string>>();
+      for (const row of rows) {
+        map.set(row.entity_id, { ...map.get(row.entity_id), [row.field_id]: row.value });
+      }
+      return map;
+    },
+
     async allValues(fieldId: string): Promise<Map<string, string>> {
       const rows = await driver.select<{ entity_id: string; value: string }>(
         'SELECT entity_id, value FROM custom_field_values WHERE field_id = ? AND deleted_at IS NULL',
