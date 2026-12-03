@@ -6,7 +6,8 @@ export type WriteContext = {
   newId: () => string;
 };
 
-export type SyncedEntity = 'accounts' | 'categories' | 'transactions' | 'tags' | 'transaction_tags';
+export type SyncedEntity =
+  'accounts' | 'categories' | 'category_rules' | 'transactions' | 'tags' | 'transaction_tags';
 
 type Values = Record<string, SqlValue>;
 
@@ -98,5 +99,36 @@ export function settingStatements(key: string, value: unknown, context: WriteCon
       params: [key, valueJson, now, context.deviceId],
     },
     changeStatement('settings', key, 'update', { value_json: valueJson }, context, now),
+  ];
+}
+
+export function merchantMemoryStatements(
+  merchantKey: string,
+  categoryId: string,
+  delta: number,
+  context: WriteContext,
+): Statement[] {
+  const now = context.now();
+  return [
+    {
+      sql: `INSERT INTO merchant_memory (merchant_key, category_id, count, last_used_at)
+            VALUES (?, ?, MAX(?, 0), ?)
+            ON CONFLICT (merchant_key, category_id) DO UPDATE SET
+              count = MAX(merchant_memory.count + ?, 0),
+              last_used_at = excluded.last_used_at`,
+      params: [merchantKey, categoryId, delta, now, delta],
+    },
+    {
+      sql: `DELETE FROM merchant_memory WHERE merchant_key = ? AND category_id = ? AND count = 0`,
+      params: [merchantKey, categoryId],
+    },
+    changeStatement(
+      'merchant_memory',
+      `${merchantKey}|${categoryId}`,
+      'update',
+      { merchant_key: merchantKey, category_id: categoryId, delta },
+      context,
+      now,
+    ),
   ];
 }

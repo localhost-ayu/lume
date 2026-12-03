@@ -1,6 +1,8 @@
 import type { SqlDriver, Statement } from './driver';
 import { accountsRepository } from './repositories/accounts';
 import { categoriesRepository } from './repositories/categories';
+import { importsRepository } from './repositories/imports';
+import { rulesRepository } from './repositories/rules';
 import { settingsRepository } from './repositories/settings';
 import { transactionsRepository } from './repositories/transactions';
 import type { WriteContext } from './sync';
@@ -36,6 +38,8 @@ export function createStore(driver: SqlDriver, context: WriteContext) {
     categories: categoriesRepository(deps),
     transactions: transactionsRepository(deps),
     settings: settingsRepository(deps),
+    rules: rulesRepository(deps),
+    imports: importsRepository(deps),
   };
 }
 

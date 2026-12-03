@@ -91,6 +91,69 @@ export const migrations: readonly Migration[] = [
       )`,
     ],
   },
+  {
+    version: 2,
+    name: 'statement import',
+    statements: [
+      `CREATE TABLE category_rules (
+        id TEXT PRIMARY KEY,
+        category_id TEXT NOT NULL REFERENCES categories(id),
+        match_field TEXT NOT NULL CHECK (match_field IN ('merchant_key', 'description', 'amount')),
+        match_type TEXT NOT NULL
+          CHECK (match_type IN ('equals', 'contains', 'starts_with', 'regex', 'range')),
+        pattern TEXT NOT NULL,
+        priority INTEGER NOT NULL DEFAULT 0,
+        origin TEXT NOT NULL CHECK (origin IN ('user', 'learned')),
+        hits INTEGER NOT NULL DEFAULT 0,
+        last_hit_at TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        ${syncColumns}
+      )`,
+      `CREATE TABLE merchant_memory (
+        merchant_key TEXT NOT NULL,
+        category_id TEXT NOT NULL,
+        count INTEGER NOT NULL,
+        last_used_at TEXT NOT NULL,
+        PRIMARY KEY (merchant_key, category_id)
+      )`,
+      `CREATE TABLE import_batches (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        parser_id TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        file_hash TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('staged', 'committed', 'discarded')),
+        issues_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        committed_at TEXT
+      )`,
+      `CREATE INDEX import_batches_file_hash ON import_batches (file_hash)`,
+      `CREATE TABLE import_rows (
+        id TEXT PRIMARY KEY,
+        batch_id TEXT NOT NULL REFERENCES import_batches(id),
+        line INTEGER NOT NULL,
+        occurred_on TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL,
+        raw_description TEXT NOT NULL,
+        merchant_key TEXT NOT NULL,
+        external_id TEXT,
+        dedupe_hash TEXT NOT NULL,
+        duplicate_of TEXT,
+        suggested_category_id TEXT,
+        suggestion_source TEXT,
+        suggestion_detail TEXT,
+        suggested_rule_id TEXT,
+        final_category_id TEXT,
+        final_description TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('new', 'duplicate', 'ignored')),
+        transaction_id TEXT
+      )`,
+      `CREATE INDEX import_rows_batch ON import_rows (batch_id)`,
+      `CREATE INDEX transactions_dedupe_hash ON transactions (dedupe_hash)`,
+      `CREATE INDEX transactions_external_id ON transactions (account_id, external_id)`,
+      `CREATE INDEX transactions_import_batch ON transactions (import_batch_id)`,
+    ],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (
