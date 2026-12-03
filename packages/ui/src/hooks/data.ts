@@ -37,6 +37,7 @@ export function useCategoryLookup() {
   const scheme = activeScheme(settings.theme.mode, systemDark);
   const preset = findPreset(
     scheme === 'dark' ? settings.theme.darkPresetId : settings.theme.lightPresetId,
+    settings.theme.customThemes,
   );
   return useMemo(() => {
     const views = categories.map((category, index) => ({

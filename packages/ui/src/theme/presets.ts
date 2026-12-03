@@ -1,3 +1,5 @@
+import type { ThemeFont, ThemeRadius } from './customTheme';
+
 export type ThemeScheme = 'light' | 'dark';
 
 export type ThemeColors = {
@@ -20,6 +22,9 @@ export type ThemePreset = {
   colors: ThemeColors;
   categoryColors: readonly string[];
   glow: string;
+  font?: ThemeFont;
+  radius?: ThemeRadius;
+  custom?: boolean;
 };
 
 export const themePresets: readonly ThemePreset[] = [
@@ -149,6 +154,10 @@ export const themePresets: readonly ThemePreset[] = [
   },
 ];
 
-export function findPreset(id: string): ThemePreset {
-  return themePresets.find((preset) => preset.id === id) ?? (themePresets[0] as ThemePreset);
+export function findPreset(id: string, customThemes: readonly ThemePreset[] = []): ThemePreset {
+  return (
+    customThemes.find((preset) => preset.id === id) ??
+    themePresets.find((preset) => preset.id === id) ??
+    (themePresets[0] as ThemePreset)
+  );
 }

@@ -1,3 +1,4 @@
+import { themeFonts, themeRadii } from './customTheme';
 import { findPreset, type ThemePreset, type ThemeScheme } from './presets';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -10,6 +11,8 @@ export type ThemeSettings = {
   glow: boolean;
   density: Density;
   reduceMotion: boolean;
+  glass: boolean;
+  customThemes: ThemePreset[];
 };
 
 export const defaultThemeSettings: ThemeSettings = {
@@ -19,6 +22,8 @@ export const defaultThemeSettings: ThemeSettings = {
   glow: true,
   density: 'dense',
   reduceMotion: false,
+  glass: false,
+  customThemes: [],
 };
 
 export function activeScheme(mode: ThemeMode, systemPrefersDark: boolean): ThemeScheme {
@@ -30,7 +35,10 @@ export function activeScheme(mode: ThemeMode, systemPrefersDark: boolean): Theme
 
 export function resolvePreset(settings: ThemeSettings, systemPrefersDark: boolean): ThemePreset {
   const scheme = activeScheme(settings.mode, systemPrefersDark);
-  return findPreset(scheme === 'dark' ? settings.darkPresetId : settings.lightPresetId);
+  return findPreset(
+    scheme === 'dark' ? settings.darkPresetId : settings.lightPresetId,
+    settings.customThemes,
+  );
 }
 
 export function selectPreset(settings: ThemeSettings, preset: ThemePreset): ThemeSettings {
@@ -52,6 +60,7 @@ export function themeVariables(
 ): Record<string, string> {
   const { colors } = preset;
   const density = densityScale[settings.density];
+  const radius = themeRadii[preset.radius ?? 'soft'];
   return {
     '--color-bg': colors.background,
     '--color-surface': colors.surface,
@@ -67,6 +76,9 @@ export function themeVariables(
     '--row-height': density.row,
     '--space-gap': density.gap,
     '--space-pad': density.pad,
+    '--radius-small': radius.small,
+    '--radius-large': radius.large,
+    '--font-sans': themeFonts[preset.font ?? 'manrope'],
     'color-scheme': preset.scheme,
   };
 }
