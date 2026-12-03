@@ -439,6 +439,15 @@ export const ptBR = {
   'widget.drag': 'Arraste para mudar de lugar',
   'settings.glassOpacity': 'Opacidade do vidro',
   'settings.glassBlur': 'Desfoque do vidro',
+  'card.openStatement': 'Fatura aberta',
+  'card.limitUsed': 'Uso do limite',
+  'card.dueOn': 'Vence em {date}',
+  'card.closesOn': 'Fecha em {date}',
+  'card.limit': 'Limite',
+  'card.limitInvalid': 'Digite um valor maior que zero.',
+  'card.closingDay': 'Fecha no dia',
+  'card.dueDay': 'Vence no dia',
+  'card.dayUnset': 'Não definido',
 };
 
 export type MessageKey = keyof typeof ptBR;

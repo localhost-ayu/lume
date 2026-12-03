@@ -12,6 +12,9 @@ const accounts: Account[] = [
     color: null,
     icon: null,
     archivedAt: null,
+    creditLimitCents: null,
+    closingDay: null,
+    dueDay: null,
   },
 ];
 const categories: Category[] = [

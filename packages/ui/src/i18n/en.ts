@@ -441,4 +441,13 @@ export const en: Record<MessageKey, string> = {
   'widget.drag': 'Drag to move',
   'settings.glassOpacity': 'Glass opacity',
   'settings.glassBlur': 'Glass blur',
+  'card.openStatement': 'Open statement',
+  'card.limitUsed': 'Limit used',
+  'card.dueOn': 'Due {date}',
+  'card.closesOn': 'Closes {date}',
+  'card.limit': 'Limit',
+  'card.limitInvalid': 'Enter an amount above zero.',
+  'card.closingDay': 'Closes on day',
+  'card.dueDay': 'Due on day',
+  'card.dayUnset': 'Not set',
 };

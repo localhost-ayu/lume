@@ -3,7 +3,18 @@ import { describe, expect, it } from 'vitest';
 import { pickAccount } from './useStatementImport';
 
 function account(id: string, kind: Account['kind'], archivedAt: string | null = null): Account {
-  return { id, name: id, kind, currency: 'BRL', color: null, icon: null, archivedAt };
+  return {
+    id,
+    name: id,
+    kind,
+    currency: 'BRL',
+    color: null,
+    icon: null,
+    archivedAt,
+    creditLimitCents: null,
+    closingDay: null,
+    dueDay: null,
+  };
 }
 
 const accounts = [

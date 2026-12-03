@@ -4,6 +4,7 @@ export * from './components/VirtualList';
 export * from './components/flowPath';
 export * from './components/visibleWindow';
 export * from './hooks/data';
+export * from './hooks/useCardStatements';
 export * from './hooks/settings';
 export * from './hooks/store';
 export * from './hooks/useAnimatedNumber';
