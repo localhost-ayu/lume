@@ -27,6 +27,7 @@ export type Recurrence = {
   cadence: Cadence;
   nextExpectedOn: IsoDate;
   status: RecurrenceStatus;
+  createdAt: string;
 };
 
 type RecurrenceRow = {
@@ -40,6 +41,7 @@ type RecurrenceRow = {
   cadence: Cadence;
   next_expected_on: string;
   status: RecurrenceStatus;
+  created_at: string;
 };
 
 function toRecurrence(row: RecurrenceRow): Recurrence {
@@ -54,6 +56,7 @@ function toRecurrence(row: RecurrenceRow): Recurrence {
     cadence: row.cadence,
     nextExpectedOn: row.next_expected_on,
     status: row.status,
+    createdAt: row.created_at,
   };
 }
 

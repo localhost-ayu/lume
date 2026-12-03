@@ -9,6 +9,7 @@ import {
 } from '@lume/core';
 import type { Transaction } from '@lume/db';
 import { useCallback } from 'react';
+import { usePendingMonthClose } from './useMonthClose';
 import { useLiveQuery, useStore } from './store';
 
 export type UncategorizedItem = {
@@ -135,5 +136,6 @@ export function useInboxCount(today: string = toIsoDate(new Date())): number {
     ]);
     return lists.reduce((total, list) => total + list.length, 0);
   });
-  return data ?? 0;
+  const pendingMonth = usePendingMonthClose(today);
+  return (data ?? 0) + (pendingMonth ? 1 : 0);
 }

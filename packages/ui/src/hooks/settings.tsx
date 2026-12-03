@@ -8,6 +8,7 @@ export type AppSettings = {
   locale: Locale;
   monthStartDay: number;
   onboardedAt: string | null;
+  closedMonths: string[];
 };
 
 export const defaultAppSettings: AppSettings = {
@@ -15,6 +16,7 @@ export const defaultAppSettings: AppSettings = {
   locale: 'pt-BR',
   monthStartDay: 1,
   onboardedAt: null,
+  closedMonths: [],
 };
 
 export function mergeSettings(stored: Record<string, unknown>): AppSettings {
