@@ -448,6 +448,10 @@ export const ptBR = {
   'card.closingDay': 'Fecha no dia',
   'card.dueDay': 'Vence no dia',
   'card.dayUnset': 'Não definido',
+  'inbox.subscription': 'Assinatura',
+  'inbox.subscriptionMeta': '{cadence} · assinatura conhecida · próxima em {date}',
+  'recurrences.billingDay': 'Dia da cobrança de {name}',
+  'recurrences.onDay': 'Todo dia {day}',
 };
 
 export type MessageKey = keyof typeof ptBR;

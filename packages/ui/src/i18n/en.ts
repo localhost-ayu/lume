@@ -450,4 +450,8 @@ export const en: Record<MessageKey, string> = {
   'card.closingDay': 'Closes on day',
   'card.dueDay': 'Due on day',
   'card.dayUnset': 'Not set',
+  'inbox.subscription': 'Subscription',
+  'inbox.subscriptionMeta': '{cadence} · known subscription · next on {date}',
+  'recurrences.billingDay': 'Billing day for {name}',
+  'recurrences.onDay': 'Day {day}',
 };

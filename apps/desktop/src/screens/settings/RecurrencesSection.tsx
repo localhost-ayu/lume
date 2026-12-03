@@ -1,6 +1,8 @@
-import { toIsoDate } from '@lume/core';
+import { toIsoDate, withBillingDay } from '@lume/core';
 import { Money, useRecurrences, useSettings, useStore } from '@lume/ui';
 import { formatDate } from '../../format';
+
+const monthDays = Array.from({ length: 31 }, (_, index) => index + 1);
 
 export function RecurrencesSection() {
   const { t, settings } = useSettings();
@@ -29,6 +31,29 @@ export function RecurrencesSection() {
                       })}
                 </span>
                 <Money cents={recurrence.expectedAmountCents} signed />
+                {recurrence.cadence === 'monthly' && !paused && (
+                  <select
+                    className="select"
+                    aria-label={t('recurrences.billingDay', { name: recurrence.description })}
+                    value={Number(recurrence.nextExpectedOn.slice(8, 10))}
+                    onChange={(event) =>
+                      void store.recurrences.setNextDate(
+                        recurrence.id,
+                        withBillingDay(
+                          recurrence.nextExpectedOn,
+                          Number(event.target.value),
+                          today,
+                        ),
+                      )
+                    }
+                  >
+                    {monthDays.map((day) => (
+                      <option key={day} value={day}>
+                        {t('recurrences.onDay', { day })}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <button
                   className="button"
                   data-variant="ghost"

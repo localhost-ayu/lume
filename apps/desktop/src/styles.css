@@ -2142,3 +2142,13 @@ p {
 .card-details .input {
   width: 140px;
 }
+
+.chip-static {
+  height: 20px;
+  margin-left: 8px;
+  padding: 0 8px;
+  cursor: default;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  vertical-align: middle;
+}

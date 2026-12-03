@@ -222,13 +222,23 @@ export function InboxDesktop({ onReview, onImport, onCloseMonth }: Props) {
               <li key={candidate.key} className="inbox-item">
                 <CalendarClock size={18} strokeWidth={1.75} aria-hidden="true" />
                 <div className="inbox-item-text">
-                  <strong>{candidate.description}</strong>
+                  <strong>
+                    {candidate.description}
+                    {candidate.subscription && (
+                      <span className="chip chip-static">{t('inbox.subscription')}</span>
+                    )}
+                  </strong>
                   <span className="muted">
-                    {t('inbox.recurrenceMeta', {
-                      cadence: t(`cadence.${candidate.cadence}`),
-                      count: candidate.transactionIds.length,
-                      date: formatDate(candidate.nextExpectedOn, settings.locale),
-                    })}
+                    {candidate.subscription && candidate.transactionIds.length === 1
+                      ? t('inbox.subscriptionMeta', {
+                          cadence: t(`cadence.${candidate.cadence}`),
+                          date: formatDate(candidate.nextExpectedOn, settings.locale),
+                        })
+                      : t('inbox.recurrenceMeta', {
+                          cadence: t(`cadence.${candidate.cadence}`),
+                          count: candidate.transactionIds.length,
+                          date: formatDate(candidate.nextExpectedOn, settings.locale),
+                        })}
                   </span>
                 </div>
                 <Money cents={candidate.expectedAmountCents} signed />
