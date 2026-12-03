@@ -7,7 +7,6 @@ import {
   type SplitPart,
   type SplitProblem,
 } from '@lume/core';
-import type { TransactionSplit } from '@lume/db';
 import { useCallback, useState } from 'react';
 
 export type SplitRow = { key: number; categoryId: string; amount: string };
@@ -44,7 +43,7 @@ export function readSplitDraft(rows: readonly SplitRow[], totalCents: Cents): Sp
 }
 
 export function useSplitDraft(
-  initial: readonly TransactionSplit[],
+  initial: readonly SplitPart[],
   formatCents: (cents: Cents) => string,
 ) {
   const [rows, setRows] = useState<SplitRow[]>(() =>

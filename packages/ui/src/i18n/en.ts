@@ -485,4 +485,9 @@ export const en: Record<MessageKey, string> = {
   'settings.tags.removed': 'Tag {name} removed',
   'settings.tags.name': 'Tag name',
   'settings.tags.add': 'Add tag',
+  'review.split.title': 'Split transaction',
+  'review.split.open': 'Split {description}',
+  'review.split.single': 'No split: the row goes back to a single category.',
+  'review.split.cancel': 'Cancel',
+  'review.split.save': 'Save split',
 };

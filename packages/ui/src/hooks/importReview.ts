@@ -15,7 +15,8 @@ export const reviewFilters: readonly ReviewFilter[] = [
 
 const matchers: Record<ReviewFilter, (row: ImportRow) => boolean> = {
   all: () => true,
-  uncategorized: (row) => row.status === 'new' && row.categoryId === null,
+  uncategorized: (row) =>
+    row.status === 'new' && row.categoryId === null && row.splits.length === 0,
   duplicates: (row) => row.duplicateOf !== null,
   rules: (row) =>
     row.suggestion !== null &&
@@ -82,6 +83,7 @@ export function sameMerchantRows(
       row.merchantKey === source.merchantKey &&
       row.status === 'new' &&
       Math.sign(row.amountCents) === Math.sign(source.amountCents) &&
+      row.splits.length === 0 &&
       row.categoryId !== categoryId,
   );
 }

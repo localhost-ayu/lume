@@ -484,6 +484,11 @@ export const ptBR = {
   'settings.tags.removed': 'Tag {name} removida',
   'settings.tags.name': 'Nome da tag',
   'settings.tags.add': 'Adicionar tag',
+  'review.split.title': 'Dividir transação',
+  'review.split.open': 'Dividir {description}',
+  'review.split.single': 'Sem divisão: a linha volta a usar uma categoria só.',
+  'review.split.cancel': 'Cancelar',
+  'review.split.save': 'Salvar divisão',
 };
 
 export type MessageKey = keyof typeof ptBR;
