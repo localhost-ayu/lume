@@ -92,7 +92,7 @@ export const defaultHeuristics: readonly CategoryHeuristic[] = [
       'jogo',
     ],
   },
-  { categoryKey: 'salary', keywords: ['salario', 'pagamento', 'holerite'] },
+  { categoryKey: 'salary', keywords: ['salario', 'holerite', 'folha de pagamento'] },
   { categoryKey: 'freelance', keywords: ['freela', 'freelance', 'projeto', 'cliente'] },
   { categoryKey: 'refund', keywords: ['reembolso', 'estorno', 'devolucao'] },
   { categoryKey: 'yield', keywords: ['rendimento', 'dividendos', 'juros', 'cdb'] },

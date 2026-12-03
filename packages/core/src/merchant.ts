@@ -140,6 +140,7 @@ function cleanWords(raw: string): string[] {
     .filter((segment) => segment && !gateways.has(normalizeText(segment)));
   const words = segments
     .join(' ')
+    .replace(/\.com(?:\.br)?\b/gi, ' ')
     .replace(installment, ' ')
     .replace(/[^\p{L}\p{N}&\s]/gu, ' ')
     .split(/\s+/)
