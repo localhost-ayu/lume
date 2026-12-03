@@ -91,3 +91,9 @@ export function useRecurrences() {
 export function useRules() {
   return useLiveQuery('rules', (store) => store.rules.list());
 }
+
+export function useCustomFields() {
+  return useLiveQuery('custom-fields:transaction', (store) =>
+    store.customFields.list('transaction'),
+  );
+}

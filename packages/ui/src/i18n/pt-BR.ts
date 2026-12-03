@@ -403,6 +403,21 @@ export const ptBR = {
   'widget.inbox.clear': 'Tudo revisado.',
   'widget.inbox.count': '{count} para revisar',
   'widget.inbox.open': 'Abrir',
+  'settings.fields': 'Campos personalizados',
+  'settings.fields.hint': 'Campos extras que aparecem no editor de cada transação.',
+  'settings.fields.options': 'Opções de {name}, separadas por vírgula',
+  'settings.fields.remove': 'Remover campo {name}',
+  'settings.fields.removed': 'Campo {name} removido',
+  'settings.fields.name': 'Nome do campo',
+  'settings.fields.type': 'Tipo do campo',
+  'settings.fields.newOptions': 'Opções, separadas por vírgula',
+  'settings.fields.add': 'Adicionar campo',
+  'fieldType.text': 'Texto',
+  'fieldType.number': 'Número',
+  'fieldType.date': 'Data',
+  'fieldType.select': 'Seleção',
+  'fields.empty': 'Nenhum',
+  'fields.invalid': 'Não consegui ler esse valor.',
 };
 
 export type MessageKey = keyof typeof ptBR;
