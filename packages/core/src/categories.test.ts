@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { defaultCategories, defaultHeuristics, suggestCategoryKey } from './categories';
+import { defaultCategories, defaultHeuristics, suggestCategory } from './categories';
 
-describe('suggestCategoryKey', () => {
+describe('suggestCategory', () => {
   it.each([
     ['ifood', 'food'],
     ['IFOOD *Restaurante', 'food'],
@@ -12,23 +12,30 @@ describe('suggestCategoryKey', () => {
     ['aluguel dezembro', 'housing'],
     ['Netflix', 'leisure'],
   ])('suggests an expense category for %s', (description, key) => {
-    expect(suggestCategoryKey(description, 'expense')).toBe(key);
+    expect(suggestCategory(description, 'expense')?.categoryKey).toBe(key);
+  });
+
+  it('reports the keyword that matched', () => {
+    expect(suggestCategory('IFOOD *Restaurante', 'expense')).toEqual({
+      categoryKey: 'food',
+      keyword: 'ifood',
+    });
   });
 
   it('suggests income categories only for income', () => {
-    expect(suggestCategoryKey('salário', 'income')).toBe('salary');
-    expect(suggestCategoryKey('salário', 'expense')).toBeNull();
-    expect(suggestCategoryKey('ifood', 'income')).toBeNull();
+    expect(suggestCategory('salário', 'income')?.categoryKey).toBe('salary');
+    expect(suggestCategory('salário', 'expense')).toBeNull();
+    expect(suggestCategory('ifood', 'income')).toBeNull();
   });
 
   it('matches short keywords only as whole words', () => {
-    expect(suggestCategoryKey('loja 990', 'expense')).toBeNull();
-    expect(suggestCategoryKey('barbearia', 'expense')).toBeNull();
+    expect(suggestCategory('loja 990', 'expense')).toBeNull();
+    expect(suggestCategory('barbearia', 'expense')).toBeNull();
   });
 
   it('returns null when nothing matches', () => {
-    expect(suggestCategoryKey('', 'expense')).toBeNull();
-    expect(suggestCategoryKey('presente da Ana', 'expense')).toBeNull();
+    expect(suggestCategory('', 'expense')).toBeNull();
+    expect(suggestCategory('presente da Ana', 'expense')).toBeNull();
   });
 
   it('only references categories that exist', () => {

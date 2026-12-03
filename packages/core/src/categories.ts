@@ -98,16 +98,21 @@ export const defaultHeuristics: readonly CategoryHeuristic[] = [
   { categoryKey: 'yield', keywords: ['rendimento', 'dividendos', 'juros', 'cdb'] },
 ];
 
+export type CategorySuggestion = {
+  categoryKey: string;
+  keyword: string;
+};
+
 function containsWord(text: string, keyword: string): boolean {
   return ` ${text} `.includes(` ${keyword} `) || (keyword.length > 3 && text.includes(keyword));
 }
 
-export function suggestCategoryKey(
+export function suggestCategory(
   description: string,
   kind: CategoryKind,
   heuristics: readonly CategoryHeuristic[] = defaultHeuristics,
   categories: readonly DefaultCategory[] = defaultCategories,
-): string | null {
+): CategorySuggestion | null {
   const text = normalizeText(description);
   if (!text) {
     return null;
@@ -117,8 +122,9 @@ export function suggestCategoryKey(
     if (category?.kind !== kind) {
       continue;
     }
-    if (heuristic.keywords.some((keyword) => containsWord(text, keyword))) {
-      return heuristic.categoryKey;
+    const keyword = heuristic.keywords.find((candidate) => containsWord(text, candidate));
+    if (keyword) {
+      return { categoryKey: heuristic.categoryKey, keyword };
     }
   }
   return null;
