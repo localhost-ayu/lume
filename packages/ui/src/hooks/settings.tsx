@@ -1,5 +1,10 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
 import { createTranslator, type Locale, type Translate } from '../i18n/translate';
+import {
+  defaultTransactionColumns,
+  normalizeColumns,
+  type TransactionColumn,
+} from '../layout/columns';
 import { defaultThemeSettings, type ThemeSettings } from '../theme/theme';
 import { useLiveQuery, useStore } from './store';
 
@@ -9,6 +14,7 @@ export type AppSettings = {
   monthStartDay: number;
   onboardedAt: string | null;
   closedMonths: string[];
+  transactionColumns: TransactionColumn[];
 };
 
 export const defaultAppSettings: AppSettings = {
@@ -17,6 +23,7 @@ export const defaultAppSettings: AppSettings = {
   monthStartDay: 1,
   onboardedAt: null,
   closedMonths: [],
+  transactionColumns: defaultTransactionColumns,
 };
 
 export function mergeSettings(stored: Record<string, unknown>): AppSettings {
@@ -24,6 +31,7 @@ export function mergeSettings(stored: Record<string, unknown>): AppSettings {
     ...defaultAppSettings,
     ...(stored as Partial<AppSettings>),
     theme: { ...defaultThemeSettings, ...(stored.theme as Partial<ThemeSettings> | undefined) },
+    transactionColumns: normalizeColumns(stored.transactionColumns),
   };
 }
 

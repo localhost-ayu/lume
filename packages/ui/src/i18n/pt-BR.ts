@@ -380,6 +380,12 @@ export const ptBR = {
   'color.onAccent': 'Texto no destaque',
   'color.positive': 'Positivo',
   'color.danger': 'Erro',
+  'transactions.notes': 'Notas',
+  'settings.columns': 'Colunas da lista de transações',
+  'settings.columns.hint': 'Descrição e valor sempre aparecem. A ordem aqui é a ordem na lista.',
+  'settings.columns.show': 'Mostrar {name}',
+  'settings.columns.left': 'Mover {name} para antes',
+  'settings.columns.right': 'Mover {name} para depois',
 };
 
 export type MessageKey = keyof typeof ptBR;

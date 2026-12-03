@@ -23,3 +23,4 @@ export * from './hooks/useMonthClose';
 export * from './hooks/useSplitDraft';
 export * from './theme/customTheme';
 export * from './hooks/useThemeEditor';
+export * from './layout/columns';

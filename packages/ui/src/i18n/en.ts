@@ -381,4 +381,11 @@ export const en: Record<MessageKey, string> = {
   'color.onAccent': 'Text on accent',
   'color.positive': 'Positive',
   'color.danger': 'Error',
+  'transactions.notes': 'Notes',
+  'settings.columns': 'Transaction list columns',
+  'settings.columns.hint':
+    'Description and amount are always shown. The order here is the order in the list.',
+  'settings.columns.show': 'Show {name}',
+  'settings.columns.left': 'Move {name} earlier',
+  'settings.columns.right': 'Move {name} later',
 };
