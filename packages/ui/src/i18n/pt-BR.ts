@@ -418,6 +418,10 @@ export const ptBR = {
   'fieldType.select': 'Seleção',
   'fields.empty': 'Nenhum',
   'fields.invalid': 'Não consegui ler esse valor.',
+  'settings.updates': 'Atualizações',
+  'settings.updates.check': 'Procurar nova versão ao abrir',
+  'updates.available': 'Lume {version} disponível',
+  'updates.install': 'Instalar e reiniciar',
 };
 
 export type MessageKey = keyof typeof ptBR;

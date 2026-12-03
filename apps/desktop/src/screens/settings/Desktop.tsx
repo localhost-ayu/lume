@@ -175,6 +175,20 @@ export function SettingsDesktop() {
           </Row>
         </section>
 
+        <section>
+          <h2>{t('settings.updates')}</h2>
+          <Row label={t('settings.updates.check')}>
+            <label className="switch">
+              <input
+                type="checkbox"
+                aria-label={t('settings.updates.check')}
+                checked={settings.checkForUpdates}
+                onChange={(event) => void update('checkForUpdates', event.target.checked)}
+              />
+            </label>
+          </Row>
+        </section>
+
         <AccountsSection />
         <CategoriesSection />
         <CustomFieldsSection />

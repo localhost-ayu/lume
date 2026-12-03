@@ -17,6 +17,7 @@ export type AppSettings = {
   closedMonths: string[];
   transactionColumns: TransactionColumn[];
   dashboardWidgets: DashboardWidget[];
+  checkForUpdates: boolean;
 };
 
 export const defaultAppSettings: AppSettings = {
@@ -27,6 +28,7 @@ export const defaultAppSettings: AppSettings = {
   closedMonths: [],
   transactionColumns: defaultTransactionColumns,
   dashboardWidgets: defaultDashboardWidgets,
+  checkForUpdates: true,
 };
 
 export function mergeSettings(stored: Record<string, unknown>): AppSettings {

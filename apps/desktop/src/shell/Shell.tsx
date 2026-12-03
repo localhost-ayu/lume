@@ -8,6 +8,7 @@ import { ImportDialog, type PickedFile } from './ImportDialog';
 import { QuickAdd } from './QuickAdd';
 import { Rail } from './Rail';
 import type { Screen } from './screen';
+import { useUpdateCheck } from '../data/useUpdateCheck';
 
 const acceptedFiles = '.csv,.ofx,.txt';
 
@@ -30,6 +31,7 @@ function hasFiles(event: DragEvent): boolean {
 
 export function Shell() {
   const { t, settings } = useSettings();
+  useUpdateCheck();
   const [screen, setScreen] = useState<Screen>('home');
   const [reviewBatchId, setReviewBatchId] = useState<string | null>(null);
   const [closeRange, setCloseRange] = useState<DateRange | null>(null);

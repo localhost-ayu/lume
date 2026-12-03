@@ -420,4 +420,8 @@ export const en: Record<MessageKey, string> = {
   'fieldType.select': 'Choice',
   'fields.empty': 'None',
   'fields.invalid': 'This value could not be read.',
+  'settings.updates': 'Updates',
+  'settings.updates.check': 'Look for a new version on launch',
+  'updates.available': 'Lume {version} is available',
+  'updates.install': 'Install and restart',
 };
