@@ -8,7 +8,7 @@ import {
   type UncategorizedItem,
 } from '@lume/ui';
 import { friendlyDescription } from '@lume/core';
-import { FileText, Sparkles, Upload } from 'lucide-react';
+import { CalendarClock, CalendarX, FileText, Sparkles, Upload } from 'lucide-react';
 import { formatDate } from '../../format';
 import { useToast } from '../../shell/useToast';
 
@@ -80,6 +80,90 @@ export function InboxDesktop({ onReview, onImport }: Props) {
                   onClick={() => onReview(batch.id)}
                 >
                   {t('inbox.review')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {inbox.overdue.length > 0 && (
+        <section className="inbox-section" aria-labelledby="inbox-overdue">
+          <h2 id="inbox-overdue" className="panel-title">
+            {t('inbox.overdue')}
+          </h2>
+          <ul className="inbox-list">
+            {inbox.overdue.map((recurrence) => (
+              <li key={recurrence.id} className="inbox-item">
+                <CalendarX size={18} strokeWidth={1.75} aria-hidden="true" />
+                <div className="inbox-item-text">
+                  <strong>{recurrence.description}</strong>
+                  <span className="muted">
+                    {t('inbox.overdueMeta', {
+                      date: formatDate(recurrence.nextExpectedOn, settings.locale),
+                    })}
+                  </span>
+                </div>
+                <Money cents={recurrence.expectedAmountCents} signed />
+                <button
+                  className="button"
+                  data-variant="ghost"
+                  type="button"
+                  onClick={() => void inbox.endRecurrence(recurrence.id)}
+                >
+                  {t('inbox.end')}
+                </button>
+                <button
+                  className="button"
+                  type="button"
+                  onClick={() => void inbox.skipRecurrence(recurrence.id)}
+                >
+                  {t('inbox.skip')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {inbox.candidates.length > 0 && (
+        <section className="inbox-section" aria-labelledby="inbox-recurrences">
+          <h2 id="inbox-recurrences" className="panel-title">
+            {t('inbox.recurrences')}
+          </h2>
+          <ul className="inbox-list">
+            {inbox.candidates.map((candidate) => (
+              <li key={candidate.key} className="inbox-item">
+                <CalendarClock size={18} strokeWidth={1.75} aria-hidden="true" />
+                <div className="inbox-item-text">
+                  <strong>{candidate.description}</strong>
+                  <span className="muted">
+                    {t('inbox.recurrenceMeta', {
+                      cadence: t(`cadence.${candidate.cadence}`),
+                      count: candidate.transactionIds.length,
+                      date: formatDate(candidate.nextExpectedOn, settings.locale),
+                    })}
+                  </span>
+                </div>
+                <Money cents={candidate.expectedAmountCents} signed />
+                <button
+                  className="button"
+                  data-variant="ghost"
+                  type="button"
+                  onClick={() => void inbox.dismissRecurrence(candidate)}
+                >
+                  {t('inbox.notNow')}
+                </button>
+                <button
+                  className="button"
+                  data-variant="primary"
+                  type="button"
+                  onClick={async () => {
+                    await inbox.trackRecurrence(candidate);
+                    toast({ message: t('inbox.tracked') });
+                  }}
+                >
+                  {t('inbox.track')}
                 </button>
               </li>
             ))}

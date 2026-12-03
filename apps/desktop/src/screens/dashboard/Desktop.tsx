@@ -6,6 +6,7 @@ import {
   useAccounts,
   useCategoryLookup,
   useMonthSummary,
+  useRecurrences,
   useSettings,
 } from '@lume/ui';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
@@ -25,6 +26,10 @@ export function DashboardDesktop({ month, onSeeAll, onQuickAdd }: DashboardProps
   const { summary, transactions, loading, error } = useMonthSummary(month.range);
   const { byId } = useCategoryLookup();
   const { data: accounts = [] } = useAccounts();
+  const { data: recurrences = [] } = useRecurrences();
+  const upcoming = recurrences.filter(
+    (recurrence) => recurrence.status === 'active' && recurrence.nextExpectedOn < month.range.end,
+  );
   const today = toIsoDate(new Date());
   const elapsedDays = summary.daily.filter((day) => day.date <= today).length;
   const isEmpty = !loading && summary.transactionCount === 0;
@@ -165,6 +170,22 @@ export function DashboardDesktop({ month, onSeeAll, onQuickAdd }: DashboardProps
               </ul>
             )}
           </section>
+          {upcoming.length > 0 && (
+            <section className="panel">
+              <h2 className="panel-title">{t('dashboard.upcoming')}</h2>
+              <ul className="upcoming-list">
+                {upcoming.map((recurrence) => (
+                  <li key={recurrence.id}>
+                    <span className="tx-date">
+                      {formatDate(recurrence.nextExpectedOn, settings.locale)}
+                    </span>
+                    <span className="upcoming-name">{recurrence.description}</span>
+                    <Money cents={recurrence.expectedAmountCents} signed />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <section className="panel">
             <h2 className="panel-title">{t('dashboard.accounts')}</h2>
             <ul className="account-list">

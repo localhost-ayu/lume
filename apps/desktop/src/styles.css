@@ -1447,3 +1447,57 @@ p {
 .rule-form .input {
   min-width: 140px;
 }
+
+/* Recurrences */
+
+.inbox-item > .money {
+  min-width: 96px;
+  text-align: right;
+  font-weight: 700;
+}
+
+.upcoming-list {
+  display: grid;
+  gap: 2px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.upcoming-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--row-height);
+}
+
+.upcoming-list .tx-date {
+  width: 48px;
+}
+
+.upcoming-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upcoming-list .money {
+  font-weight: 700;
+}
+
+.recurrence-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.recurrence-list li[data-paused='true'] .recurrence-name {
+  color: var(--color-text-muted);
+}
+
+.recurrence-list .money {
+  min-width: 96px;
+  text-align: right;
+  font-weight: 700;
+}

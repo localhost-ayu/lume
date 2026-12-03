@@ -14,6 +14,7 @@ import {
 import { Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { ThemePicker } from '../ThemePicker';
+import { RecurrencesSection } from './RecurrencesSection';
 import { RulesSection } from './RulesSection';
 
 const modes: ThemeMode[] = ['system', 'light', 'dark'];
@@ -156,6 +157,7 @@ export function SettingsDesktop() {
         <AccountsSection />
         <CategoriesSection />
         <RulesSection />
+        <RecurrencesSection />
 
         <section>
           <h2>{t('settings.shortcuts')}</h2>

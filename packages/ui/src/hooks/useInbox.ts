@@ -1,6 +1,13 @@
-import { merchantKey, suggestForRow, type RowSuggestion, type RuleProposal } from '@lume/core';
+import {
+  merchantKey,
+  suggestForRow,
+  toIsoDate,
+  type RecurrenceCandidate,
+  type RowSuggestion,
+  type RuleProposal,
+} from '@lume/core';
 import type { Transaction } from '@lume/db';
-import { useCallback, useMemo } from 'react';
+import { useCallback } from 'react';
 import { useLiveQuery, useStore } from './store';
 
 export type UncategorizedItem = {
@@ -8,8 +15,12 @@ export type UncategorizedItem = {
   suggestion: RowSuggestion | null;
 };
 
-export function useInbox() {
+export function useInbox(today: string = toIsoDate(new Date())) {
   const store = useStore();
+  const candidates = useLiveQuery(`inbox:candidates:${today}`, (s) =>
+    s.recurrences.candidates(today),
+  );
+  const overdue = useLiveQuery(`inbox:overdue:${today}`, (s) => s.recurrences.overdue(today));
   const batches = useLiveQuery('inbox:batches', (s) => s.imports.listBatches('staged'));
   const proposals = useLiveQuery('inbox:proposals', (s) => s.imports.ruleProposals());
   const uncategorized = useLiveQuery('inbox:uncategorized', async (s) => {
@@ -61,22 +72,36 @@ export function useInbox() {
     [store],
   );
   const discardBatch = useCallback((id: string) => store.imports.discard(id), [store]);
-
-  const count = useMemo(
-    () =>
-      (batches.data?.length ?? 0) +
-      (proposals.data?.length ?? 0) +
-      (uncategorized.data?.length ?? 0),
-    [batches.data, proposals.data, uncategorized.data],
+  const trackRecurrence = useCallback(
+    (candidate: RecurrenceCandidate) => store.recurrences.accept(candidate),
+    [store],
   );
+  const dismissRecurrence = useCallback(
+    (candidate: RecurrenceCandidate) => store.recurrences.dismiss(candidate),
+    [store],
+  );
+  const skipRecurrence = useCallback((id: string) => store.recurrences.skip(id), [store]);
+  const endRecurrence = useCallback(
+    (id: string) => store.recurrences.setStatus(id, 'ended', today),
+    [store, today],
+  );
+
+  const queries = [batches, proposals, uncategorized, candidates, overdue];
+  const count = queries.reduce((total, query) => total + (query.data?.length ?? 0), 0);
 
   return {
     batches: batches.data ?? [],
     proposals: proposals.data ?? [],
     uncategorized: uncategorized.data ?? [],
-    loading: batches.loading || proposals.loading || uncategorized.loading,
-    error: batches.error ?? proposals.error ?? uncategorized.error,
+    candidates: candidates.data ?? [],
+    overdue: overdue.data ?? [],
+    loading: queries.some((query) => query.loading),
+    error: queries.find((query) => query.error)?.error,
     count,
+    trackRecurrence,
+    dismissRecurrence,
+    skipRecurrence,
+    endRecurrence,
     categorize,
     acceptProposal,
     dismissProposal,
@@ -84,14 +109,16 @@ export function useInbox() {
   };
 }
 
-export function useInboxCount(): number {
-  const { data } = useLiveQuery('inbox:count', async (s) => {
-    const [batches, proposals, uncategorized] = await Promise.all([
+export function useInboxCount(today: string = toIsoDate(new Date())): number {
+  const { data } = useLiveQuery(`inbox:count:${today}`, async (s) => {
+    const lists = await Promise.all([
       s.imports.listBatches('staged'),
       s.imports.ruleProposals(),
       s.transactions.listUncategorized(),
+      s.recurrences.candidates(today),
+      s.recurrences.overdue(today),
     ]);
-    return batches.length + proposals.length + uncategorized.length;
+    return lists.reduce((total, list) => total + list.length, 0);
   });
   return data ?? 0;
 }

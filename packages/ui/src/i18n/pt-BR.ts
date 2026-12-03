@@ -246,6 +246,26 @@ export const ptBR = {
   'settings.rules.hits': '{count} usos',
   'settings.rules.enabled': 'Ativa',
   'settings.rules.remove': 'Remover regra',
+  'cadence.weekly': 'toda semana',
+  'cadence.monthly': 'todo mês',
+  'cadence.yearly': 'todo ano',
+  'inbox.recurrences': 'Recorrências detectadas',
+  'inbox.recurrenceMeta': '{cadence} · {count} vezes seguidas · próxima em {date}',
+  'inbox.track': 'Acompanhar',
+  'inbox.tracked': 'Recorrência acompanhada',
+  'inbox.overdue': 'Não apareceram',
+  'inbox.overdueMeta': 'Esperado em {date}',
+  'inbox.skip': 'Pular desta vez',
+  'inbox.end': 'Encerrar',
+  'recurrences.title': 'Recorrências',
+  'recurrences.empty':
+    'Nenhuma recorrência ainda. Quando algo se repetir, o Lume sugere na caixa de entrada.',
+  'recurrences.next': 'próxima em {date}',
+  'recurrences.paused': 'pausada',
+  'recurrences.pause': 'Pausar',
+  'recurrences.resume': 'Retomar',
+  'recurrences.end': 'Encerrar',
+  'dashboard.upcoming': 'Próximas recorrências',
 };
 
 export type MessageKey = keyof typeof ptBR;

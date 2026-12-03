@@ -83,6 +83,10 @@ export function useMonthSummary(range: DateRange) {
   return { summary, transactions, loading: query.loading, error: query.error };
 }
 
+export function useRecurrences() {
+  return useLiveQuery('recurrences', (store) => store.recurrences.list());
+}
+
 export function useRules() {
   return useLiveQuery('rules', (store) => store.rules.list());
 }
