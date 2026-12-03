@@ -1,7 +1,8 @@
-import type { Cents, DateRange, IsoDate } from '@lume/core';
+import { merchantKey, type Cents, type DateRange, type IsoDate } from '@lume/core';
 import type { SqlValue } from '../driver';
 import type { RepositoryDeps } from '../store';
 import { insertRow, restoreRow, softDeleteRow, updateRow } from '../sync';
+import { linkToRecurrences } from './recurrences';
 
 export type TransactionSource = 'manual' | 'import' | 'recurring';
 
@@ -114,8 +115,12 @@ export function transactionsRepository({ driver, context, write }: RepositoryDep
     async create(transaction: NewTransaction): Promise<string> {
       assertCents(transaction.amountCents);
       const id = context.newId();
-      await write(
-        insertRow(
+      const key = merchantKey(transaction.description) || null;
+      const links = await linkToRecurrences(driver, context, [
+        { ...transaction, merchantKey: key },
+      ]);
+      await write([
+        ...insertRow(
           'transactions',
           {
             id,
@@ -124,12 +129,15 @@ export function transactionsRepository({ driver, context, write }: RepositoryDep
             occurred_on: transaction.occurredOn,
             amount_cents: transaction.amountCents,
             description: transaction.description.trim(),
+            merchant_key: key,
             notes: transaction.notes ?? null,
             source: transaction.source ?? 'manual',
+            recurrence_id: links.recurrenceIds[0] ?? null,
           },
           context,
         ),
-      );
+        ...links.statements,
+      ]);
       return id;
     },
 

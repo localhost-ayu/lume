@@ -154,6 +154,28 @@ export const migrations: readonly Migration[] = [
       `CREATE INDEX transactions_import_batch ON transactions (import_batch_id)`,
     ],
   },
+  {
+    version: 3,
+    name: 'recurrences',
+    statements: [
+      `CREATE TABLE recurrences (
+        id TEXT PRIMARY KEY,
+        description TEXT NOT NULL,
+        merchant_key TEXT NOT NULL,
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        category_id TEXT REFERENCES categories(id),
+        expected_amount_cents INTEGER NOT NULL,
+        tolerance_cents INTEGER NOT NULL,
+        cadence TEXT NOT NULL CHECK (cadence IN ('weekly', 'monthly', 'yearly')),
+        next_expected_on TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active', 'paused', 'ended', 'dismissed')),
+        ${syncColumns}
+      )`,
+      `ALTER TABLE transactions ADD COLUMN recurrence_id TEXT REFERENCES recurrences(id)`,
+      `CREATE INDEX transactions_recurrence ON transactions (recurrence_id)`,
+      `CREATE INDEX transactions_merchant ON transactions (account_id, merchant_key)`,
+    ],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (

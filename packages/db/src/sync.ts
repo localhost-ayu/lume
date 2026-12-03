@@ -7,7 +7,13 @@ export type WriteContext = {
 };
 
 export type SyncedEntity =
-  'accounts' | 'categories' | 'category_rules' | 'transactions' | 'tags' | 'transaction_tags';
+  | 'accounts'
+  | 'categories'
+  | 'category_rules'
+  | 'recurrences'
+  | 'transactions'
+  | 'tags'
+  | 'transaction_tags';
 
 type Values = Record<string, SqlValue>;
 

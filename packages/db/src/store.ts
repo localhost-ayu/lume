@@ -2,6 +2,7 @@ import type { SqlDriver, Statement } from './driver';
 import { accountsRepository } from './repositories/accounts';
 import { categoriesRepository } from './repositories/categories';
 import { importsRepository } from './repositories/imports';
+import { recurrencesRepository } from './repositories/recurrences';
 import { rulesRepository } from './repositories/rules';
 import { settingsRepository } from './repositories/settings';
 import { transactionsRepository } from './repositories/transactions';
@@ -40,6 +41,7 @@ export function createStore(driver: SqlDriver, context: WriteContext) {
     settings: settingsRepository(deps),
     rules: rulesRepository(deps),
     imports: importsRepository(deps),
+    recurrences: recurrencesRepository(deps),
   };
 }
 
