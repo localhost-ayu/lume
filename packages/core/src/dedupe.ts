@@ -1,5 +1,5 @@
 import type { Cents } from './money';
-import type { IsoDate } from './dates';
+import { daysBetween, type IsoDate } from './dates';
 
 export function hashText(text: string): string {
   let h1 = 0xdeadbeef;
@@ -34,5 +34,34 @@ export function dedupeHashes(inputs: readonly DedupeInput[]): string[] {
     const occurrence = (seen.get(base) ?? 0) + 1;
     seen.set(base, occurrence);
     return dedupeHash(input, occurrence);
+  });
+}
+
+export type DatedAmount = {
+  occurredOn: IsoDate;
+  amountCents: Cents;
+};
+
+export function matchManualDuplicates(
+  lines: readonly DatedAmount[],
+  manual: readonly (DatedAmount & { id: string })[],
+  toleranceDays = 1,
+): (string | null)[] {
+  const used = new Set<string>();
+  return lines.map((line) => {
+    let best: { id: string; distance: number } | null = null;
+    for (const candidate of manual) {
+      if (used.has(candidate.id) || candidate.amountCents !== line.amountCents) {
+        continue;
+      }
+      const distance = Math.abs(daysBetween(candidate.occurredOn, line.occurredOn));
+      if (distance <= toleranceDays && (!best || distance < best.distance)) {
+        best = { id: candidate.id, distance };
+      }
+    }
+    if (best) {
+      used.add(best.id);
+    }
+    return best?.id ?? null;
   });
 }
