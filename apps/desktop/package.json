@@ -11,8 +11,10 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.0",
     "@lume/core": "workspace:*",
     "@lume/db": "workspace:*",
+    "@lume/ui": "workspace:*",
     "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

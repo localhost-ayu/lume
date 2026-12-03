@@ -1,0 +1,84 @@
+import {
+  financialMonth,
+  shiftFinancialMonth,
+  summarizeMonth,
+  toIsoDate,
+  type DateRange,
+} from '@lume/core';
+import type { Account, Category, Transaction } from '@lume/db';
+import { useMemo, useState } from 'react';
+import { findPreset } from '../theme/presets';
+import { activeScheme, categoryColor } from '../theme/theme';
+import { useSettings } from './settings';
+import { useLiveQuery } from './store';
+import { useSystemDark } from './useSystemDark';
+
+export function useAccounts(includeArchived = false) {
+  return useLiveQuery(`accounts:${includeArchived}`, (store) =>
+    store.accounts.list({ includeArchived }),
+  );
+}
+
+export function useCategories() {
+  return useLiveQuery('categories', (store) => store.categories.list());
+}
+
+export function useTransactions(range?: DateRange) {
+  const key = range ? `transactions:${range.start}:${range.end}` : 'transactions:all';
+  return useLiveQuery(key, (store) => store.transactions.list(range));
+}
+
+export type CategoryView = Category & { color: string };
+
+export function useCategoryLookup() {
+  const { data: categories = [] } = useCategories();
+  const { settings } = useSettings();
+  const systemDark = useSystemDark();
+  const scheme = activeScheme(settings.theme.mode, systemDark);
+  const preset = findPreset(
+    scheme === 'dark' ? settings.theme.darkPresetId : settings.theme.lightPresetId,
+  );
+  return useMemo(() => {
+    const views = categories.map((category, index) => ({
+      ...category,
+      color: categoryColor(preset, index),
+    }));
+    return {
+      categories: views,
+      byId: new Map<string, CategoryView>(views.map((view) => [view.id, view])),
+    };
+  }, [categories, preset]);
+}
+
+export function useAccountLookup() {
+  const { data: accounts = [] } = useAccounts(true);
+  return useMemo(
+    () => new Map<string, Account>(accounts.map((account) => [account.id, account])),
+    [accounts],
+  );
+}
+
+export function useMonthNavigation(today: string = toIsoDate(new Date())) {
+  const { settings } = useSettings();
+  const startDay = settings.monthStartDay;
+  const current = useMemo(() => financialMonth(today, startDay), [today, startDay]);
+  const [offset, setOffset] = useState(0);
+  const range = useMemo(
+    () => (offset === 0 ? current : shiftFinancialMonth(current, offset, startDay)),
+    [current, offset, startDay],
+  );
+  return {
+    range,
+    isCurrent: offset === 0,
+    previous: () => setOffset((value) => value - 1),
+    next: () => setOffset((value) => value + 1),
+    reset: () => setOffset(0),
+  };
+}
+
+export function useMonthSummary(range: DateRange) {
+  const query = useTransactions(range);
+  const transactions: Transaction[] = useMemo(() => query.data ?? [], [query.data]);
+  const summary = useMemo(() => summarizeMonth(transactions, range), [transactions, range]);
+  return { summary, transactions, loading: query.loading, error: query.error };
+}
