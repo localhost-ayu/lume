@@ -8,7 +8,7 @@ import {
   useTransactions,
 } from '@lume/ui';
 import { useMemo, useState, type ReactNode } from 'react';
-import { formatDate } from '../format';
+import { formatDate, shortcutLabel } from '../format';
 import { useSaveExport } from '../data/useSaveExport';
 import { Overlay } from './Overlay';
 import type { MonthNavigation, Screen } from './screen';
@@ -62,8 +62,18 @@ function PaletteBody({
   const commands = useMemo<Command[]>(() => {
     const theme = settings.theme;
     return [
-      { id: 'quick-add', label: t('command.quickAdd'), shortcut: 'Ctrl+N', run: onQuickAdd },
-      { id: 'import', label: t('command.import'), shortcut: 'Ctrl+O', run: onImport },
+      {
+        id: 'quick-add',
+        label: t('command.quickAdd'),
+        shortcut: shortcutLabel(settings.shortcuts.quickAdd),
+        run: onQuickAdd,
+      },
+      {
+        id: 'import',
+        label: t('command.import'),
+        shortcut: shortcutLabel(settings.shortcuts.import),
+        run: onImport,
+      },
       { id: 'inbox', label: t('command.goInbox'), run: () => onNavigate('inbox') },
       { id: 'close-month', label: t('command.closeMonth'), run: onCloseMonth },
       {
@@ -119,6 +129,7 @@ function PaletteBody({
   }, [
     t,
     settings.theme,
+    settings.shortcuts,
     update,
     onNavigate,
     onQuickAdd,

@@ -19,7 +19,7 @@ import {
 } from '@lume/ui';
 import { Plus, Upload } from 'lucide-react';
 import { useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { customValueToInput, formatDate } from '../../format';
+import { customValueToInput, formatDate, shortcutLabel } from '../../format';
 import { useToast } from '../../shell/useToast';
 import { TransactionEditor } from './TransactionEditor';
 import { CategoryLabel } from '../CategoryLabel';
@@ -232,7 +232,11 @@ export function TransactionsDesktop({
         {!loading && transactions.length === 0 ? (
           <div className="panel empty">
             <h2>{t('transactions.empty.title')}</h2>
-            <p className="muted">{t('transactions.empty.body')}</p>
+            <p className="muted">
+              {t('transactions.empty.body', {
+                shortcut: shortcutLabel(settings.shortcuts.quickAdd),
+              })}
+            </p>
           </div>
         ) : (
           <div

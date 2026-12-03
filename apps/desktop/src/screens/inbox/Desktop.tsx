@@ -22,7 +22,7 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
-import { formatDate, formatMonth } from '../../format';
+import { formatDate, formatMonth, shortcutLabel } from '../../format';
 import { useToast } from '../../shell/useToast';
 
 type Props = {
@@ -49,7 +49,7 @@ export function InboxDesktop({ onReview, onImport, onCloseMonth }: Props) {
         <button className="button push" type="button" onClick={onImport}>
           <Upload size={16} aria-hidden="true" />
           {t('import.button')}
-          <span className="kbd">Ctrl+O</span>
+          <span className="kbd">{shortcutLabel(settings.shortcuts.import)}</span>
         </button>
       </header>
 

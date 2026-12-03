@@ -1,5 +1,5 @@
 import { toIsoDate, type DateRange } from '@lume/core';
-import { previousFinancialMonth, useMonthNavigation, useSettings } from '@lume/ui';
+import { matchShortcut, previousFinancialMonth, useMonthNavigation, useSettings } from '@lume/ui';
 import { Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { Dashboard, Inbox, MonthClose, Review, Settings, Transactions } from '../screens';
@@ -79,16 +79,16 @@ export function Shell() {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       const mod = event.ctrlKey || event.metaKey;
-      const key = event.key.toLowerCase();
-      if (mod && key === 'k') {
+      const action = matchShortcut(settings.shortcuts, event);
+      if (action === 'palette') {
         event.preventDefault();
         setQuickAddOpen(false);
         setPaletteOpen((open) => !open);
-      } else if (mod && key === 'n') {
+      } else if (action === 'quickAdd') {
         event.preventDefault();
         setPaletteOpen(false);
         setQuickAddOpen(true);
-      } else if (mod && key === 'o') {
+      } else if (action === 'import') {
         event.preventDefault();
         openImport();
       } else if (screen === 'home' && !mod && !isTyping(event.target)) {
@@ -101,7 +101,7 @@ export function Shell() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [screen, month, openImport]);
+  }, [screen, month, openImport, settings.shortcuts]);
 
   return (
     <div

@@ -987,6 +987,34 @@ p {
   margin: 0;
 }
 
+.shortcut-row {
+  display: contents;
+}
+
+.shortcut-row dd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.kbd-button {
+  cursor: pointer;
+  min-width: 72px;
+  background: transparent;
+  font-family: inherit;
+}
+
+.kbd-button[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.shortcut-subtitle {
+  margin: 20px 0 8px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
 /* Theme previews */
 
 .theme-grid {

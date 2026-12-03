@@ -15,7 +15,7 @@ import {
 import type { DateRange } from '@lume/core';
 import { CalendarCheck, ChevronLeft, ChevronRight, Plus, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
-import { formatDate, formatMonth } from '../../format';
+import { formatDate, formatMonth, shortcutLabel } from '../../format';
 import type { MonthNavigation } from '../../shell/screen';
 import { CategoryLabel } from '../CategoryLabel';
 import { Greeting } from './Greeting';
@@ -110,7 +110,7 @@ export function DashboardDesktop({
         <button className="button" data-variant="primary" type="button" onClick={onQuickAdd}>
           <Plus size={16} aria-hidden="true" />
           {t('command.quickAdd')}
-          <span className="kbd">Ctrl+N</span>
+          <span className="kbd">{shortcutLabel(settings.shortcuts.quickAdd)}</span>
         </button>
       </header>
 
@@ -143,7 +143,11 @@ export function DashboardDesktop({
           {isEmpty ? (
             <div className="empty">
               <h2>{t('dashboard.empty.title')}</h2>
-              <p className="muted">{t('dashboard.empty.body')}</p>
+              <p className="muted">
+                {t('dashboard.empty.body', {
+                  shortcut: shortcutLabel(settings.shortcuts.quickAdd),
+                })}
+              </p>
             </div>
           ) : (
             <>

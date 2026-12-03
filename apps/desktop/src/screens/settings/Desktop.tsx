@@ -24,6 +24,7 @@ import { DataSection } from './DataSection';
 import { ProfileSection } from './ProfileSection';
 import { RecurrencesSection } from './RecurrencesSection';
 import { SecuritySection } from './SecuritySection';
+import { ShortcutsSection } from './ShortcutsSection';
 import { HeuristicsSection } from './HeuristicsSection';
 import { RulesSection } from './RulesSection';
 import { SubscriptionsSection } from './SubscriptionsSection';
@@ -242,47 +243,36 @@ export function SettingsDesktop() {
         <SecuritySection />
         <DataSection />
 
-        <section>
-          <h2>{t('settings.shortcuts')}</h2>
-          <dl className="shortcut-list">
-            <dt>
-              <span className="kbd">Ctrl+N</span>
-            </dt>
-            <dd>{t('shortcut.quickAdd')}</dd>
-            <dt>
-              <span className="kbd">Ctrl+K</span>
-            </dt>
-            <dd>{t('shortcut.palette')}</dd>
-            <dt>
-              <span className="kbd">Ctrl+O</span>
-            </dt>
-            <dd>{t('shortcut.import')}</dd>
-            <dt>
-              <span className="kbd">Ctrl+Enter</span>
-            </dt>
-            <dd>
-              {t('shortcut.confirmImport')} / {t('shortcut.closeMonth')}
-            </dd>
-            <dt>
-              <span className="kbd">[</span> <span className="kbd">]</span>
-            </dt>
-            <dd>
-              {t('command.previousMonth')} / {t('command.nextMonth')}
-            </dd>
-            <dt>
-              <span className="kbd">↑</span> <span className="kbd">↓</span>
-            </dt>
-            <dd>{t('shortcut.navigate')}</dd>
-            <dt>
-              <span className="kbd">Enter</span>
-            </dt>
-            <dd>{t('shortcut.edit')}</dd>
-            <dt>
-              <span className="kbd">Delete</span>
-            </dt>
-            <dd>{t('shortcut.delete')}</dd>
-          </dl>
-        </section>
+        <ShortcutsSection
+          fixed={
+            <dl className="shortcut-list">
+              <dt>
+                <span className="kbd">Ctrl+Enter</span>
+              </dt>
+              <dd>
+                {t('shortcut.confirmImport')} / {t('shortcut.closeMonth')}
+              </dd>
+              <dt>
+                <span className="kbd">[</span> <span className="kbd">]</span>
+              </dt>
+              <dd>
+                {t('command.previousMonth')} / {t('command.nextMonth')}
+              </dd>
+              <dt>
+                <span className="kbd">↑</span> <span className="kbd">↓</span>
+              </dt>
+              <dd>{t('shortcut.navigate')}</dd>
+              <dt>
+                <span className="kbd">Enter</span>
+              </dt>
+              <dd>{t('shortcut.edit')}</dd>
+              <dt>
+                <span className="kbd">Delete</span>
+              </dt>
+              <dd>{t('shortcut.delete')}</dd>
+            </dl>
+          }
+        />
       </div>
     </div>
   );

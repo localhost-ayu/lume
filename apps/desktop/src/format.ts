@@ -1,3 +1,4 @@
+import { formatShortcut } from '@lume/ui';
 const dateFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
@@ -39,4 +40,10 @@ export function centsToInput(cents: number, locale: string): string {
 
 export function customValueToInput(type: string, stored: string, locale: string): string {
   return type === 'number' && locale === 'pt-BR' ? stored.replace('.', ',') : stored;
+}
+
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
+
+export function shortcutLabel(combo: string): string {
+  return formatShortcut(combo, isMac);
 }
