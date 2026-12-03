@@ -1,0 +1,203 @@
+import {
+  Money,
+  useAccountLookup,
+  useCategoryLookup,
+  useInbox,
+  useSettings,
+  type CategoryView,
+  type UncategorizedItem,
+} from '@lume/ui';
+import { friendlyDescription } from '@lume/core';
+import { FileText, Sparkles, Upload } from 'lucide-react';
+import { formatDate } from '../../format';
+import { useToast } from '../../shell/useToast';
+
+type Props = {
+  onReview: (batchId: string) => void;
+  onImport: () => void;
+};
+
+export function InboxDesktop({ onReview, onImport }: Props) {
+  const { t, settings } = useSettings();
+  const toast = useToast();
+  const inbox = useInbox();
+  const accounts = useAccountLookup();
+  const { categories, byId } = useCategoryLookup();
+  const empty = !inbox.loading && inbox.count === 0;
+
+  return (
+    <div className="page inbox">
+      <header className="page-header">
+        <h1 className="page-title">{t('inbox.title')}</h1>
+        {inbox.count > 0 && <span className="count-badge">{inbox.count}</span>}
+        <button className="button push" type="button" onClick={onImport}>
+          <Upload size={16} aria-hidden="true" />
+          {t('import.button')}
+          <span className="kbd">Ctrl+O</span>
+        </button>
+      </header>
+
+      {inbox.error ? <p className="error-text">{t('app.loadError')}</p> : null}
+
+      {empty && (
+        <div className="panel empty inbox-empty">
+          <span className="inbox-glow" aria-hidden="true" />
+          <h2>{t('inbox.empty.title')}</h2>
+          <p className="muted">{t('inbox.empty.body')}</p>
+        </div>
+      )}
+
+      {inbox.batches.length > 0 && (
+        <section className="inbox-section" aria-labelledby="inbox-batches">
+          <h2 id="inbox-batches" className="panel-title">
+            {t('inbox.batches')}
+          </h2>
+          <ul className="inbox-list">
+            {inbox.batches.map((batch) => (
+              <li key={batch.id} className="inbox-item">
+                <FileText size={18} strokeWidth={1.75} aria-hidden="true" />
+                <div className="inbox-item-text">
+                  <strong>{batch.fileName}</strong>
+                  <span className="muted">
+                    {t('inbox.batchMeta', {
+                      account: accounts.get(batch.accountId)?.name ?? '',
+                      count: batch.rowCount,
+                      date: formatDate(batch.createdAt.slice(0, 10), settings.locale),
+                    })}
+                  </span>
+                </div>
+                <button
+                  className="button"
+                  type="button"
+                  onClick={() => void inbox.discardBatch(batch.id)}
+                >
+                  {t('inbox.discard')}
+                </button>
+                <button
+                  className="button"
+                  data-variant="primary"
+                  type="button"
+                  onClick={() => onReview(batch.id)}
+                >
+                  {t('inbox.review')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {inbox.proposals.length > 0 && (
+        <section className="inbox-section" aria-labelledby="inbox-proposals">
+          <h2 id="inbox-proposals" className="panel-title">
+            {t('inbox.proposals')}
+          </h2>
+          <ul className="inbox-list">
+            {inbox.proposals.map((proposal) => (
+              <li key={`${proposal.merchantKey}|${proposal.categoryId}`} className="inbox-item">
+                <Sparkles size={18} strokeWidth={1.75} aria-hidden="true" />
+                <div className="inbox-item-text">
+                  <strong>
+                    {t('inbox.proposal', {
+                      category: byId.get(proposal.categoryId)?.name ?? '',
+                      merchant: friendlyDescription(proposal.merchantKey),
+                    })}
+                  </strong>
+                  <span className="muted">
+                    {t('inbox.proposalBody', { count: proposal.corrections })}
+                  </span>
+                </div>
+                <button
+                  className="button"
+                  data-variant="ghost"
+                  type="button"
+                  onClick={() => void inbox.dismissProposal(proposal)}
+                >
+                  {t('inbox.notNow')}
+                </button>
+                <button
+                  className="button"
+                  data-variant="primary"
+                  type="button"
+                  onClick={async () => {
+                    await inbox.acceptProposal(proposal);
+                    toast({ message: t('inbox.ruleCreated') });
+                  }}
+                >
+                  {t('inbox.createRule')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {inbox.uncategorized.length > 0 && (
+        <section className="inbox-section" aria-labelledby="inbox-uncategorized">
+          <h2 id="inbox-uncategorized" className="panel-title">
+            {t('inbox.uncategorized')}
+            <span className="muted"> · {inbox.uncategorized.length}</span>
+          </h2>
+          <ul className="inbox-list">
+            {inbox.uncategorized.map((item) => (
+              <UncategorizedRow
+                key={item.transaction.id}
+                item={item}
+                categories={categories}
+                suggested={item.suggestion ? byId.get(item.suggestion.categoryId) : undefined}
+                locale={settings.locale}
+                onPick={(categoryId) => void inbox.categorize(item.transaction, categoryId)}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function UncategorizedRow({
+  item,
+  categories,
+  suggested,
+  locale,
+  onPick,
+}: {
+  item: UncategorizedItem;
+  categories: CategoryView[];
+  suggested: CategoryView | undefined;
+  locale: string;
+  onPick: (categoryId: string) => void;
+}) {
+  const { t } = useSettings();
+  const { transaction } = item;
+  const kind = transaction.amountCents < 0 ? 'expense' : 'income';
+  return (
+    <li className="inbox-item inbox-tx">
+      <span className="tx-date">{formatDate(transaction.occurredOn, locale)}</span>
+      <strong className="inbox-item-text">{transaction.description}</strong>
+      <Money cents={transaction.amountCents} signed />
+      {suggested && (
+        <button className="chip" type="button" onClick={() => onPick(suggested.id)}>
+          <span className="category-dot" style={{ background: suggested.color }} />
+          {t('inbox.useSuggestion', { category: suggested.name })}
+        </button>
+      )}
+      <select
+        className="input"
+        value=""
+        aria-label={t('inbox.chooseCategory', { description: transaction.description })}
+        onChange={(event) => event.target.value && onPick(event.target.value)}
+      >
+        <option value="">{t('category.none')}</option>
+        {categories
+          .filter((category) => category.kind === kind)
+          .map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
+          ))}
+      </select>
+    </li>
+  );
+}

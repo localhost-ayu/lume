@@ -1,14 +1,17 @@
-import { useT } from '@lume/ui';
-import { LayoutDashboard, List, Settings } from 'lucide-react';
+import { useInboxCount, useT } from '@lume/ui';
+import { Inbox, LayoutDashboard, List, Settings } from 'lucide-react';
 import type { Screen } from './screen';
 
 const items = [
   { screen: 'home', icon: LayoutDashboard, label: 'nav.home' },
   { screen: 'transactions', icon: List, label: 'nav.transactions' },
+  { screen: 'inbox', icon: Inbox, label: 'nav.inbox' },
 ] as const;
 
 export function Rail({ screen, onNavigate }: { screen: Screen; onNavigate: (s: Screen) => void }) {
   const t = useT();
+  const inboxCount = useInboxCount();
+  const current = screen === 'review' ? 'inbox' : screen;
   return (
     <nav className="rail" aria-label={t('nav.main')}>
       <div className="rail-mark" aria-hidden="true" />
@@ -17,10 +20,15 @@ export function Rail({ screen, onNavigate }: { screen: Screen; onNavigate: (s: S
           key={item.screen}
           type="button"
           className="rail-link"
-          aria-current={screen === item.screen ? 'page' : undefined}
+          aria-current={current === item.screen ? 'page' : undefined}
           onClick={() => onNavigate(item.screen)}
         >
-          <item.icon size={20} strokeWidth={1.75} aria-hidden="true" />
+          <span className="rail-icon">
+            <item.icon size={20} strokeWidth={1.75} aria-hidden="true" />
+            {item.screen === 'inbox' && inboxCount > 0 && (
+              <span className="rail-badge">{inboxCount > 99 ? '99+' : inboxCount}</span>
+            )}
+          </span>
           {t(item.label)}
         </button>
       ))}

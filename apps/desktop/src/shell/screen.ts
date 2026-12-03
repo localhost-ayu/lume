@@ -1,4 +1,4 @@
-export type Screen = 'home' | 'transactions' | 'settings';
+export type Screen = 'home' | 'transactions' | 'inbox' | 'review' | 'settings';
 
 export type MonthNavigation = {
   range: { start: string; end: string };

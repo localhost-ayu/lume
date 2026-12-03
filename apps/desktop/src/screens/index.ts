@@ -1,4 +1,6 @@
 export { DashboardDesktop as Dashboard } from './dashboard/Desktop';
+export { InboxDesktop as Inbox } from './inbox/Desktop';
 export { OnboardingDesktop as Onboarding } from './onboarding/Desktop';
+export { ReviewDesktop as Review } from './review/Desktop';
 export { SettingsDesktop as Settings } from './settings/Desktop';
 export { TransactionsDesktop as Transactions } from './transactions/Desktop';

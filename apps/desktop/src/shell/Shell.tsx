@@ -1,10 +1,14 @@
-import { useMonthNavigation } from '@lume/ui';
-import { useEffect, useState } from 'react';
-import { Dashboard, Settings, Transactions } from '../screens';
+import { useMonthNavigation, useT } from '@lume/ui';
+import { Upload } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
+import { Dashboard, Inbox, Review, Settings, Transactions } from '../screens';
 import { CommandPalette } from './CommandPalette';
+import { ImportDialog, type PickedFile } from './ImportDialog';
 import { QuickAdd } from './QuickAdd';
 import { Rail } from './Rail';
 import type { Screen } from './screen';
+
+const acceptedFiles = '.csv,.ofx,.txt';
 
 function isTyping(target: EventTarget | null): boolean {
   return (
@@ -13,11 +17,39 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
+let nextFileId = 0;
+
+async function readFile(file: File): Promise<PickedFile> {
+  return { id: ++nextFileId, name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+}
+
+function hasFiles(event: DragEvent): boolean {
+  return event.dataTransfer.types.includes('Files');
+}
+
 export function Shell() {
+  const t = useT();
   const [screen, setScreen] = useState<Screen>('home');
+  const [reviewBatchId, setReviewBatchId] = useState<string | null>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [pickedFile, setPickedFile] = useState<PickedFile | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const month = useMonthNavigation();
+
+  const openImport = useCallback(() => {
+    setPaletteOpen(false);
+    setQuickAddOpen(false);
+    fileInputRef.current?.click();
+  }, []);
+
+  const openReview = useCallback((batchId: string) => {
+    setReviewBatchId(batchId);
+    setScreen('review');
+  }, []);
+
+  const closeImport = useCallback(() => setPickedFile(null), []);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -31,6 +63,9 @@ export function Shell() {
         event.preventDefault();
         setPaletteOpen(false);
         setQuickAddOpen(true);
+      } else if (mod && key === 'o') {
+        event.preventDefault();
+        openImport();
       } else if (screen === 'home' && !mod && !isTyping(event.target)) {
         if (event.key === '[') {
           month.previous();
@@ -41,10 +76,36 @@ export function Shell() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [screen, month]);
+  }, [screen, month, openImport]);
 
   return (
-    <div className="app">
+    <div
+      className="app"
+      onDragEnter={(event) => {
+        if (hasFiles(event)) {
+          event.preventDefault();
+          setDragging(true);
+        }
+      }}
+      onDragOver={(event) => {
+        if (hasFiles(event)) {
+          event.preventDefault();
+        }
+      }}
+      onDragLeave={(event) => {
+        if (event.relatedTarget === null) {
+          setDragging(false);
+        }
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragging(false);
+        const file = event.dataTransfer.files[0];
+        if (file) {
+          void readFile(file).then(setPickedFile);
+        }
+      }}
+    >
       <Rail screen={screen} onNavigate={setScreen} />
       <main className="main">
         {screen === 'home' && (
@@ -54,15 +115,56 @@ export function Shell() {
             onQuickAdd={() => setQuickAddOpen(true)}
           />
         )}
-        {screen === 'transactions' && <Transactions onQuickAdd={() => setQuickAddOpen(true)} />}
+        {screen === 'transactions' && (
+          <Transactions onQuickAdd={() => setQuickAddOpen(true)} onImport={openImport} />
+        )}
+        {screen === 'inbox' && <Inbox onReview={openReview} onImport={openImport} />}
+        {screen === 'review' && reviewBatchId && (
+          <Review
+            key={reviewBatchId}
+            batchId={reviewBatchId}
+            onDone={() => setScreen('transactions')}
+            onBack={() => setScreen('inbox')}
+          />
+        )}
         {screen === 'settings' && <Settings />}
       </main>
+      <input
+        ref={fileInputRef}
+        className="visually-hidden"
+        type="file"
+        accept={acceptedFiles}
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) {
+            void readFile(file).then(setPickedFile);
+          }
+        }}
+      />
+      {dragging && (
+        <div className="drop-zone" aria-hidden="true">
+          <Upload size={28} strokeWidth={1.5} />
+          {t('import.drop')}
+        </div>
+      )}
+      {pickedFile && (
+        <ImportDialog
+          key={pickedFile.id}
+          file={pickedFile}
+          onClose={closeImport}
+          onStaged={openReview}
+        />
+      )}
       <QuickAdd open={quickAddOpen} onClose={() => setQuickAddOpen(false)} />
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         onNavigate={setScreen}
         onQuickAdd={() => setQuickAddOpen(true)}
+        onImport={openImport}
         month={month}
       />
     </div>

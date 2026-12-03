@@ -2,6 +2,7 @@ import { ToastContext, type ShowToast, type Toast } from './useToast';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
 const visibleMs = 6000;
+const withActionMs = 12000;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -15,7 +16,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (toast) => {
       const id = nextId.current++;
       setToasts((current) => [...current.slice(-2), { ...toast, id }]);
-      window.setTimeout(() => dismiss(id), visibleMs);
+      window.setTimeout(() => dismiss(id), toast.action ? withActionMs : visibleMs);
     },
     [dismiss],
   );
