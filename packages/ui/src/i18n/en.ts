@@ -438,4 +438,5 @@ export const en: Record<MessageKey, string> = {
   'settings.profile.changePhoto': 'Change photo',
   'settings.profile.removePhoto': 'Remove photo',
   'settings.profile.photoFailed': 'This image could not be opened.',
+  'widget.drag': 'Drag to move',
 };

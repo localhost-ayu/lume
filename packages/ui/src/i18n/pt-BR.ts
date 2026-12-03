@@ -436,6 +436,7 @@ export const ptBR = {
   'settings.profile.changePhoto': 'Trocar foto',
   'settings.profile.removePhoto': 'Remover foto',
   'settings.profile.photoFailed': 'Não consegui abrir essa imagem.',
+  'widget.drag': 'Arraste para mudar de lugar',
 };
 
 export type MessageKey = keyof typeof ptBR;
