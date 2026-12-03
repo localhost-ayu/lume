@@ -2053,3 +2053,29 @@ p {
   display: flex;
   gap: 8px;
 }
+
+.widget[data-drag='dragging'] {
+  opacity: 0.5;
+}
+
+.widget[data-drag='target'] {
+  border-color: var(--color-accent);
+  border-style: solid;
+}
+
+.widget-grip {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  color: var(--color-text-muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.widget[data-drag='dragging'] .widget-grip {
+  cursor: grabbing;
+}
+
+.widget[data-editing] .panel-title {
+  padding-right: 128px;
+}

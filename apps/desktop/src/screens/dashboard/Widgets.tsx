@@ -10,8 +10,16 @@ import {
   type CategoryView,
   type DashboardWidget,
 } from '@lume/ui';
-import { ArrowDown, ArrowUp, EyeOff, Inbox, TrendingDown, TrendingUp } from 'lucide-react';
-import type { ReactNode } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  EyeOff,
+  GripVertical,
+  Inbox,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
+import type { HTMLAttributes, ReactNode } from 'react';
 import { formatDate, formatMonth } from '../../format';
 
 export type WidgetContext = {
@@ -186,6 +194,8 @@ export function Widget({
   isLast,
   onMove,
   onHide,
+  dragState,
+  gripHandlers,
 }: {
   id: DashboardWidget;
   context: WidgetContext;
@@ -194,14 +204,24 @@ export function Widget({
   isLast: boolean;
   onMove: (offset: -1 | 1) => void;
   onHide: () => void;
+  dragState?: 'dragging' | 'target' | undefined;
+  gripHandlers?: HTMLAttributes<HTMLSpanElement>;
 }) {
   const { t } = useSettings();
   const View = widgetViews[id];
   const name = t(`widget.${id}`);
   return (
-    <section className="panel widget" data-editing={editing || undefined}>
+    <section
+      className="panel widget"
+      data-editing={editing || undefined}
+      data-drag={dragState}
+      data-widget={id}
+    >
       {editing && (
         <div className="widget-tools">
+          <span className="widget-grip" title={t('widget.drag')} {...gripHandlers}>
+            <GripVertical size={14} aria-hidden="true" />
+          </span>
           <button
             className="icon-button"
             type="button"

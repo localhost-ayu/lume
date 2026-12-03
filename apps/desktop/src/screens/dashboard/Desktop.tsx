@@ -4,11 +4,13 @@ import {
   FlowBand,
   Money,
   moveItem,
+  placeItem,
   toggleItem,
   useCategoryLookup,
   useMonthSummary,
   usePendingMonthClose,
   useSettings,
+  type DashboardWidget,
 } from '@lume/ui';
 import type { DateRange } from '@lume/core';
 import { CalendarCheck, ChevronLeft, ChevronRight, Plus, SlidersHorizontal } from 'lucide-react';
@@ -20,6 +22,11 @@ import { Greeting } from './Greeting';
 import { Widget } from './Widgets';
 
 const recentLimit = 8;
+
+function widgetAt(x: number, y: number): DashboardWidget | null {
+  const element = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-widget]');
+  return (element?.dataset.widget as DashboardWidget | undefined) ?? null;
+}
 
 type DashboardProps = {
   month: MonthNavigation;
@@ -41,6 +48,8 @@ export function DashboardDesktop({
   const { summary, transactions, loading, error } = useMonthSummary(month.range);
   const { byId } = useCategoryLookup();
   const [customizing, setCustomizing] = useState(false);
+  const [dragged, setDragged] = useState<DashboardWidget | null>(null);
+  const [dropTarget, setDropTarget] = useState<DashboardWidget | null>(null);
   const widgets = settings.dashboardWidgets;
   const hiddenWidgets = dashboardWidgets.filter((id) => !widgets.includes(id));
   const widgetContext = { range: month.range, summary, categories: byId, onOpenInbox };
@@ -177,6 +186,31 @@ export function DashboardDesktop({
               isLast={index === widgets.length - 1}
               onMove={(offset) => void update('dashboardWidgets', moveItem(widgets, id, offset))}
               onHide={() => void update('dashboardWidgets', toggleItem(widgets, id))}
+              dragState={dragged === id ? 'dragging' : dropTarget === id ? 'target' : undefined}
+              gripHandlers={{
+                onPointerDown: (event) => {
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  setDragged(id);
+                },
+                onPointerMove: (event) => {
+                  if (dragged !== id) {
+                    return;
+                  }
+                  const target = widgetAt(event.clientX, event.clientY);
+                  setDropTarget(target && target !== id ? target : null);
+                },
+                onPointerUp: () => {
+                  if (dragged === id && dropTarget) {
+                    void update('dashboardWidgets', placeItem(widgets, id, dropTarget));
+                  }
+                  setDragged(null);
+                  setDropTarget(null);
+                },
+                onPointerCancel: () => {
+                  setDragged(null);
+                  setDropTarget(null);
+                },
+              }}
             />
           ))}
           {customizing && hiddenWidgets.length > 0 && (
