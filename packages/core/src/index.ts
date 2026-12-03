@@ -5,6 +5,7 @@ export * from './dates';
 export * from './dedupe';
 export * from './merchant';
 export * from './money';
+export * from './monthReview';
 export * from './monthSummary';
 export * from './quickAdd';
 export * from './recurrence';
