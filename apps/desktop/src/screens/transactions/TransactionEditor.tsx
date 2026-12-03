@@ -1,8 +1,9 @@
 import { isValidIsoDate, parseMoney } from '@lume/core';
-import type { Transaction } from '@lume/db';
+import { InvalidCustomValueError, type Transaction } from '@lume/db';
 import {
   readSplitDraft,
   useAccounts,
+  useCustomFields,
   useCategoryLookup,
   useLiveQuery,
   useSettings,
@@ -11,7 +12,8 @@ import {
 } from '@lume/ui';
 import { Split, X } from 'lucide-react';
 import { useCallback, useState } from 'react';
-import { centsToInput } from '../../format';
+import { centsToInput, customValueToInput } from '../../format';
+import { CustomFieldInputs } from './CustomFieldInputs';
 import { useToast } from '../../shell/useToast';
 import { SplitFields } from './SplitFields';
 
@@ -43,6 +45,19 @@ export function TransactionEditor({
     (cents: number) => centsToInput(cents, settings.locale),
     [settings.locale],
   );
+  const { data: fields = [] } = useCustomFields();
+  const { data: storedValues } = useLiveQuery(`field-values:${transaction.id}`, (s) =>
+    s.customFields.values(transaction.id),
+  );
+  const [fieldDraft, setFieldDraft] = useState<Record<string, string>>({});
+  const [invalidFieldId, setInvalidFieldId] = useState<string | null>(null);
+  const fieldValues = Object.fromEntries(
+    fields.map((field) => [
+      field.id,
+      fieldDraft[field.id] ??
+        customValueToInput(field.type, storedValues?.[field.id] ?? '', settings.locale),
+    ]),
+  );
   const split = useSplitDraft(transaction.splits, formatCents);
   const totalCents = (kind === 'income' ? 1 : -1) * (parseMoney(amount) ?? 0);
   const splitDraft = readSplitDraft(split.rows, totalCents);
@@ -58,6 +73,17 @@ export function TransactionEditor({
     if (!cents || !isValidIsoDate(occurredOn)) {
       setInvalidAmount(!cents);
       return;
+    }
+    if (Object.keys(fieldDraft).length > 0) {
+      try {
+        await store.customFields.setValues(transaction.id, fieldDraft);
+      } catch (error) {
+        if (error instanceof InvalidCustomValueError) {
+          setInvalidFieldId(error.fieldId);
+          return;
+        }
+        throw error;
+      }
     }
     if (split.enabled && splitDraft.problem) {
       setShowSplitProblem(true);
@@ -208,6 +234,15 @@ export function TransactionEditor({
           </select>
         </div>
       )}
+      <CustomFieldInputs
+        fields={fields}
+        values={fieldValues}
+        invalidFieldId={invalidFieldId}
+        onChange={(fieldId, value) => {
+          setInvalidFieldId(null);
+          setFieldDraft((current) => ({ ...current, [fieldId]: value }));
+        }}
+      />
       <label className="field">
         <span>{t('transactions.account')}</span>
         <select

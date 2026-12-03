@@ -1993,3 +1993,7 @@ p {
 .inbox-widget .link-button {
   margin-left: auto;
 }
+
+.field-options {
+  width: 220px;
+}
