@@ -5,6 +5,7 @@ export * from './store';
 export * from './sync';
 export * from './repositories/accounts';
 export * from './repositories/categories';
+export * from './repositories/customFields';
 export * from './repositories/imports';
 export * from './repositories/recurrences';
 export * from './repositories/rules';

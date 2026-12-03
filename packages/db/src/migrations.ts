@@ -190,6 +190,30 @@ export const migrations: readonly Migration[] = [
       `CREATE INDEX transaction_splits_transaction ON transaction_splits (transaction_id)`,
     ],
   },
+  {
+    version: 5,
+    name: 'custom fields',
+    statements: [
+      `CREATE TABLE custom_fields (
+        id TEXT PRIMARY KEY,
+        entity TEXT NOT NULL CHECK (entity IN ('transaction')),
+        name TEXT NOT NULL,
+        type TEXT NOT NULL CHECK (type IN ('text', 'number', 'date', 'select')),
+        options_json TEXT NOT NULL DEFAULT '[]',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        ${syncColumns}
+      )`,
+      `CREATE TABLE custom_field_values (
+        id TEXT PRIMARY KEY,
+        field_id TEXT NOT NULL REFERENCES custom_fields(id),
+        entity_id TEXT NOT NULL,
+        value TEXT NOT NULL,
+        ${syncColumns}
+      )`,
+      `CREATE INDEX custom_field_values_entity ON custom_field_values (entity_id)`,
+      `CREATE INDEX custom_field_values_field ON custom_field_values (field_id, entity_id)`,
+    ],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (

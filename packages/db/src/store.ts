@@ -1,6 +1,7 @@
 import type { SqlDriver, Statement } from './driver';
 import { accountsRepository } from './repositories/accounts';
 import { categoriesRepository } from './repositories/categories';
+import { customFieldsRepository } from './repositories/customFields';
 import { dataRepository } from './repositories/data';
 import { importsRepository } from './repositories/imports';
 import { recurrencesRepository } from './repositories/recurrences';
@@ -56,6 +57,7 @@ export function createStore(driver: SqlDriver, context: WriteContext, options: S
     recurrences: recurrencesRepository(deps),
     transfers: transfersRepository(deps),
     data: dataRepository(deps),
+    customFields: customFieldsRepository(deps),
   };
 }
 
