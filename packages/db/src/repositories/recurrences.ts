@@ -1,7 +1,10 @@
 import {
   addDays,
   detectRecurrences,
+  detectSubscriptions,
+  findSubscription,
   isOverdue,
+  isValidIsoDate,
   matchesExpectation,
   nextOccurrence,
   recurrenceKey,
@@ -190,18 +193,30 @@ export function recurrencesRepository({ driver, context, write }: RepositoryDeps
           recurrenceKey(row.account_id, row.merchant_key, row.expected_amount_cents),
         ),
       );
-      return detectRecurrences(
-        samples.map((row) => ({
-          id: row.id,
-          accountId: row.account_id,
-          merchantKey: row.merchant_key,
-          description: row.description,
-          categoryId: row.category_id,
-          occurredOn: row.occurred_on,
-          amountCents: row.amount_cents,
-        })),
-        knownKeys,
-      ).filter((candidate) => !isOverdue(candidate, today));
+      const recurrenceSamples = samples.map((row) => ({
+        id: row.id,
+        accountId: row.account_id,
+        merchantKey: row.merchant_key,
+        description: row.description,
+        categoryId: row.category_id,
+        occurredOn: row.occurred_on,
+        amountCents: row.amount_cents,
+      }));
+      const regular = detectRecurrences(recurrenceSamples, knownKeys).map((candidate) => {
+        const subscription = findSubscription(candidate.merchantKey);
+        return subscription ? { ...candidate, subscription: subscription.name } : candidate;
+      });
+      const regularKeys = new Set([...knownKeys, ...regular.map((candidate) => candidate.key)]);
+      return [...regular, ...detectSubscriptions(recurrenceSamples, regularKeys)]
+        .filter((candidate) => !isOverdue(candidate, today))
+        .sort((a, b) => a.nextExpectedOn.localeCompare(b.nextExpectedOn));
+    },
+
+    async setNextDate(id: string, nextExpectedOn: IsoDate): Promise<void> {
+      if (!isValidIsoDate(nextExpectedOn)) {
+        return;
+      }
+      await write(updateRow('recurrences', id, { next_expected_on: nextExpectedOn }, context));
     },
 
     async accept(candidate: RecurrenceCandidate): Promise<string> {
