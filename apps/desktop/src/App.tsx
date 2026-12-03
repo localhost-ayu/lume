@@ -3,6 +3,7 @@ import { createTranslator, SettingsProvider, StoreProvider, useSettings } from '
 import { useCallback, useEffect, useState } from 'react';
 import { openStore } from './data/openStore';
 import { Onboarding } from './screens';
+import { LockScreen } from './screens/lock/LockScreen';
 import { Shell } from './shell/Shell';
 import { ToastProvider } from './shell/toasts';
 import { ThemeApplier } from './theme/ThemeApplier';
@@ -61,7 +62,14 @@ export function App() {
 
 function Root() {
   const { settings } = useSettings();
-  return settings.onboardedAt ? <Shell /> : <Onboarding />;
+  const [unlocked, setUnlocked] = useState(() => !settings.pinLock);
+  if (!settings.onboardedAt) {
+    return <Onboarding />;
+  }
+  if (settings.pinLock && !unlocked) {
+    return <LockScreen lock={settings.pinLock} onUnlock={() => setUnlocked(true)} />;
+  }
+  return <Shell />;
 }
 
 function BootMessage({ text }: { text: string }) {

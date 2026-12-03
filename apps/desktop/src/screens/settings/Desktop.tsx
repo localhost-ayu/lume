@@ -22,6 +22,7 @@ import { CustomFieldsSection } from './CustomFieldsSection';
 import { DataSection } from './DataSection';
 import { ProfileSection } from './ProfileSection';
 import { RecurrencesSection } from './RecurrencesSection';
+import { SecuritySection } from './SecuritySection';
 import { RulesSection } from './RulesSection';
 import { ThemeEditorSection } from './ThemeEditor';
 
@@ -231,6 +232,7 @@ export function SettingsDesktop() {
         <ColumnsSection />
         <RulesSection />
         <RecurrencesSection />
+        <SecuritySection />
         <DataSection />
 
         <section>

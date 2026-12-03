@@ -2152,3 +2152,32 @@ p {
   color: var(--color-text-muted);
   vertical-align: middle;
 }
+
+/* Lock */
+
+.lock {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  background: var(--glow), var(--color-bg);
+}
+
+.lock-form {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(320px, 90vw);
+}
+
+.lock-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.lock-input {
+  width: 100%;
+  text-align: center;
+  letter-spacing: 0.4em;
+  font-size: 20px;
+}
