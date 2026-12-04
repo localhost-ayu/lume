@@ -53,7 +53,7 @@ export type CategoryChange = {
   ratio: number | null;
 };
 
-function useReasons(transactions: readonly Transaction[]): RecentMove[] {
+export function useCategoryReasons(transactions: readonly Transaction[]): RecentMove[] {
   const context = useLiveQuery('home:reasons', async (s) => {
     const [rules, memory, categories, heuristics] = await Promise.all([
       s.rules.list(),
@@ -161,7 +161,7 @@ export function useHome(range: DateRange, today: string = toIsoDate(new Date()))
     () => current.transactions.slice(0, recentLimit),
     [current.transactions],
   );
-  const recent = useReasons(recentTransactions);
+  const recent = useCategoryReasons(recentTransactions);
 
   const inboxItems: HomeInboxItem[] = useMemo(() => {
     const items: HomeInboxItem[] = [

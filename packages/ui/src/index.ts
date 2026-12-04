@@ -25,6 +25,7 @@ export * from './hooks/useCategoryRules';
 export * from './hooks/useTransfers';
 export * from './hooks/useBackups';
 export * from './hooks/useHome';
+export * from './hooks/useTransactionDetail';
 export * from './hooks/useRecurrenceMonth';
 export * from './hooks/useStatementImport';
 export * from './hooks/useDataExport';
