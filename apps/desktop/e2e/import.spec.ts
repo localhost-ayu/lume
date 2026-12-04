@@ -61,7 +61,7 @@ test('imports, reviews, confirms and undoes a nubank account statement', async (
 
   await page.getByRole('button', { name: 'Desfazer' }).click();
   await expect(page.getByText('Importação desfeita')).toBeVisible();
-  await expect(page.getByText('Nenhuma transação ainda')).toBeVisible();
+  await expect(page.getByText('Seu primeiro mês começa aqui')).toBeVisible();
 
   await page.getByRole('button', { name: /Caixa de entrada/ }).click();
   await expect(page.getByText('nubank-account.csv')).toBeVisible();
@@ -77,7 +77,8 @@ test('marks lines of a file imported twice as duplicates', async ({ page }) => {
   await expect(page.getByText('3 transações importadas')).toBeVisible();
 
   const dialog = await importFile(page, 'bank.ofx');
-  await expect(dialog).toContainText('Este arquivo já foi importado');
+  await expect(dialog).toContainText('Este arquivo já passou por aqui');
+  await dialog.getByRole('button', { name: 'Importar mesmo assim' }).click();
   await dialog.getByRole('button', { name: 'Revisar' }).click();
 
   await expect(page.getByText('Nada novo neste arquivo')).toBeVisible();
