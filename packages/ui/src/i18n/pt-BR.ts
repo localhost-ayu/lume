@@ -373,6 +373,7 @@ export const ptBR = {
   'themeEditor.contrastTitle': 'Contraste abaixo do recomendado',
   'themeEditor.scheme.light': 'claro',
   'themeEditor.scheme.dark': 'escuro',
+  'font.geist': 'Geist',
   'font.manrope': 'Manrope',
   'font.system': 'Do sistema',
   'font.serif': 'Serifada',

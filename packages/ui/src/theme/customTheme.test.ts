@@ -32,7 +32,7 @@ describe('custom themes', () => {
     };
     const variables = themeVariables(theme, defaultThemeSettings);
     expect(variables['--font-sans']).toContain('monospace');
-    expect(variables['--radius-large']).toBe('4px');
+    expect(variables['--radius-large']).toBe('6px');
   });
 });
 
