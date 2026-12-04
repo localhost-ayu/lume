@@ -1616,21 +1616,6 @@ p {
   font-weight: 700;
 }
 
-.recurrence-name {
-  flex: 1;
-  min-width: 0;
-}
-
-.recurrence-list li[data-paused='true'] .recurrence-name {
-  color: var(--color-text-muted);
-}
-
-.recurrence-list .money {
-  min-width: 96px;
-  text-align: right;
-  font-weight: 700;
-}
-
 .transfer-note {
   justify-items: start;
 }
@@ -2913,4 +2898,444 @@ p {
   border-radius: 50%;
   background: none;
   cursor: pointer;
+}
+
+/* Screen hero */
+
+.screen-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 28px;
+  margin-bottom: 28px;
+}
+
+.crumbs {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.crumbs .link-button {
+  color: inherit;
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.screen-heading {
+  font-family: var(--font-display);
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.screen-lede {
+  max-width: 440px;
+  margin: 0;
+  padding-bottom: 4px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Recurrences */
+
+.rec-layout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 36px;
+}
+
+.rec-dial {
+  display: flex;
+  flex: 1 1 480px;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.dial {
+  --dial-tick-radius: 37.5cqw;
+  position: relative;
+  width: min(100%, 520px);
+  aspect-ratio: 1;
+  container-type: inline-size;
+  animation: dial-in 0.8s var(--motion-ease) both;
+}
+
+@keyframes dial-in {
+  from {
+    opacity: 0;
+    transform: rotate(-20deg) scale(0.94);
+  }
+}
+
+.dial-ring {
+  position: absolute;
+  inset: 7.7%;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--color-accent) 0deg,
+    var(--lume-2, var(--color-accent)) var(--dial-progress),
+    var(--color-border) var(--dial-progress) 360deg
+  );
+  mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 calc(100% - 7px));
+}
+
+.dial-tick {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 7px;
+  margin-left: -1px;
+  background: color-mix(in srgb, var(--color-text) 20%, transparent);
+  transform-origin: 50% 0;
+}
+
+.dial-tick[data-major] {
+  height: 14px;
+}
+
+.dial-tick[data-past] {
+  background: color-mix(in srgb, var(--color-text) 50%, transparent);
+}
+
+.dial-day {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.dial-center {
+  position: absolute;
+  inset: 25%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  font-size: 13px;
+}
+
+.dial-big {
+  font-family: var(--font-display);
+  font-size: clamp(32px, 9.6cqw, 50px);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1.05;
+}
+
+.dial-sub {
+  max-width: 220px;
+  line-height: 1.45;
+}
+
+.dial-dot {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  padding: 0;
+  border: 2px solid var(--dot-ring);
+  border-radius: 50%;
+  background: var(--dot-fill);
+  color: var(--dot-ink);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform var(--motion-fast) var(--ease-pop),
+    width var(--motion-fast) var(--ease-pop),
+    height var(--motion-fast) var(--ease-pop),
+    margin var(--motion-fast) var(--ease-pop);
+}
+
+.dial-dot:hover {
+  transform: scale(1.18);
+}
+
+.dial-dot[aria-pressed='true'] {
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  border-color: var(--color-text);
+}
+
+.dial-dot[data-tone='came'] {
+  --dot-fill: var(--color-positive);
+  --dot-ring: var(--color-positive);
+  --dot-ink: var(--color-bg);
+}
+
+.dial-dot[data-tone='attention'] {
+  --dot-fill: var(--color-warning);
+  --dot-ring: var(--color-warning);
+  --dot-ink: var(--color-bg);
+}
+
+.dial-dot[data-tone='expected'] {
+  --dot-fill: var(--color-bg);
+  --dot-ring: var(--lume-2, var(--color-accent));
+  --dot-ink: var(--color-text);
+}
+
+.dial-dot[data-tone='suggestion'] {
+  --dot-fill: var(--color-bg);
+  --dot-ring: var(--color-accent);
+  --dot-ink: var(--color-text);
+}
+
+.dial-today {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--color-text);
+  pointer-events: none;
+}
+
+.dial-today::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: var(--color-text);
+  animation: dial-pulse 2.2s ease-out infinite;
+}
+
+@keyframes dial-pulse {
+  from {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+
+:root[data-reduce-motion='true'] .dial,
+:root[data-reduce-motion='true'] .dial-today::after {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dial,
+  .dial-today::after {
+    animation: none;
+  }
+}
+
+.rec-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  list-style: none;
+}
+
+.rec-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rec-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.rec-swatch[data-tone='came'] {
+  background: var(--color-positive);
+}
+
+.rec-swatch[data-tone='attention'] {
+  background: var(--color-warning);
+}
+
+.rec-swatch[data-tone='expected'] {
+  border: 2px solid var(--lume-2, var(--color-accent));
+}
+
+.rec-swatch[data-tone='suggestion'] {
+  background: var(--color-accent);
+}
+
+.rec-swatch[data-tone='paused'] {
+  background: var(--color-border);
+}
+
+.rec-swatch[data-tone='today'] {
+  background: var(--color-text);
+}
+
+.rec-groups {
+  display: flex;
+  flex: 1 1 420px;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.rec-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.rec-group-title .rec-swatch {
+  width: 8px;
+  height: 8px;
+}
+
+.rec-list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-large);
+  background: var(--color-surface);
+  list-style: none;
+}
+
+.rec-list li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.rec-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+
+.rec-row:hover,
+.rec-row[aria-pressed='true'] {
+  background: var(--color-surface-raised);
+}
+
+.rec-day {
+  flex: none;
+  width: 34px;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.rec-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+}
+
+.rec-note {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.rec-note[data-attention] {
+  color: var(--color-warning);
+}
+
+.rec-history {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 2px;
+  height: 22px;
+}
+
+.rec-history span {
+  width: 5px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--color-text) 35%, transparent);
+}
+
+.rec-history span[data-empty] {
+  background: color-mix(in srgb, var(--color-text) 12%, transparent);
+}
+
+.rec-history span[data-tone='came'] {
+  background: var(--color-positive);
+}
+
+.rec-history span[data-tone='attention'] {
+  background: var(--color-warning);
+}
+
+.rec-history span[data-tone='expected'] {
+  background: var(--lume-2, var(--color-accent));
+}
+
+.rec-amount {
+  flex: none;
+  width: 104px;
+  text-align: right;
+  font-size: 15px;
+}
+
+.rec-amount[data-sign='1'] {
+  color: var(--color-positive);
+}
+
+.rec-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 16px 14px 64px;
+}
+
+.rec-actions .button {
+  height: 34px;
+}
+
+.rec-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 0 16px 14px 64px;
+}
+
+.rec-edit label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.rec-edit .input {
+  width: 140px;
+}
+
+.rec-edit .rec-actions {
+  padding: 0;
 }

@@ -1,0 +1,133 @@
+import {
+  daysBetween,
+  financialMonth,
+  recurrenceCommitment,
+  recurrenceMonth,
+  shiftFinancialMonth,
+  toIsoDate,
+  withBillingDay,
+  type Cents,
+  type RecurrenceCandidate,
+  type RecurrenceMonthEntry,
+} from '@lume/core';
+import type { Recurrence } from '@lume/db';
+import { useCallback, useMemo } from 'react';
+import { useRecurrences } from './data';
+import { useSettings } from './settings';
+import { useLiveQuery, useStore } from './store';
+
+const historyMonths = 6;
+
+export type RecurrenceEntry = RecurrenceMonthEntry<Recurrence>;
+export type Undo = () => Promise<void>;
+
+export function useRecurrenceMonth(today: string = toIsoDate(new Date())) {
+  const store = useStore();
+  const { settings } = useSettings();
+  const range = useMemo(
+    () => financialMonth(today, settings.monthStartDay),
+    [today, settings.monthStartDay],
+  );
+  const months = useMemo(
+    () =>
+      Array.from({ length: historyMonths }, (_, index) =>
+        shiftFinancialMonth(range, index - historyMonths + 1, settings.monthStartDay),
+      ),
+    [range, settings.monthStartDay],
+  );
+  const since = months[0]?.start ?? range.start;
+
+  const { data: recurrences = [], loading: loadingList } = useRecurrences();
+  const activity = useLiveQuery(`recurrences:activity:${since}:${range.start}`, (s) =>
+    s.recurrences.activity(since, range.start),
+  );
+  const candidates = useLiveQuery(`inbox:candidates:${today}`, (s) =>
+    s.recurrences.candidates(today),
+  );
+
+  const entries: RecurrenceEntry[] = useMemo(
+    () =>
+      recurrenceMonth(
+        recurrences.filter((recurrence) => recurrence.status === 'active'),
+        activity.data?.payments ?? [],
+        activity.data?.loose ?? [],
+        months,
+        today,
+      ),
+    [activity.data, months, recurrences, today],
+  );
+  const paused = useMemo(
+    () => recurrences.filter((recurrence) => recurrence.status === 'paused'),
+    [recurrences],
+  );
+
+  const restoring = useCallback(
+    (snapshot: Recurrence, unlinkTransactionId?: string): Undo =>
+      () =>
+        store.recurrences.restore(snapshot, unlinkTransactionId),
+    [store],
+  );
+
+  const run = useCallback(
+    async (recurrence: Recurrence, action: Promise<void>, unlink?: string) => {
+      await action;
+      return restoring(recurrence, unlink);
+    },
+    [restoring],
+  );
+
+  const actions = useMemo(
+    () => ({
+      stillComing: (recurrence: Recurrence) =>
+        run(recurrence, store.recurrences.setNextDate(recurrence.id, today)),
+      alreadyPaid: (recurrence: Recurrence) =>
+        run(recurrence, store.recurrences.skip(recurrence.id)),
+      stopExpecting: (recurrence: Recurrence) =>
+        run(recurrence, store.recurrences.setStatus(recurrence.id, 'ended', today)),
+      pause: (recurrence: Recurrence) =>
+        run(recurrence, store.recurrences.setStatus(recurrence.id, 'paused', today)),
+      resume: (recurrence: Recurrence) =>
+        run(recurrence, store.recurrences.setStatus(recurrence.id, 'active', today)),
+      resolveChange: (entry: RecurrenceEntry, adoptAmount: boolean) => {
+        const transactionId = entry.changed?.id;
+        if (!transactionId) {
+          return Promise.resolve(() => Promise.resolve());
+        }
+        return run(
+          entry.recurrence,
+          store.recurrences.resolveWith(entry.recurrence.id, transactionId, adoptAmount),
+          transactionId,
+        );
+      },
+      edit: async (recurrence: Recurrence, amountCents: Cents, day: number | null) => {
+        if (amountCents !== recurrence.expectedAmountCents) {
+          await store.recurrences.setAmount(recurrence.id, amountCents);
+        }
+        if (day !== null) {
+          await store.recurrences.setNextDate(
+            recurrence.id,
+            withBillingDay(recurrence.nextExpectedOn, day, today),
+          );
+        }
+        return restoring(recurrence);
+      },
+      track: (candidate: RecurrenceCandidate) => store.recurrences.accept(candidate),
+      ignore: (candidate: RecurrenceCandidate) => store.recurrences.dismiss(candidate),
+    }),
+    [restoring, run, store, today],
+  );
+
+  return {
+    today,
+    range,
+    totalDays: daysBetween(range.start, range.end),
+    todayIndex: daysBetween(range.start, today),
+    entries,
+    paused,
+    candidates: candidates.data ?? [],
+    commitment: recurrenceCommitment(entries),
+    loading: loadingList || activity.loading,
+    error: activity.error ?? candidates.error,
+    actions,
+  };
+}

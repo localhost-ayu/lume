@@ -20,6 +20,7 @@ export * from './hooks/importReview';
 export * from './hooks/useImportReview';
 export * from './hooks/useInbox';
 export * from './hooks/useHome';
+export * from './hooks/useRecurrenceMonth';
 export * from './hooks/useStatementImport';
 export * from './hooks/useDataExport';
 export * from './hooks/useMonthClose';
