@@ -18,6 +18,7 @@ export * from './quickAdd';
 export * from './splits';
 export * from './splitBar';
 export * from './backupTimeline';
+export * from './search';
 export * from './subscriptions';
 export * from './tagStories';
 export * from './recurrence';

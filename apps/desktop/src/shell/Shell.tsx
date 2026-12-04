@@ -15,6 +15,7 @@ import {
   Transfers,
   Backup,
   TransactionDetail,
+  SearchScreen,
   Transactions,
 } from '../screens';
 import { CommandPalette } from './CommandPalette';
@@ -49,11 +50,16 @@ export function Shell() {
   const [screen, setScreenState] = useState<Screen>('home');
   const [openTransactionId, setOpenTransactionId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string | null>(null);
   const [transactionsQuery, setTransactionsQuery] = useState('');
   const setScreen = useCallback((next: Screen) => {
     setOpenTransactionId(null);
     setTransactionsQuery('');
     setScreenState(next);
+  }, []);
+  const openSearch = useCallback((query: string) => {
+    setSearchQuery(query);
+    setScreenState('search');
   }, []);
   const openDetail = useCallback((id: string) => {
     setDetailId(id);
@@ -174,6 +180,7 @@ export function Shell() {
             onOpenTags={() => setScreen('tags')}
             onOpenTransfers={() => setScreen('transfers')}
             onOpenDetail={openDetail}
+            onOpenSearch={() => openSearch('')}
             onQuickAdd={() => setQuickAddOpen(true)}
             onImport={openImport}
           />
@@ -213,6 +220,14 @@ export function Shell() {
         {screen === 'rules' && <Rules onBack={() => setScreen('home')} />}
         {screen === 'transfers' && <Transfers onBack={() => setScreen('transactions')} />}
         {screen === 'backup' && <Backup onBack={() => setScreen('settings')} />}
+        {screen === 'search' && (
+          <SearchScreen
+            key={searchQuery ?? ''}
+            initialQuery={searchQuery ?? ''}
+            onBack={() => setScreen('transactions')}
+            onOpenTransaction={openDetail}
+          />
+        )}
         {screen === 'detail' && detailId && (
           <TransactionDetail
             transactionId={detailId}
@@ -273,6 +288,7 @@ export function Shell() {
         onClose={() => setPaletteOpen(false)}
         onNavigate={setScreen}
         onOpenTransaction={openDetail}
+        onSearch={openSearch}
         onQuickAdd={() => setQuickAddOpen(true)}
         onImport={openImport}
         onCloseMonth={() => openMonthClose()}

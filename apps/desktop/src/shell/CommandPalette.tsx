@@ -4,6 +4,7 @@ import {
   selectPreset,
   themePresets,
   useDataExport,
+  useSavedSearches,
   useSettings,
   useTransactions,
 } from '@lume/ui';
@@ -28,6 +29,7 @@ type PaletteProps = {
   onClose: () => void;
   onNavigate: (screen: Screen) => void;
   onOpenTransaction: (id: string) => void;
+  onSearch: (query: string) => void;
   onQuickAdd: () => void;
   onImport: () => void;
   onCloseMonth: () => void;
@@ -47,6 +49,7 @@ function PaletteBody({
   onClose,
   onNavigate,
   onOpenTransaction,
+  onSearch,
   onQuickAdd,
   onImport,
   onCloseMonth,
@@ -58,6 +61,7 @@ function PaletteBody({
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const { data: transactions = [] } = useTransactions();
+  const { saved: savedSearches } = useSavedSearches();
 
   const commands = useMemo<Command[]>(() => {
     const theme = settings.theme;
@@ -93,6 +97,12 @@ function PaletteBody({
         run: () => onNavigate('recurrences'),
       },
       { id: 'accounts', label: t('command.goAccounts'), run: () => onNavigate('accounts') },
+      { id: 'search', label: t('command.goSearch'), run: () => onSearch('') },
+      ...savedSearches.map((view) => ({
+        id: `search-${view.query}`,
+        label: t('command.savedSearch', { name: view.name }),
+        run: () => onSearch(view.query),
+      })),
       { id: 'tags', label: t('command.goTags'), run: () => onNavigate('tags') },
       { id: 'rules', label: t('command.goRules'), run: () => onNavigate('rules') },
       {
@@ -146,6 +156,8 @@ function PaletteBody({
     settings.shortcuts,
     update,
     onNavigate,
+    onSearch,
+    savedSearches,
     onQuickAdd,
     onImport,
     onCloseMonth,
