@@ -175,4 +175,45 @@ describe('subscriptions', () => {
     const [recurrence] = await store.recurrences.list();
     expect(recurrence?.nextExpectedOn).toBe('2026-12-15');
   });
+
+  it('reports payments and charges whose amount changed, and resolves them with undo', async () => {
+    await spend('2026-09-05', -3990);
+    await spend('2026-10-05', -3990);
+    await spend('2026-11-05', -3990);
+    const [candidate] = await store.recurrences.candidates('2026-12-01');
+    const id = await store.recurrences.accept(candidate!);
+    const raised = await spend('2026-12-05', -5590);
+
+    const activity = await store.recurrences.activity('2026-07-01', '2026-12-01');
+    expect(activity.payments).toHaveLength(3);
+    expect(activity.loose.map((item) => item.id)).toEqual([raised]);
+
+    const [before] = await store.recurrences.list();
+    await store.recurrences.resolveWith(id, raised, true);
+    expect(await recurrenceOf(raised)).toBe(id);
+    expect((await store.recurrences.list())[0]).toMatchObject({
+      expectedAmountCents: -5590,
+      nextExpectedOn: '2027-01-05',
+    });
+
+    await store.recurrences.restore(before!, raised);
+    expect(await recurrenceOf(raised)).toBeNull();
+    expect((await store.recurrences.list())[0]).toMatchObject({
+      expectedAmountCents: -3990,
+      nextExpectedOn: '2026-12-05',
+    });
+  });
+
+  it('changes the expected amount', async () => {
+    await spend('2026-09-05');
+    await spend('2026-10-05');
+    await spend('2026-11-05');
+    const [candidate] = await store.recurrences.candidates('2026-12-01');
+    const id = await store.recurrences.accept(candidate!);
+    await store.recurrences.setAmount(id, -6000);
+    expect((await store.recurrences.list())[0]).toMatchObject({
+      expectedAmountCents: -6000,
+      toleranceCents: 600,
+    });
+  });
 });

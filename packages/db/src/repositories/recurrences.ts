@@ -12,8 +12,11 @@ import {
   type Cadence,
   type CustomSubscription,
   type Cents,
+  toleranceFor,
   type IsoDate,
+  type LooseTransaction,
   type RecurrenceCandidate,
+  type RecurrencePayment,
 } from '@lume/core';
 import type { SqlDriver, Statement } from '../driver';
 import type { RepositoryDeps } from '../store';
@@ -69,6 +72,11 @@ function toRecurrence(row: RecurrenceRow): Recurrence {
 }
 
 const detectionWindowDays = 430;
+
+export type RecurrenceActivity = {
+  payments: RecurrencePayment[];
+  loose: LooseTransaction[];
+};
 
 async function activeRecurrences(driver: SqlDriver, accountId: string): Promise<Recurrence[]> {
   const rows = await driver.select<RecurrenceRow>(
@@ -280,6 +288,103 @@ export function recurrencesRepository(deps: RepositoryDeps) {
         [today],
       );
       return rows.map(toRecurrence).filter((recurrence) => isOverdue(recurrence, today));
+    },
+
+    async activity(since: IsoDate, monthStart: IsoDate): Promise<RecurrenceActivity> {
+      const [payments, loose] = await Promise.all([
+        driver.select<{ recurrence_id: string; occurred_on: string; amount_cents: number }>(
+          `SELECT recurrence_id, occurred_on, amount_cents FROM transactions
+           WHERE deleted_at IS NULL AND recurrence_id IS NOT NULL AND occurred_on >= ?`,
+          [since],
+        ),
+        driver.select<{
+          id: string;
+          account_id: string;
+          merchant_key: string;
+          occurred_on: string;
+          amount_cents: number;
+        }>(
+          `SELECT t.id, t.account_id, t.merchant_key, t.occurred_on, t.amount_cents
+           FROM transactions t
+           WHERE t.deleted_at IS NULL AND t.recurrence_id IS NULL AND t.transfer_pair_id IS NULL
+             AND t.occurred_on >= ?
+             AND EXISTS (SELECT 1 FROM recurrences r
+               WHERE r.deleted_at IS NULL AND r.status = 'active'
+                 AND r.account_id = t.account_id AND r.merchant_key = t.merchant_key)`,
+          [monthStart],
+        ),
+      ]);
+      return {
+        payments: payments.map((row) => ({
+          recurrenceId: row.recurrence_id,
+          occurredOn: row.occurred_on,
+          amountCents: row.amount_cents,
+        })),
+        loose: loose.map((row) => ({
+          id: row.id,
+          accountId: row.account_id,
+          merchantKey: row.merchant_key,
+          occurredOn: row.occurred_on,
+          amountCents: row.amount_cents,
+        })),
+      };
+    },
+
+    async resolveWith(id: string, transactionId: string, adoptAmount: boolean): Promise<void> {
+      const recurrence = await byId(id);
+      const [transaction] = await driver.select<{ occurred_on: string; amount_cents: number }>(
+        'SELECT occurred_on, amount_cents FROM transactions WHERE id = ? AND deleted_at IS NULL',
+        [transactionId],
+      );
+      if (!recurrence || !transaction) {
+        return;
+      }
+      const following = nextOccurrence(transaction.occurred_on, recurrence.cadence);
+      const patch: Record<string, string | number> = {
+        next_expected_on:
+          following > recurrence.nextExpectedOn ? following : recurrence.nextExpectedOn,
+      };
+      if (adoptAmount) {
+        patch.expected_amount_cents = transaction.amount_cents;
+        patch.tolerance_cents = toleranceFor(transaction.amount_cents);
+      }
+      await write([
+        ...updateRow('transactions', transactionId, { recurrence_id: id }, context),
+        ...updateRow('recurrences', id, patch, context),
+      ]);
+    },
+
+    async setAmount(id: string, amountCents: Cents): Promise<void> {
+      if (!Number.isInteger(amountCents) || amountCents === 0) {
+        return;
+      }
+      await write(
+        updateRow(
+          'recurrences',
+          id,
+          { expected_amount_cents: amountCents, tolerance_cents: toleranceFor(amountCents) },
+          context,
+        ),
+      );
+    },
+
+    async restore(snapshot: Recurrence, unlinkTransactionId?: string): Promise<void> {
+      await write([
+        ...(unlinkTransactionId
+          ? updateRow('transactions', unlinkTransactionId, { recurrence_id: null }, context)
+          : []),
+        ...updateRow(
+          'recurrences',
+          snapshot.id,
+          {
+            expected_amount_cents: snapshot.expectedAmountCents,
+            tolerance_cents: snapshot.toleranceCents,
+            next_expected_on: snapshot.nextExpectedOn,
+            status: snapshot.status,
+          },
+          context,
+        ),
+      ]);
     },
 
     async skip(id: string): Promise<void> {
