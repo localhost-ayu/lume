@@ -24,3 +24,6 @@ target/
 .env
 .env.*
 !.env.example
+*.tsbuildinfo
+coverage/
+apps/desktop/src-tauri/gen/schemas/
