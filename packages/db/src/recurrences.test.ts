@@ -216,4 +216,22 @@ describe('subscriptions', () => {
       toleranceCents: 600,
     });
   });
+
+  it('renames a recurrence and restores the old name', async () => {
+    await spend('2026-09-05');
+    await spend('2026-10-05');
+    await spend('2026-11-05');
+    const [candidate] = await store.recurrences.candidates('2026-12-01');
+    const id = await store.recurrences.accept(candidate!);
+    const [before] = await store.recurrences.list();
+
+    await store.recurrences.rename(id, '  Claude Code Pro  ');
+    expect((await store.recurrences.list())[0]?.description).toBe('Claude Code Pro');
+
+    await store.recurrences.rename(id, '   ');
+    expect((await store.recurrences.list())[0]?.description).toBe('Claude Code Pro');
+
+    await store.recurrences.restore(before!);
+    expect((await store.recurrences.list())[0]?.description).toBe(before!.description);
+  });
 });

@@ -368,6 +368,13 @@ export function recurrencesRepository(deps: RepositoryDeps) {
       );
     },
 
+    async rename(id: string, description: string): Promise<void> {
+      const name = description.trim();
+      if (name) {
+        await write(updateRow('recurrences', id, { description: name }, context));
+      }
+    },
+
     async restore(snapshot: Recurrence, unlinkTransactionId?: string): Promise<void> {
       await write([
         ...(unlinkTransactionId
@@ -377,6 +384,7 @@ export function recurrencesRepository(deps: RepositoryDeps) {
           'recurrences',
           snapshot.id,
           {
+            description: snapshot.description,
             expected_amount_cents: snapshot.expectedAmountCents,
             tolerance_cents: snapshot.toleranceCents,
             next_expected_on: snapshot.nextExpectedOn,
