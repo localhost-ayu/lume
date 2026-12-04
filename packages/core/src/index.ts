@@ -2,6 +2,7 @@ export * from './accountsTotal';
 export * from './categories';
 export * from './cards';
 export * from './categorize';
+export * from './ruleHealth';
 export * from './csvExport';
 export * from './customFields';
 export * from './dates';

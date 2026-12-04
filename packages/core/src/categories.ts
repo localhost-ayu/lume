@@ -103,7 +103,7 @@ export type CategorySuggestion = {
   keyword: string;
 };
 
-function containsWord(text: string, keyword: string): boolean {
+export function containsWord(text: string, keyword: string): boolean {
   return ` ${text} `.includes(` ${keyword} `) || (keyword.length > 3 && text.includes(keyword));
 }
 

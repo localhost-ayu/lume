@@ -21,6 +21,7 @@ export * from './hooks/useImportReview';
 export * from './hooks/useInbox';
 export * from './hooks/useAccountsOverview';
 export * from './hooks/useTagStories';
+export * from './hooks/useCategoryRules';
 export * from './hooks/useHome';
 export * from './hooks/useRecurrenceMonth';
 export * from './hooks/useStatementImport';

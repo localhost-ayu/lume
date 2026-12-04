@@ -129,6 +129,19 @@ describe('categories', () => {
     await store.categories.remove(categoryId);
     expect(await store.categories.list()).toEqual([]);
     expect((await store.transactions.list())[0]?.categoryId).toBeNull();
+    await store.categories.restore(categoryId);
+    expect((await store.transactions.list())[0]?.categoryId).toBe(categoryId);
+  });
+
+  it('reorders and colors categories', async () => {
+    const pets = await store.categories.create({ name: 'Pets', kind: 'expense' });
+    const gym = await store.categories.create({ name: 'Academia', kind: 'expense' });
+    await store.categories.reorder([gym, pets]);
+    await store.categories.setColor(pets, '3');
+    expect(await store.categories.list()).toMatchObject([
+      { id: gym, sortOrder: 0, color: null },
+      { id: pets, sortOrder: 1, color: '3' },
+    ]);
   });
 });
 
@@ -181,6 +194,19 @@ describe('transactions', () => {
     expect(row?.deleted_at).not.toBeNull();
     await store.transactions.restore(id);
     expect(await store.transactions.list()).toHaveLength(1);
+  });
+
+  it('sets categories of many transactions at once', async () => {
+    const food = await store.categories.create({ name: 'Comida', kind: 'expense' });
+    const first = await add('2026-12-02', -200, 'padaria');
+    const second = await add('2026-12-03', -300, 'padaria doce');
+    await store.transactions.setCategories([
+      { id: first, categoryId: food },
+      { id: second, categoryId: food },
+    ]);
+    expect((await store.transactions.list()).map((t) => t.categoryId)).toEqual([food, food]);
+    await store.transactions.setCategories([{ id: first, categoryId: null }]);
+    expect((await store.transactions.list()).map((t) => t.categoryId)).toEqual([food, null]);
   });
 
   it('rejects fractional amounts', async () => {
