@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { centsToInput, formatDate, formatMonth } from './format';
+import { centsToInput, formatDate, formatMonth, formatMonthHeading } from './format';
 
 describe('format', () => {
   it('formats short dates without the "de" particle', () => {
@@ -15,5 +15,13 @@ describe('format', () => {
   it('turns cents into an editable amount', () => {
     expect(centsToInput(-3290, 'pt-BR')).toBe('32,90');
     expect(centsToInput(123456, 'en')).toBe('1234.56');
+  });
+});
+
+describe('formatMonthHeading', () => {
+  it('shows only the month name in the current year', () => {
+    expect(formatMonthHeading('2026-12-01', '2026-12-17', 'pt-BR')).toBe('dezembro');
+    expect(formatMonthHeading('2025-12-01', '2026-12-17', 'pt-BR')).toBe('dezembro 2025');
+    expect(formatMonthHeading('2026-12-01', '2026-12-17', 'en')).toBe('December');
   });
 });

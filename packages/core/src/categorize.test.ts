@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  categoryReason,
   proposeLearnedRules,
   ruleMatches,
   suggestForRow,
@@ -152,5 +153,23 @@ describe('proposeLearnedRules', () => {
     expect(proposeLearnedRules([confirmed, confirmed], [])).toEqual([]);
     const covered = [rule({ matchType: 'equals', pattern: 'ifood' })];
     expect(proposeLearnedRules([correction, correction], covered)).toEqual([]);
+  });
+});
+
+describe('categoryReason', () => {
+  const suggestion = { categoryId: 'food', source: 'rule', detail: 'ifood' } as const;
+
+  it('explains a category that matches the suggestion by its source', () => {
+    expect(categoryReason('food', 'import', suggestion)).toBe('rule');
+  });
+
+  it('falls back to who chose it', () => {
+    expect(categoryReason('leisure', 'manual', suggestion)).toBe('manual');
+    expect(categoryReason('leisure', 'import', suggestion)).toBe('chosen');
+    expect(categoryReason('leisure', 'import', null)).toBe('chosen');
+  });
+
+  it('has nothing to explain without a category', () => {
+    expect(categoryReason(null, 'manual', null)).toBeNull();
   });
 });

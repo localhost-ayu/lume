@@ -1,17 +1,20 @@
 import { knownUnique } from './list';
 
-export type DashboardWidget = 'byCategory' | 'comparison' | 'upcoming' | 'inbox' | 'accounts';
+export type DashboardWidget = 'byCategory' | 'recent' | 'upcoming' | 'comparison' | 'accounts';
 
 export const dashboardWidgets: readonly DashboardWidget[] = [
   'byCategory',
-  'comparison',
+  'recent',
   'upcoming',
-  'inbox',
+  'comparison',
   'accounts',
 ];
 
-export const defaultDashboardWidgets: DashboardWidget[] = [...dashboardWidgets];
+export const defaultDashboardWidgets: DashboardWidget[] = ['byCategory', 'recent', 'upcoming'];
 
 export function normalizeWidgets(stored: unknown): DashboardWidget[] {
-  return knownUnique(stored, dashboardWidgets) ?? [...defaultDashboardWidgets];
+  const migrated = Array.isArray(stored)
+    ? stored.map((item: unknown) => (item === 'inbox' ? 'recent' : item))
+    : stored;
+  return knownUnique(migrated, dashboardWidgets) ?? [...defaultDashboardWidgets];
 }

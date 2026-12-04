@@ -8,6 +8,7 @@ export * from './dedupe';
 export * from './greeting';
 export * from './merchant';
 export * from './money';
+export * from './monthOutlook';
 export * from './monthReview';
 export * from './monthSummary';
 export * from './quickAdd';

@@ -1,67 +1,176 @@
-import { formatMoney, limitUsage, type DateRange, type MonthSummary } from '@lume/core';
+import {
+  formatMoney,
+  limitUsage,
+  relativeDay,
+  type DateRange,
+  type MonthSummary,
+} from '@lume/core';
 import {
   Icon,
   Money,
   useAccountBalances,
   useAccounts,
   useCardStatements,
-  type CardSummary,
-  useInboxCount,
   useMonthClose,
-  useRecurrences,
   useSettings,
+  type CardSummary,
+  type CategoryChange,
   type CategoryView,
   type DashboardWidget,
+  type RecentMove,
+  type useHome,
 } from '@lume/ui';
-import {
-  ArrowDown,
-  ArrowUp,
-  EyeOff,
-  GripVertical,
-  Inbox,
-  TrendingDown,
-  TrendingUp,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, EyeOff, GripVertical, TrendingDown, TrendingUp } from 'lucide-react';
 import type { HTMLAttributes, ReactNode } from 'react';
-import { formatDate, formatMonth } from '../../format';
+import { dayOfMonth, formatDate, formatMonth, formatMonthName } from '../../format';
 
 export type WidgetContext = {
   range: DateRange;
   summary: MonthSummary;
   categories: ReadonlyMap<string, CategoryView>;
-  onOpenInbox: () => void;
+  home: ReturnType<typeof useHome>;
+  onSeeAll: () => void;
 };
 
-function ByCategory({ summary, categories }: WidgetContext) {
+function deltaText(change: CategoryChange, t: ReturnType<typeof useSettings>['t']): string {
+  if (change.ratio === null) {
+    return '';
+  }
+  const percent = Math.round(change.ratio * 100);
+  if (percent === 0) {
+    return t('home.delta.same');
+  }
+  return `${percent > 0 ? '+' : '−'}${Math.abs(percent)}%`;
+}
+
+function ByCategory({ home, categories }: WidgetContext) {
   const { t } = useSettings();
-  const max = summary.expensesByCategory[0]?.totalCents ?? 0;
+  const colorOf = (categoryId: string | null) =>
+    (categoryId ? categories.get(categoryId)?.color : undefined) ?? 'var(--color-text-muted)';
   return (
     <>
-      <h2 className="panel-title">{t('dashboard.byCategory')}</h2>
-      {summary.expensesByCategory.length === 0 ? (
+      <h2 className="widget-title">{t('dashboard.byCategory')}</h2>
+      {home.categoryChanges.length === 0 ? (
         <p className="muted widget-empty">{t('dashboard.noExpenses')}</p>
       ) : (
-        <ul className="category-bars">
-          {summary.expensesByCategory.map((total) => {
-            const category = total.categoryId ? categories.get(total.categoryId) : null;
-            const color = category?.color ?? 'var(--color-text-muted)';
+        <>
+          <div className="where-bar" aria-hidden="true">
+            {home.categoryChanges.map((change) => (
+              <span
+                key={change.categoryId ?? 'none'}
+                style={{ flexGrow: change.totalCents, background: colorOf(change.categoryId) }}
+              />
+            ))}
+          </div>
+          <ul className="where-list">
+            {home.categoryChanges.map((change) => (
+              <li key={change.categoryId ?? 'none'}>
+                <span className="where-swatch" style={{ background: colorOf(change.categoryId) }} />
+                <span className="where-name">
+                  {(change.categoryId && categories.get(change.categoryId)?.name) ||
+                    t('category.none')}
+                </span>
+                <span className="where-delta money">{deltaText(change, t)}</span>
+                <Money cents={change.totalCents} className="where-value" />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+function reasonText(move: RecentMove, t: ReturnType<typeof useSettings>['t']): string {
+  if (move.transaction.isTransfer) {
+    return t('transfer.label');
+  }
+  if (!move.reason) {
+    return t('home.reason.none');
+  }
+  return t(`home.reason.${move.reason}`, { detail: move.suggestion?.detail ?? '' });
+}
+
+function Recent({ home, categories, onSeeAll }: WidgetContext) {
+  const { t, settings } = useSettings();
+  return (
+    <>
+      <div className="widget-head">
+        <h2 className="widget-title">{t('widget.recent')}</h2>
+        <button className="link-button" type="button" onClick={onSeeAll}>
+          {t('home.seeAll')}
+        </button>
+      </div>
+      {home.recent.length === 0 ? (
+        <p className="muted widget-empty">{t('home.recent.empty')}</p>
+      ) : (
+        <ul className="moves">
+          {home.recent.map((move) => {
+            const { transaction } = move;
+            const day = relativeDay(transaction.occurredOn, home.today);
+            const category = transaction.categoryId
+              ? categories.get(transaction.categoryId)
+              : undefined;
             return (
-              <li key={total.categoryId ?? 'none'}>
-                <div className="category-bar-head">
-                  <span className="category-dot" style={{ background: color }} />
-                  {category?.name ?? t('category.none')}
-                  <Money cents={total.totalCents} />
-                </div>
-                <div className="category-bar-track">
-                  <div
-                    className="category-bar-fill"
-                    style={{ width: `${(total.totalCents / max) * 100}%`, background: color }}
-                  />
-                </div>
+              <li key={transaction.id}>
+                <span className="move-day money">
+                  {day === 'today'
+                    ? t('home.today')
+                    : day === 'yesterday'
+                      ? t('home.yesterday')
+                      : formatDate(transaction.occurredOn, settings.locale)}
+                </span>
+                <span
+                  className="move-bar"
+                  style={{ background: category?.color ?? 'var(--color-border)' }}
+                  aria-hidden="true"
+                />
+                <span className="move-text">
+                  <span className="move-description">
+                    {transaction.description || t('transactions.noDescription')}
+                  </span>
+                  <span className="muted move-reason">{reasonText(move, t)}</span>
+                </span>
+                <Money cents={transaction.amountCents} className="move-amount" signed />
               </li>
             );
           })}
         </ul>
+      )}
+    </>
+  );
+}
+
+function Upcoming({ home, range }: WidgetContext) {
+  const { t, settings } = useSettings();
+  return (
+    <>
+      <h2 className="widget-title">{t('dashboard.upcoming')}</h2>
+      {home.upcoming.length === 0 ? (
+        <p className="muted widget-empty">{t('home.upcoming.empty')}</p>
+      ) : (
+        <ol className="coming">
+          {home.upcoming.map((entry) => {
+            const recurrence = entry.source;
+            const nextMonth = entry.date >= range.end;
+            return (
+              <li key={`${recurrence.id}-${entry.date}`}>
+                <span className="coming-day">{dayOfMonth(entry.date)}</span>
+                <span className="coming-text">
+                  {recurrence.description}
+                  <span className="muted">
+                    {nextMonth
+                      ? t('home.upcoming.expected', {
+                          month: formatMonthName(entry.date, settings.locale),
+                        })
+                      : t(`cadence.${recurrence.cadence}`)}
+                  </span>
+                </span>
+                <Money cents={entry.amountCents} className="coming-value" signed />
+              </li>
+            );
+          })}
+        </ol>
       )}
     </>
   );
@@ -85,7 +194,7 @@ function Comparison({ range }: WidgetContext) {
   ];
   return (
     <>
-      <h2 className="panel-title">{t('widget.comparison.title', { month: previousName })}</h2>
+      <h2 className="widget-title">{t('widget.comparison.title', { month: previousName })}</h2>
       {review.previous.transactionCount === 0 ? (
         <p className="muted widget-empty">{t('close.noPrevious')}</p>
       ) : (
@@ -109,53 +218,6 @@ function Comparison({ range }: WidgetContext) {
           })}
         </ul>
       )}
-    </>
-  );
-}
-
-function Upcoming({ range }: WidgetContext) {
-  const { t, settings } = useSettings();
-  const { data: recurrences = [] } = useRecurrences();
-  const upcoming = recurrences.filter(
-    (recurrence) => recurrence.status === 'active' && recurrence.nextExpectedOn < range.end,
-  );
-  return (
-    <>
-      <h2 className="panel-title">{t('dashboard.upcoming')}</h2>
-      {upcoming.length === 0 ? (
-        <p className="muted widget-empty">{t('widget.upcoming.empty')}</p>
-      ) : (
-        <ul className="upcoming-list">
-          {upcoming.map((recurrence) => (
-            <li key={recurrence.id}>
-              <span className="tx-date">
-                {formatDate(recurrence.nextExpectedOn, settings.locale)}
-              </span>
-              <span className="upcoming-name">{recurrence.description}</span>
-              <Money cents={recurrence.expectedAmountCents} signed />
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
-function InboxWidget({ onOpenInbox }: WidgetContext) {
-  const { t } = useSettings();
-  const count = useInboxCount();
-  return (
-    <>
-      <h2 className="panel-title">{t('inbox.title')}</h2>
-      <div className="inbox-widget">
-        <Inbox size={18} strokeWidth={1.75} aria-hidden="true" />
-        <span>{count === 0 ? t('widget.inbox.clear') : t('widget.inbox.count', { count })}</span>
-        {count > 0 && (
-          <button className="link-button" type="button" onClick={onOpenInbox}>
-            {t('widget.inbox.open')}
-          </button>
-        )}
-      </div>
     </>
   );
 }
@@ -202,7 +264,7 @@ function Accounts() {
   const { data: balances } = useAccountBalances();
   return (
     <>
-      <h2 className="panel-title">{t('dashboard.accounts')}</h2>
+      <h2 className="widget-title">{t('dashboard.accounts')}</h2>
       <ul className="account-list">
         {accounts.map((account) => {
           const statement = statements.get(account.id);
@@ -232,9 +294,9 @@ function Accounts() {
 
 const widgetViews: Record<DashboardWidget, (context: WidgetContext) => ReactNode> = {
   byCategory: ByCategory,
-  comparison: Comparison,
+  recent: Recent,
   upcoming: Upcoming,
-  inbox: InboxWidget,
+  comparison: Comparison,
   accounts: Accounts,
 };
 

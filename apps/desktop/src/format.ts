@@ -47,3 +47,17 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 export function shortcutLabel(combo: string): string {
   return formatShortcut(combo, isMac);
 }
+
+export function formatMonthName(isoDate: string, locale: string): string {
+  const parts = formatter(locale, { month: 'long' }).formatToParts(utc(isoDate));
+  return parts.find((part) => part.type === 'month')?.value ?? '';
+}
+
+export function formatMonthHeading(isoDate: string, today: string, locale: string): string {
+  const name = formatMonthName(isoDate, locale);
+  return isoDate.slice(0, 4) === today.slice(0, 4) ? name : `${name} ${isoDate.slice(0, 4)}`;
+}
+
+export function dayOfMonth(isoDate: string): string {
+  return isoDate.slice(8, 10);
+}
