@@ -8,4 +8,5 @@ export { ReviewDesktop as Review } from './review/Desktop';
 export { SettingsDesktop as Settings } from './settings/Desktop';
 export { TagsDesktop as Tags } from './tags/Desktop';
 export { RulesDesktop as Rules } from './rules/Desktop';
+export { TransfersDesktop as Transfers } from './transfers/Desktop';
 export { TransactionsDesktop as Transactions } from './transactions/Desktop';
