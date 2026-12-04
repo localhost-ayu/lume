@@ -17,7 +17,7 @@ import {
   type BaseColumn,
   type TransactionColumn,
 } from '@lume/ui';
-import { Hash, Plus, Upload } from 'lucide-react';
+import { ArrowLeftRight, Hash, Plus, Upload } from 'lucide-react';
 import { useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { customValueToInput, formatDate, shortcutLabel } from '../../format';
 import { useToast } from '../../shell/useToast';
@@ -30,12 +30,14 @@ export function TransactionsDesktop({
   initialEditingId = null,
   initialQuery = '',
   onOpenTags,
+  onOpenTransfers,
   onQuickAdd,
   onImport,
 }: {
   initialEditingId?: string | null;
   initialQuery?: string;
   onOpenTags: () => void;
+  onOpenTransfers: () => void;
   onQuickAdd: () => void;
   onImport: () => void;
 }) {
@@ -223,6 +225,10 @@ export function TransactionsDesktop({
         <button className="button" type="button" onClick={onOpenTags}>
           <Hash size={16} aria-hidden="true" />
           {t('tags.title')}
+        </button>
+        <button className="button" type="button" onClick={onOpenTransfers}>
+          <ArrowLeftRight size={16} aria-hidden="true" />
+          {t('transfers.title')}
         </button>
         <button className="button" type="button" onClick={onImport}>
           <Upload size={16} aria-hidden="true" />

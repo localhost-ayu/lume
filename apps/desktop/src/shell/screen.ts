@@ -8,7 +8,8 @@ export type Screen =
   | 'recurrences'
   | 'accounts'
   | 'tags'
-  | 'rules';
+  | 'rules'
+  | 'transfers';
 
 export type MonthNavigation = {
   range: { start: string; end: string };

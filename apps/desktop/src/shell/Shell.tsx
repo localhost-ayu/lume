@@ -12,6 +12,7 @@ import {
   Settings,
   Tags,
   Rules,
+  Transfers,
   Transactions,
 } from '../screens';
 import { CommandPalette } from './CommandPalette';
@@ -168,6 +169,7 @@ export function Shell() {
             initialEditingId={openTransactionId}
             initialQuery={transactionsQuery}
             onOpenTags={() => setScreen('tags')}
+            onOpenTransfers={() => setScreen('transfers')}
             onQuickAdd={() => setQuickAddOpen(true)}
             onImport={openImport}
           />
@@ -205,6 +207,7 @@ export function Shell() {
           />
         )}
         {screen === 'rules' && <Rules onBack={() => setScreen('home')} />}
+        {screen === 'transfers' && <Transfers onBack={() => setScreen('transactions')} />}
         {screen === 'settings' && (
           <Settings
             onOpenAccounts={() => setScreen('accounts')}

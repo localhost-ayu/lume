@@ -124,6 +124,11 @@ describe('transfers', () => {
     const payment = await add(card, '2026-11-10', 85000, 'Pagamento recebido');
     await store.transfers.dismiss({ outgoingId: bill, incomingId: payment });
     expect(await store.transfers.suggestions('2026-12-01')).toEqual([]);
+    await store.transfers.undismiss({ outgoingId: bill, incomingId: payment });
+    expect(await store.transfers.suggestions('2026-12-01')).toMatchObject([
+      { outgoingId: bill, outgoing: { categoryId: expect.any(String) } },
+    ]);
+    await store.transfers.dismiss({ outgoingId: bill, incomingId: payment });
 
     await add(checking, '2026-01-10', -100, 'Antiga');
     await add(card, '2026-01-10', 100, 'Antiga');
