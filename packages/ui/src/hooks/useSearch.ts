@@ -8,6 +8,7 @@ import {
   parseSearch,
   searchWords,
   strongestFilter,
+  suggestQuery,
   toggleWords,
   withoutType,
   withoutWord,
@@ -146,6 +147,11 @@ export function useSearch(initialQuery = '') {
     [found.length, rows, tokens],
   );
 
+  const suggestion = useMemo(
+    () => (found.length > 0 ? null : suggestQuery(query, rows, { categories, accounts })),
+    [accounts, categories, found, query, rows],
+  );
+
   const bins = useMemo(() => {
     const counts = binCounts(filterSearch(rows, withoutType(tokens, 'amount')));
     const amountWords = tokens
@@ -225,6 +231,7 @@ export function useSearch(initialQuery = '') {
     results,
     totals,
     blocker,
+    suggestion,
     bins,
     facets,
     views: views.saved,

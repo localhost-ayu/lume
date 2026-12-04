@@ -202,6 +202,7 @@ export function Shell() {
             batchId={reviewBatchId}
             onDone={() => setScreen('transactions')}
             onBack={() => setScreen('inbox')}
+            onOpenBackups={() => setScreen('backup')}
           />
         )}
         {screen === 'recurrences' && <Recurrences onBack={() => setScreen('home')} />}
@@ -279,6 +280,7 @@ export function Shell() {
           key={pickedFile.id}
           file={pickedFile}
           onClose={closeImport}
+          onSeeTransactions={() => setScreen('transactions')}
           onStaged={openReview}
         />
       )}

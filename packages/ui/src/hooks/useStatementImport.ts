@@ -1,9 +1,13 @@
 import type { Account, ImportBatch } from '@lume/db';
 import {
+  customCsvParser,
   detectParser,
   hashFile,
   parsers,
+  sketchCsv,
   toFileInput,
+  type CsvSketch,
+  type CustomCsvFormat,
   type ParseResult,
   type StatementParser,
 } from '@lume/importers';
@@ -18,8 +22,32 @@ export type PreparedImport = {
   alreadyImported: ImportBatch | null;
 };
 
+export {
+  nextRole,
+  rolesComplete,
+  type ColumnRole,
+  type CsvSketch,
+  type ParseIssue,
+} from '@lume/importers';
+
+export type TriedParser = { label: string; kind: 'header' | 'ofx' };
+
 export type PrepareResult =
-  { ok: true; prepared: PreparedImport } | { ok: false; reason: 'unknown-format' | 'empty' };
+  | { ok: true; prepared: PreparedImport }
+  | { ok: false; reason: 'empty' }
+  | { ok: false; reason: 'unknown-format'; sketch: CsvSketch | null; tried: TriedParser[] };
+
+export const customFormatsKey = 'import.customFormats';
+
+export function applyIssueFixes(result: ParseResult, fixedLines: ReadonlySet<number>): ParseResult {
+  const fixes = result.issues.flatMap((issue) =>
+    issue.fix && fixedLines.has(issue.line) ? [issue.fix] : [],
+  );
+  return {
+    transactions: [...result.transactions, ...fixes].sort((a, b) => a.line - b.line),
+    issues: result.issues.filter((issue) => !(issue.fix && fixedLines.has(issue.line))),
+  };
+}
 
 export const acceptedFormats = parsers.map((parser) => parser.label);
 
@@ -48,9 +76,18 @@ export function useStatementImport() {
       if (!input.text.trim()) {
         return { ok: false, reason: 'empty' };
       }
-      const parser = detectParser(input);
+      const formats = (await store.settings.get<CustomCsvFormat[]>(customFormatsKey)) ?? [];
+      const parser = detectParser(input, formats.map(customCsvParser));
       if (!parser) {
-        return { ok: false, reason: 'unknown-format' };
+        return {
+          ok: false,
+          reason: 'unknown-format',
+          sketch: sketchCsv(input.text),
+          tried: parsers.map((item) => ({
+            label: item.label,
+            kind: item.id === 'ofx' ? 'ofx' : 'header',
+          })),
+        };
       }
       const fileHash = await hashFile(bytes);
       return {
@@ -93,5 +130,16 @@ export function useStatementImport() {
     [store],
   );
 
-  return { prepare, suggestedAccount, stage };
+  const teach = useCallback(
+    async (format: CustomCsvFormat) => {
+      const formats = (await store.settings.get<CustomCsvFormat[]>(customFormatsKey)) ?? [];
+      await store.settings.set(customFormatsKey, [
+        ...formats.filter((item) => item.header !== format.header),
+        format,
+      ]);
+    },
+    [store],
+  );
+
+  return { prepare, suggestedAccount, stage, teach };
 }

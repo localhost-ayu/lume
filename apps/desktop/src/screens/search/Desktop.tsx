@@ -257,6 +257,21 @@ export function SearchDesktop({
             </div>
           </div>
 
+          {search.suggestion && (
+            <button
+              type="button"
+              className="search-suggestion"
+              onClick={() => search.suggestion && search.setQuery(search.suggestion.query)}
+            >
+              <span>
+                {t('search.didYouMean')} <strong>{search.suggestion.word}</strong>?
+              </span>
+              <span className="muted tabular">
+                {t('search.suggestionCount', { count: search.suggestion.count })}
+              </span>
+            </button>
+          )}
+
           {blocker && search.blocker && (
             <div className="search-blocker">
               <p>

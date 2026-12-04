@@ -36,6 +36,21 @@ function isoFrom(year: string, month: string, day: string): IsoDate | null {
   return isValidIsoDate(iso) ? iso : null;
 }
 
+export function closestStatementDate(raw: string): IsoDate | null {
+  const parts = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})$/.exec(raw.trim());
+  if (!parts) {
+    return null;
+  }
+  const year = Number((parts[3] ?? '').length === 2 ? `20${parts[3]}` : parts[3]);
+  const month = Number(parts[2]);
+  const day = Number(parts[1]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return isoFrom(String(year), String(month), String(Math.min(day, lastDay)));
+}
+
 export function parseStatementDate(raw: string): IsoDate | null {
   const text = raw.trim();
   const iso = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(text);

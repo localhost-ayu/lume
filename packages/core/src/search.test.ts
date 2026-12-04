@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   binCounts,
   binWords,
+  closestWord,
+  editDistance,
   amountBins,
   filterSearch,
   nameWord,
   parseSearch,
   strongestFilter,
+  suggestQuery,
   toggleWords,
   withoutWord,
   type SearchItem,
@@ -111,5 +114,35 @@ describe('query editing', () => {
     expect(binWords(amountBins[2]!)).toEqual(['>50', '<100']);
     expect(binWords(amountBins[6]!)).toEqual(['>1000']);
     expect(binCounts(items)).toEqual([0, 1, 1, 0, 1, 0, 1]);
+  });
+});
+
+describe('closestWord', () => {
+  const texts = ['Padaria São João', 'PADARIA SAO JOAO 233', 'Mercado Bom Preço', 'Uber trip'];
+
+  it('measures edit distance', () => {
+    expect(editDistance('padria', 'padaria')).toBe(1);
+    expect(editDistance('joao', 'joao')).toBe(0);
+  });
+
+  it('suggests the closest word people actually have', () => {
+    expect(closestWord('padria', texts)).toBe('padaria');
+    expect(closestWord('mercdo', texts)).toBe('mercado');
+    expect(closestWord('merc', texts)).toBe('mercado');
+  });
+
+  it('gives up when nothing is close', () => {
+    expect(closestWord('farmacia', texts)).toBeNull();
+  });
+});
+
+describe('suggestQuery', () => {
+  it('fixes the misspelled word and keeps the other filters', () => {
+    expect(suggestQuery('ifod dez', items, vocabulary)).toEqual({
+      word: 'ifood',
+      query: 'ifood dez',
+      count: 1,
+    });
+    expect(suggestQuery('ifood', items, vocabulary)?.word ?? null).toBeNull();
   });
 });
