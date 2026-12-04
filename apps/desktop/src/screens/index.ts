@@ -11,4 +11,5 @@ export { RulesDesktop as Rules } from './rules/Desktop';
 export { TransfersDesktop as Transfers } from './transfers/Desktop';
 export { BackupDesktop as Backup } from './backup/Desktop';
 export { TransactionDetailDesktop as TransactionDetail } from './detail/Desktop';
+export { SearchDesktop as SearchScreen } from './search/Desktop';
 export { TransactionsDesktop as Transactions } from './transactions/Desktop';

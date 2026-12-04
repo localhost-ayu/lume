@@ -17,7 +17,7 @@ export function Rail({ screen, onNavigate }: { screen: Screen; onNavigate: (s: S
   const current =
     screen === 'review'
       ? 'inbox'
-      : screen === 'tags' || screen === 'transfers' || screen === 'detail'
+      : screen === 'tags' || screen === 'transfers' || screen === 'detail' || screen === 'search'
         ? 'transactions'
         : screen === 'rules' || screen === 'backup'
           ? 'settings'

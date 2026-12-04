@@ -17,7 +17,7 @@ import {
   type BaseColumn,
   type TransactionColumn,
 } from '@lume/ui';
-import { ArrowLeftRight, Hash, Plus, Upload } from 'lucide-react';
+import { ArrowLeftRight, Hash, Plus, SlidersHorizontal, Upload } from 'lucide-react';
 import { useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { customValueToInput, formatDate, shortcutLabel } from '../../format';
 import { useToast } from '../../shell/useToast';
@@ -32,6 +32,7 @@ export function TransactionsDesktop({
   onOpenTags,
   onOpenTransfers,
   onOpenDetail,
+  onOpenSearch,
   onQuickAdd,
   onImport,
 }: {
@@ -40,6 +41,7 @@ export function TransactionsDesktop({
   onOpenTags: () => void;
   onOpenTransfers: () => void;
   onOpenDetail: (id: string) => void;
+  onOpenSearch: () => void;
   onQuickAdd: () => void;
   onImport: () => void;
 }) {
@@ -227,6 +229,10 @@ export function TransactionsDesktop({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
+        <button className="button" type="button" onClick={onOpenSearch}>
+          <SlidersHorizontal size={16} aria-hidden="true" />
+          {t('search.crumb')}
+        </button>
         <button className="button" type="button" onClick={onOpenTags}>
           <Hash size={16} aria-hidden="true" />
           {t('tags.title')}
