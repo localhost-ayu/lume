@@ -65,4 +65,45 @@ describe('tags', () => {
     await store.tags.restore(trip);
     expect(await store.tags.forTransaction(transactionId)).toEqual([trip]);
   });
+
+  it('lists tagged transactions and sets a color', async () => {
+    const trip = (await store.tags.create('viagem')) as string;
+    await store.tags.setForTransaction(transactionId, [trip]);
+    await store.tags.setColor(trip, '2');
+    expect(await store.tags.list()).toMatchObject([{ id: trip, color: '2' }]);
+    expect(await store.tags.tagged()).toEqual([
+      {
+        tagId: trip,
+        transactionId,
+        occurredOn: '2026-12-01',
+        amountCents: -3_290,
+        description: 'ifood',
+        categoryId: null,
+      },
+    ]);
+  });
+
+  it('merges one tag into another without duplicating links, and undoes it', async () => {
+    const xmas = (await store.tags.create('natal')) as string;
+    const gifts = (await store.tags.create('presentes')) as string;
+    const [accountId] = (await store.accounts.list()).map((account) => account.id);
+    const other = await store.transactions.create({
+      accountId: accountId as string,
+      categoryId: null,
+      occurredOn: '2026-12-02',
+      amountCents: -1_000,
+      description: 'livraria',
+    });
+    await store.tags.setForTransaction(transactionId, [xmas, gifts]);
+    await store.tags.setForTransaction(other, [xmas]);
+
+    const merge = await store.tags.merge(xmas, gifts);
+    expect((await store.tags.list()).map((tag) => tag.id)).toEqual([gifts]);
+    expect(await store.tags.forTransaction(transactionId)).toEqual([gifts]);
+    expect(await store.tags.forTransaction(other)).toEqual([gifts]);
+
+    await store.tags.undoMerge(merge);
+    expect(await store.tags.forTransaction(transactionId)).toEqual([xmas, gifts]);
+    expect(await store.tags.forTransaction(other)).toEqual([xmas]);
+  });
 });
