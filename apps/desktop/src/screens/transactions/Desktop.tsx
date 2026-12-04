@@ -23,6 +23,7 @@ import { customValueToInput, formatDate, shortcutLabel } from '../../format';
 import { useToast } from '../../shell/useToast';
 import { TransactionEditor } from './TransactionEditor';
 import { CategoryLabel } from '../CategoryLabel';
+import { FirstUse } from './FirstUse';
 
 const rowHeights = { dense: 32, comfortable: 44 } as const;
 
@@ -255,14 +256,11 @@ export function TransactionsDesktop({
 
       <div className="transactions-layout" data-editing={Boolean(editing)}>
         {!loading && transactions.length === 0 ? (
-          <div className="panel empty">
-            <h2>{t('transactions.empty.title')}</h2>
-            <p className="muted">
-              {t('transactions.empty.body', {
-                shortcut: shortcutLabel(settings.shortcuts.quickAdd),
-              })}
-            </p>
-          </div>
+          <FirstUse
+            quickAddShortcut={shortcutLabel(settings.shortcuts.quickAdd)}
+            onImport={onImport}
+            onQuickAdd={onQuickAdd}
+          />
         ) : (
           <div
             className="tx-table tx-list panel"
