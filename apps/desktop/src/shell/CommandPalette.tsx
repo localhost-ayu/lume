@@ -87,6 +87,11 @@ function PaletteBody({
         label: t('command.goTransactions'),
         run: () => onNavigate('transactions'),
       },
+      {
+        id: 'recurrences',
+        label: t('command.goRecurrences'),
+        run: () => onNavigate('recurrences'),
+      },
       { id: 'settings', label: t('command.goSettings'), run: () => onNavigate('settings') },
       {
         id: 'previous-month',
