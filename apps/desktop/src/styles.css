@@ -13,11 +13,22 @@
   --row-height: 32px;
   --space-gap: 8px;
   --space-pad: 12px;
-  --radius-small: 6px;
-  --radius-large: 14px;
-  --font-sans: 'Manrope Variable', system-ui, sans-serif;
+  --color-warning: #8a5a00;
+  --color-warning-bg: #fff1d6;
+  --radius-small: 12px;
+  --radius-large: 24px;
+  --radius-pill: 999px;
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Geist Variable', sans-serif;
+  --font-number: 'Geist Mono Variable', ui-monospace, monospace;
+  --page-max-width: 1440px;
+  --page-gutter: 40px;
   --motion-fast: 150ms;
+  --motion-rise: 260ms;
+  --motion-fill: 450ms;
   --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-fill: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-pop: cubic-bezier(0.2, 0.9, 0.25, 1.2);
 
   font-family: var(--font-sans);
   font-size: 14px;
@@ -30,11 +41,15 @@
 
 :root[data-reduce-motion='true'] {
   --motion-fast: 0ms;
+  --motion-rise: 0ms;
+  --motion-fill: 0ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-fast: 0ms;
+    --motion-rise: 0ms;
+    --motion-fill: 0ms;
   }
 }
 
@@ -72,8 +87,27 @@ p {
 }
 
 .money {
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.hero-amount,
+.quick-preview .money,
+.theme-sample-amount,
+.theme-preview-amount,
+.page-title,
+.onboarding-card h1 {
+  font-family: var(--font-display);
+}
+
+.panel-title,
+.total-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
 }
 
 .muted {
@@ -125,7 +159,11 @@ p {
 }
 
 .button[data-variant='danger'] {
-  color: var(--color-danger);
+  color: var(--color-text-muted);
+}
+
+.button[data-variant='danger']:hover {
+  color: var(--color-text);
 }
 
 .button:disabled {
@@ -154,7 +192,8 @@ p {
   min-width: 20px;
   padding: 0 5px;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: 6px;
+  font-family: var(--font-number);
   font-size: 11px;
   font-weight: 600;
   line-height: 18px;
@@ -200,7 +239,7 @@ p {
   height: 28px;
   padding: 0 12px;
   border: 0;
-  border-radius: 4px;
+  border-radius: calc(var(--radius-small) - 3px);
   background: transparent;
   cursor: pointer;
   font-weight: 600;
@@ -224,7 +263,7 @@ p {
   width: 32px;
   height: 18px;
   margin: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-pill);
   background: var(--color-surface-raised);
   border: 1px solid var(--color-border);
   position: relative;
@@ -300,7 +339,7 @@ p {
   width: 60px;
   padding: 8px 0 6px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-small);
   background: transparent;
   cursor: pointer;
   font-size: 11px;
@@ -327,8 +366,8 @@ p {
 }
 
 .page {
-  padding: 28px 32px 40px;
-  max-width: 1280px;
+  padding: 28px var(--page-gutter) 40px;
+  max-width: var(--page-max-width);
 }
 
 .page-header {
@@ -352,11 +391,6 @@ p {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-large);
   background: var(--color-surface);
-}
-
-.panel-title {
-  font-size: 13px;
-  font-weight: 700;
 }
 
 .empty {
@@ -469,12 +503,6 @@ p {
   gap: 2px;
 }
 
-.total-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-text-muted);
-}
-
 .total .money {
   font-size: 20px;
   font-weight: 700;
@@ -536,6 +564,7 @@ p {
 .category-bar-fill {
   height: 100%;
   border-radius: 3px;
+  transition: width var(--motion-fill) var(--ease-fill);
 }
 
 .account-list {
@@ -585,6 +614,15 @@ p {
   display: block;
   height: 100%;
   background: var(--color-accent);
+  transition: width var(--motion-fill) var(--ease-fill);
+}
+
+.card-limit span.over-limit {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--color-warning) 0 4px,
+    color-mix(in srgb, var(--color-warning) 55%, transparent) 4px 8px
+  );
 }
 
 .card-meta {
@@ -800,8 +838,9 @@ p {
   height: 28px;
   padding: 0 10px;
   border: 1px solid var(--color-border);
-  border-radius: 14px;
+  border-radius: var(--radius-small);
   background: transparent;
+  transition: transform var(--motion-fast) var(--ease-pop);
   cursor: pointer;
   font-weight: 600;
   font-size: 13px;
@@ -1135,7 +1174,7 @@ p {
   min-width: 18px;
   height: 16px;
   padding: 0 4px;
-  border-radius: 8px;
+  border-radius: var(--radius-pill);
   background: var(--color-accent);
   color: var(--color-on-accent);
   font-size: 10px;
@@ -1146,7 +1185,7 @@ p {
 
 .count-badge {
   padding: 1px 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-pill);
   background: var(--color-surface-raised);
   font-size: 12px;
   font-weight: 700;
@@ -1425,7 +1464,7 @@ p {
   max-width: 100%;
   padding: 1px 8px;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: var(--radius-pill);
   background: var(--color-surface-raised);
   color: var(--color-text-muted);
   font-size: 11px;
@@ -1735,7 +1774,7 @@ p {
   align-items: center;
   gap: 6px;
   padding: 3px 10px;
-  border-radius: 12px;
+  border-radius: var(--radius-pill);
   background: var(--color-surface-raised);
   font-size: 12px;
   font-weight: 700;
@@ -2281,7 +2320,7 @@ p {
   max-width: 100%;
   padding: 0 7px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--radius-pill);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

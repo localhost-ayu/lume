@@ -162,10 +162,9 @@ function InboxWidget({ onOpenInbox }: WidgetContext) {
 
 function CardStatementLine({ statement }: { statement: CardSummary }) {
   const { t, settings } = useSettings();
-  const usage =
-    statement.limitCents === null
-      ? null
-      : Math.min(1, limitUsage(statement.totalCents, statement.limitCents));
+  const rawUsage =
+    statement.limitCents === null ? null : limitUsage(statement.totalCents, statement.limitCents);
+  const usage = rawUsage === null ? null : Math.min(1, rawUsage);
   return (
     <div className="card-statement">
       <div className="account-line">
@@ -181,7 +180,10 @@ function CardStatementLine({ statement }: { statement: CardSummary }) {
           aria-valuemax={100}
           aria-valuenow={Math.round(usage * 100)}
         >
-          <span style={{ width: `${usage * 100}%` }} />
+          <span
+            className={rawUsage !== null && rawUsage > 1 ? 'over-limit' : undefined}
+            style={{ width: `${usage * 100}%` }}
+          />
         </div>
       )}
       <p className="muted card-meta">
