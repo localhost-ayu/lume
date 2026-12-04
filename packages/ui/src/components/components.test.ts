@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { flowGeometry, labelTops, riverGeometry } from './flowPath';
-import { visibleWindow } from './visibleWindow';
+import { rowOffsets, variableWindow, visibleWindow } from './visibleWindow';
 
 describe('visibleWindow', () => {
   it('renders only the rows in view plus overscan', () => {
@@ -76,5 +76,23 @@ describe('labelTops', () => {
       150,
     );
     expect(tops).toEqual([36, 86, 36]);
+  });
+});
+
+describe('variableWindow', () => {
+  const offsets = rowOffsets([40, 20, 20, 40, 20]);
+
+  it('builds running offsets', () => {
+    expect(offsets).toEqual([0, 40, 60, 80, 120, 140]);
+  });
+
+  it('finds the rows a viewport covers', () => {
+    expect(variableWindow(offsets, 50, 40, 0)).toEqual({ start: 1, end: 4 });
+    expect(variableWindow(offsets, 0, 10, 0)).toEqual({ start: 0, end: 1 });
+    expect(variableWindow(offsets, 500, 100, 1)).toEqual({ start: 3, end: 5 });
+  });
+
+  it('is empty without rows', () => {
+    expect(variableWindow([0], 0, 100)).toEqual({ start: 0, end: 0 });
   });
 });

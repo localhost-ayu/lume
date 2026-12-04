@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { visibleWindow } from './visibleWindow';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { rowOffsets, variableWindow } from './visibleWindow';
 
 type VirtualListProps<T> = {
   items: readonly T[];
   rowHeight: number;
+  heightOf?: (item: T) => number;
   renderRow: (item: T, index: number) => ReactNode;
   getKey: (item: T) => string;
   className?: string;
@@ -14,6 +15,7 @@ type VirtualListProps<T> = {
 export function VirtualList<T>({
   items,
   rowHeight,
+  heightOf,
   renderRow,
   getKey,
   className,
@@ -22,6 +24,10 @@ export function VirtualList<T>({
 }: VirtualListProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ scrollTop: 0, height: 600 });
+  const offsets = useMemo(
+    () => rowOffsets(items.map((item) => (heightOf ? heightOf(item) : rowHeight))),
+    [items, heightOf, rowHeight],
+  );
 
   useEffect(() => {
     const element = containerRef.current;
@@ -44,33 +50,29 @@ export function VirtualList<T>({
     if (!element || scrollToIndex === undefined || scrollToIndex < 0) {
       return;
     }
-    const top = scrollToIndex * rowHeight;
+    const top = offsets[scrollToIndex] ?? 0;
+    const bottom = offsets[scrollToIndex + 1] ?? top;
     if (top < element.scrollTop) {
       element.scrollTop = top;
-    } else if (top + rowHeight > element.scrollTop + element.clientHeight) {
-      element.scrollTop = top + rowHeight - element.clientHeight;
+    } else if (bottom > element.scrollTop + element.clientHeight) {
+      element.scrollTop = bottom - element.clientHeight;
     }
-  }, [scrollToIndex, rowHeight]);
+  }, [scrollToIndex, offsets]);
 
-  const { start, end } = visibleWindow(
-    items.length,
-    rowHeight,
-    viewport.scrollTop,
-    viewport.height,
-  );
+  const { start, end } = variableWindow(offsets, viewport.scrollTop, viewport.height);
 
   return (
     <div ref={containerRef} className={className} role="rowgroup" aria-label={label}>
-      <div style={{ height: items.length * rowHeight, position: 'relative' }}>
+      <div style={{ height: offsets.at(-1) ?? 0, position: 'relative' }}>
         {items.slice(start, end).map((item, offset) => (
           <div
             key={getKey(item)}
             style={{
               position: 'absolute',
-              top: (start + offset) * rowHeight,
+              top: offsets[start + offset] ?? 0,
               left: 0,
               right: 0,
-              height: rowHeight,
+              height: (offsets[start + offset + 1] ?? 0) - (offsets[start + offset] ?? 0),
             }}
           >
             {renderRow(item, start + offset)}
