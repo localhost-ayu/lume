@@ -6095,8 +6095,8 @@ p {
   opacity: 0.55;
 }
 
-.import-teach {
-  width: min(760px, 92vw);
+.overlay:has(.import-teach) {
+  width: min(760px, calc(100vw - 32px));
 }
 
 .import-badge {
