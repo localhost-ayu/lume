@@ -31,6 +31,7 @@ export type Transaction = {
   notes: string | null;
   source: TransactionSource;
   isTransfer: boolean;
+  excluded: boolean;
   merchantKey: string | null;
   createdAt: string;
   splits: TransactionSplit[];
@@ -70,13 +71,14 @@ type TransactionRow = {
   notes: string | null;
   source: TransactionSource;
   transfer_pair_id: string | null;
+  excluded: number;
   merchant_key: string | null;
   created_at: string;
 };
 
 const columns = `t.id, t.account_id,
   CASE WHEN c.id IS NULL THEN NULL ELSE t.category_id END AS category_id,
-  t.occurred_on, t.amount_cents, t.description, t.notes, t.source, t.transfer_pair_id, t.merchant_key, t.created_at`;
+  t.occurred_on, t.amount_cents, t.description, t.notes, t.source, t.transfer_pair_id, t.excluded, t.merchant_key, t.created_at`;
 
 const fromClause = `FROM transactions t
   LEFT JOIN categories c ON c.id = t.category_id AND c.deleted_at IS NULL
@@ -93,6 +95,7 @@ function toTransaction(row: TransactionRow): Transaction {
     notes: row.notes,
     source: row.source,
     isTransfer: row.transfer_pair_id !== null,
+    excluded: row.excluded === 1,
     merchantKey: row.merchant_key,
     createdAt: row.created_at,
     splits: [],
@@ -285,6 +288,10 @@ export function transactionsRepository({ driver, context, write }: RepositoryDep
         ),
         ...(parts.length > 0 ? updateRow('transactions', id, { category_id: null }, context) : []),
       ]);
+    },
+
+    async setExcluded(id: string, excluded: boolean): Promise<void> {
+      await write(updateRow('transactions', id, { excluded: excluded ? 1 : 0 }, context));
     },
 
     async remove(id: string): Promise<void> {

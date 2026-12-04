@@ -245,6 +245,11 @@ export const migrations: readonly Migration[] = [
     name: 'account include in total',
     statements: [`ALTER TABLE accounts ADD COLUMN include_in_total INTEGER NOT NULL DEFAULT 1`],
   },
+  {
+    version: 11,
+    name: 'transaction excluded from totals',
+    statements: [`ALTER TABLE transactions ADD COLUMN excluded INTEGER NOT NULL DEFAULT 0`],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (

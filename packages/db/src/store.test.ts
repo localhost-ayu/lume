@@ -224,6 +224,15 @@ describe('transactions', () => {
     expect(history[1]?.payload).toMatchObject({ description: 'Jantar' });
   });
 
+  it('takes a transaction out of the totals and back', async () => {
+    const id = await add('2026-12-02', -200);
+    expect((await store.transactions.list())[0]?.excluded).toBe(false);
+    await store.transactions.setExcluded(id, true);
+    expect((await store.transactions.list())[0]?.excluded).toBe(true);
+    await store.transactions.setExcluded(id, false);
+    expect((await store.transactions.list())[0]?.excluded).toBe(false);
+  });
+
   it('tells where a manual transaction came from', async () => {
     const id = await add('2026-12-02', -200);
     expect(await store.transactions.origin(id)).toEqual({
