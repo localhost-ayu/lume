@@ -18,8 +18,8 @@ export function CustomFieldsSection() {
   const [options, setOptions] = useState('');
 
   return (
-    <section>
-      <h2>{t('settings.fields')}</h2>
+    <div className="settings-sub">
+      <h3 className="settings-sub-title">{t('settings.fields')}</h3>
       <p className="muted">{t('settings.fields.hint')}</p>
       {fields.length > 0 && (
         <ul className="list-editor">
@@ -105,6 +105,6 @@ export function CustomFieldsSection() {
           {t('settings.fields.add')}
         </button>
       </form>
-    </section>
+    </div>
   );
 }

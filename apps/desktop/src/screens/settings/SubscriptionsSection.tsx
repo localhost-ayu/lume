@@ -16,8 +16,8 @@ export function SubscriptionsSection() {
   const [rejected, setRejected] = useState(false);
 
   return (
-    <section>
-      <h2>{t('settings.subscriptions')}</h2>
+    <div className="settings-sub">
+      <h3 className="settings-sub-title">{t('settings.subscriptions')}</h3>
       <p className="muted">{t('settings.subscriptions.hint')}</p>
       {custom.length > 0 && (
         <ul className="list-editor">
@@ -95,6 +95,6 @@ export function SubscriptionsSection() {
         </summary>
         <p className="muted">{knownSubscriptions.map((item) => item.name).join(', ')}</p>
       </details>
-    </section>
+    </div>
   );
 }
