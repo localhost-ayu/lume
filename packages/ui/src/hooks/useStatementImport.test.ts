@@ -1,6 +1,6 @@
 import type { Account } from '@lume/db';
 import { describe, expect, it } from 'vitest';
-import { pickAccount } from './useStatementImport';
+import { applyIssueFixes, pickAccount } from './useStatementImport';
 
 function account(id: string, kind: Account['kind'], archivedAt: string | null = null): Account {
   return {
@@ -36,5 +36,35 @@ describe('pickAccount', () => {
 
   it('suggests a new account for card statements without a card account', () => {
     expect(pickAccount(accounts, 'credit_card', 'old-card')).toBeNull();
+  });
+});
+
+describe('applyIssueFixes', () => {
+  const fix = {
+    line: 3,
+    occurredOn: '2026-02-28',
+    amountCents: -100,
+    rawDescription: 'x',
+    externalId: null,
+  };
+  const result = {
+    transactions: [
+      { ...fix, line: 2, occurredOn: '2026-02-01' },
+      { ...fix, line: 5 },
+    ],
+    issues: [
+      { line: 3, reason: 'invalid-date' as const, content: '31/02/2026', fix },
+      { line: 4, reason: 'invalid-amount' as const, content: '' },
+    ],
+  };
+
+  it('moves fixed lines into the transactions, in file order', () => {
+    const applied = applyIssueFixes(result, new Set([3, 4]));
+    expect(applied.transactions.map((row) => row.line)).toEqual([2, 3, 5]);
+    expect(applied.issues.map((issue) => issue.line)).toEqual([4]);
+  });
+
+  it('keeps everything when nothing was fixed', () => {
+    expect(applyIssueFixes(result, new Set())).toEqual(result);
   });
 });
