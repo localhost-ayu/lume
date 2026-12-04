@@ -1,6 +1,7 @@
 export * from './backup';
 export * from './snapshots';
 export * from './driver';
+export * from './errors';
 export * from './migrations';
 export * from './store';
 export * from './sync';
