@@ -24,10 +24,12 @@ type Kind = 'expense' | 'income';
 export function TransactionEditor({
   transaction,
   onClose,
+  onOpenDetail,
   onDelete,
 }: {
   transaction: Transaction;
   onClose: () => void;
+  onOpenDetail: () => void;
   onDelete: () => void;
 }) {
   const { t, settings } = useSettings();
@@ -135,6 +137,9 @@ export function TransactionEditor({
     >
       <div className="editor-head">
         <h2 className="panel-title">{t('editor.title')}</h2>
+        <button className="link-button push" type="button" onClick={onOpenDetail}>
+          {t('editor.openDetail')}
+        </button>
         <button
           className="icon-button"
           type="button"

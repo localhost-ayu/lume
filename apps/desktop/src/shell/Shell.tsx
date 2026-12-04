@@ -14,6 +14,7 @@ import {
   Rules,
   Transfers,
   Backup,
+  TransactionDetail,
   Transactions,
 } from '../screens';
 import { CommandPalette } from './CommandPalette';
@@ -47,15 +48,16 @@ export function Shell() {
   useUpdateCheck();
   const [screen, setScreenState] = useState<Screen>('home');
   const [openTransactionId, setOpenTransactionId] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [transactionsQuery, setTransactionsQuery] = useState('');
   const setScreen = useCallback((next: Screen) => {
     setOpenTransactionId(null);
     setTransactionsQuery('');
     setScreenState(next);
   }, []);
-  const openTransaction = useCallback((id: string) => {
-    setOpenTransactionId(id);
-    setScreenState('transactions');
+  const openDetail = useCallback((id: string) => {
+    setDetailId(id);
+    setScreenState('detail');
   }, []);
   const [reviewBatchId, setReviewBatchId] = useState<string | null>(null);
   const [closeRange, setCloseRange] = useState<DateRange | null>(null);
@@ -171,6 +173,7 @@ export function Shell() {
             initialQuery={transactionsQuery}
             onOpenTags={() => setScreen('tags')}
             onOpenTransfers={() => setScreen('transfers')}
+            onOpenDetail={openDetail}
             onQuickAdd={() => setQuickAddOpen(true)}
             onImport={openImport}
           />
@@ -210,6 +213,17 @@ export function Shell() {
         {screen === 'rules' && <Rules onBack={() => setScreen('home')} />}
         {screen === 'transfers' && <Transfers onBack={() => setScreen('transactions')} />}
         {screen === 'backup' && <Backup onBack={() => setScreen('settings')} />}
+        {screen === 'detail' && detailId && (
+          <TransactionDetail
+            transactionId={detailId}
+            onSelect={setDetailId}
+            onBack={() => {
+              setScreen('transactions');
+              setOpenTransactionId(detailId);
+            }}
+            onSplit={() => setScreen('transfers')}
+          />
+        )}
         {screen === 'settings' && (
           <Settings
             onOpenAccounts={() => setScreen('accounts')}
@@ -258,7 +272,7 @@ export function Shell() {
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         onNavigate={setScreen}
-        onOpenTransaction={openTransaction}
+        onOpenTransaction={openDetail}
         onQuickAdd={() => setQuickAddOpen(true)}
         onImport={openImport}
         onCloseMonth={() => openMonthClose()}
