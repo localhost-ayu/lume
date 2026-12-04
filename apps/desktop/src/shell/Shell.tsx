@@ -10,6 +10,7 @@ import {
   Recurrences,
   Review,
   Settings,
+  Tags,
   Transactions,
 } from '../screens';
 import { CommandPalette } from './CommandPalette';
@@ -43,8 +44,10 @@ export function Shell() {
   useUpdateCheck();
   const [screen, setScreenState] = useState<Screen>('home');
   const [openTransactionId, setOpenTransactionId] = useState<string | null>(null);
+  const [transactionsQuery, setTransactionsQuery] = useState('');
   const setScreen = useCallback((next: Screen) => {
     setOpenTransactionId(null);
+    setTransactionsQuery('');
     setScreenState(next);
   }, []);
   const openTransaction = useCallback((id: string) => {
@@ -160,8 +163,10 @@ export function Shell() {
         )}
         {screen === 'transactions' && (
           <Transactions
-            key={openTransactionId ?? 'list'}
+            key={openTransactionId ?? `list:${transactionsQuery}`}
             initialEditingId={openTransactionId}
+            initialQuery={transactionsQuery}
+            onOpenTags={() => setScreen('tags')}
             onQuickAdd={() => setQuickAddOpen(true)}
             onImport={openImport}
           />
@@ -189,7 +194,21 @@ export function Shell() {
         {screen === 'accounts' && (
           <Accounts onBack={() => setScreen('settings')} onImport={importInto} />
         )}
-        {screen === 'settings' && <Settings onOpenAccounts={() => setScreen('accounts')} />}
+        {screen === 'tags' && (
+          <Tags
+            onBack={() => setScreen('transactions')}
+            onSeeTransactions={(query) => {
+              setScreen('transactions');
+              setTransactionsQuery(query);
+            }}
+          />
+        )}
+        {screen === 'settings' && (
+          <Settings
+            onOpenAccounts={() => setScreen('accounts')}
+            onOpenTags={() => setScreen('tags')}
+          />
+        )}
       </main>
       <input
         ref={fileInputRef}

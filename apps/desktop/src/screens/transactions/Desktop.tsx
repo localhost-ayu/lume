@@ -17,7 +17,7 @@ import {
   type BaseColumn,
   type TransactionColumn,
 } from '@lume/ui';
-import { Plus, Upload } from 'lucide-react';
+import { Hash, Plus, Upload } from 'lucide-react';
 import { useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { customValueToInput, formatDate, shortcutLabel } from '../../format';
 import { useToast } from '../../shell/useToast';
@@ -28,10 +28,14 @@ const rowHeights = { dense: 32, comfortable: 44 } as const;
 
 export function TransactionsDesktop({
   initialEditingId = null,
+  initialQuery = '',
+  onOpenTags,
   onQuickAdd,
   onImport,
 }: {
   initialEditingId?: string | null;
+  initialQuery?: string;
+  onOpenTags: () => void;
   onQuickAdd: () => void;
   onImport: () => void;
 }) {
@@ -47,7 +51,7 @@ export function TransactionsDesktop({
   const { data: fields = [] } = useCustomFields();
   const { data: fieldValues = new Map<string, Record<string, string>>() } = useCustomFieldValues();
   const fieldsById = useMemo(() => new Map(fields.map((field) => [field.id, field])), [fields]);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [selectedId, setSelectedId] = useState<string | null>(initialEditingId);
   const [editingId, setEditingId] = useState<string | null>(initialEditingId);
 
@@ -216,6 +220,10 @@ export function TransactionsDesktop({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
+        <button className="button" type="button" onClick={onOpenTags}>
+          <Hash size={16} aria-hidden="true" />
+          {t('tags.title')}
+        </button>
         <button className="button" type="button" onClick={onImport}>
           <Upload size={16} aria-hidden="true" />
           {t('import.button')}

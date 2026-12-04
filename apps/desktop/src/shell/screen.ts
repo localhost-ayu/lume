@@ -1,5 +1,13 @@
 export type Screen =
-  'home' | 'transactions' | 'inbox' | 'review' | 'settings' | 'close' | 'recurrences' | 'accounts';
+  | 'home'
+  | 'transactions'
+  | 'inbox'
+  | 'review'
+  | 'settings'
+  | 'close'
+  | 'recurrences'
+  | 'accounts'
+  | 'tags';
 
 export type MonthNavigation = {
   range: { start: string; end: string };

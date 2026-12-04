@@ -3759,3 +3759,255 @@ p {
   align-items: center;
   gap: 6px;
 }
+
+/* Tags */
+
+.tag-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--lume-2, var(--color-accent)) 35%, transparent);
+  border-radius: var(--radius-large);
+  background: color-mix(in srgb, var(--lume-2, var(--color-accent)) 8%, transparent);
+  font-size: 14px;
+}
+
+.tag-suggestion svg {
+  flex: none;
+  color: var(--lume-2, var(--color-accent));
+}
+
+.tag-suggestion span {
+  flex: 1 1 260px;
+}
+
+.tags-layout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 28px;
+}
+
+.tags-field-wrap {
+  display: flex;
+  flex: 3 1 560px;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.tag-merging {
+  margin: 0;
+  font-size: 14px;
+}
+
+.tags-field {
+  position: relative;
+  width: 100%;
+}
+
+.tag-bubble {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  aspect-ratio: 1;
+  padding: 6px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  color: var(--color-bg);
+  cursor: pointer;
+  outline-offset: 4px;
+  animation: bubble-bob 6s ease-in-out infinite;
+  transition: transform var(--motion-fast) var(--ease-pop);
+}
+
+.tag-bubble:hover {
+  transform: scale(1.04);
+}
+
+.tag-bubble[aria-pressed='true'] {
+  outline: 2px solid var(--color-text);
+}
+
+.tag-bubble[data-target] {
+  outline: 2px dashed var(--color-warning);
+  animation: bubble-wiggle 0.9s ease-in-out infinite;
+}
+
+.tag-bubble-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--bubble-font);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-bubble-amount {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+@keyframes bubble-bob {
+  50% {
+    translate: 0 -5px;
+  }
+}
+
+@keyframes bubble-wiggle {
+  25% {
+    rotate: -3deg;
+  }
+  75% {
+    rotate: 3deg;
+  }
+}
+
+:root[data-reduce-motion='true'] .tag-bubble {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tag-bubble {
+    animation: none;
+  }
+}
+
+.tag-create {
+  display: flex;
+  gap: 8px;
+  max-width: 360px;
+}
+
+.tag-detail {
+  display: flex;
+  flex: 2 1 360px;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--radius-large) + 8px);
+  background: var(--color-surface);
+}
+
+.tag-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tag-hash {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 800;
+}
+
+.tag-name-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.tag-name-input:focus-visible {
+  border-color: var(--color-accent);
+  outline: none;
+}
+
+.tag-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.tag-total {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.tag-categories,
+.tag-latest {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.tag-categories li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tag-categories li span:nth-child(2) {
+  flex: 1;
+}
+
+.tag-latest {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.tag-latest li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tag-latest li > span:first-child {
+  width: 48px;
+  font-size: 12px;
+}
+
+.tag-latest-bar {
+  flex: none;
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+}
+
+.tag-latest-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tag-actions .link-button {
+  margin-right: auto;
+}
+
+.tag-remove-hint {
+  margin: 0;
+  font-size: 12px;
+}

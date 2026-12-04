@@ -14,7 +14,7 @@ const items = [
 export function Rail({ screen, onNavigate }: { screen: Screen; onNavigate: (s: Screen) => void }) {
   const { t, settings } = useSettings();
   const inboxCount = useInboxCount();
-  const current = screen === 'review' ? 'inbox' : screen;
+  const current = screen === 'review' ? 'inbox' : screen === 'tags' ? 'transactions' : screen;
   return (
     <nav className="rail" aria-label={t('nav.main')}>
       <span className="rail-mark">
