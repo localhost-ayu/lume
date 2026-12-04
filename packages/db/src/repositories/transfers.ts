@@ -16,6 +16,7 @@ export type TransferSide = {
   accountId: string;
   occurredOn: IsoDate;
   description: string;
+  categoryId: string | null;
 };
 
 export type TransferSuggestion = TransferPair & {
@@ -29,6 +30,7 @@ type SideRow = {
   occurred_on: string;
   amount_cents: number;
   description: string;
+  category_id?: string | null;
 };
 
 export type BillPayment = {
@@ -50,6 +52,7 @@ function toSide(row: SideRow): TransferSide {
     accountId: row.account_id,
     occurredOn: row.occurred_on,
     description: row.description,
+    categoryId: row.category_id ?? null,
   };
 }
 
@@ -61,7 +64,7 @@ export function transfersRepository(deps: RepositoryDeps) {
     async suggestions(today: IsoDate): Promise<TransferSuggestion[]> {
       const [rows, dismissed] = await Promise.all([
         driver.select<SideRow>(
-          `SELECT id, account_id, occurred_on, amount_cents, description FROM transactions
+          `SELECT id, account_id, occurred_on, amount_cents, description, category_id FROM transactions
            WHERE deleted_at IS NULL AND transfer_pair_id IS NULL AND occurred_on >= ?`,
           [addDays(today, -lookbackDays)],
         ),
@@ -132,6 +135,15 @@ export function transfersRepository(deps: RepositoryDeps) {
     async dismiss(pair: Pick<TransferPair, 'outgoingId' | 'incomingId'>): Promise<void> {
       const dismissed = (await settings.get<string[]>(dismissedKey)) ?? [];
       await settings.set(dismissedKey, [...dismissed, transferPairKey(pair)]);
+    },
+
+    async undismiss(pair: Pick<TransferPair, 'outgoingId' | 'incomingId'>): Promise<void> {
+      const dismissed = (await settings.get<string[]>(dismissedKey)) ?? [];
+      const key = transferPairKey(pair);
+      await settings.set(
+        dismissedKey,
+        dismissed.filter((item) => item !== key),
+      );
     },
 
     async billPayments(today: IsoDate): Promise<BillPayment[]> {
