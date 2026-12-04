@@ -8,6 +8,7 @@ import {
   Inbox,
   MonthClose,
   Recurrences,
+  Reports,
   Review,
   Settings,
   Tags,
@@ -206,6 +207,9 @@ export function Shell() {
           />
         )}
         {screen === 'recurrences' && <Recurrences onBack={() => setScreen('home')} />}
+        {screen === 'reports' && (
+          <Reports onBack={() => setScreen('home')} onOpenSearch={openSearch} />
+        )}
         {screen === 'accounts' && (
           <Accounts onBack={() => setScreen('settings')} onImport={importInto} />
         )}

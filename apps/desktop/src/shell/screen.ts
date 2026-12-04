@@ -12,7 +12,8 @@ export type Screen =
   | 'transfers'
   | 'backup'
   | 'detail'
-  | 'search';
+  | 'search'
+  | 'reports';
 
 export type MonthNavigation = {
   range: { start: string; end: string };
