@@ -1,6 +1,6 @@
 import { defaultCategories, type CategoryKind } from '@lume/core';
 import type { RepositoryDeps } from '../store';
-import { insertRow, softDeleteRow, updateRow } from '../sync';
+import { insertRow, restoreRow, softDeleteRow, updateRow } from '../sync';
 
 export type Category = {
   id: string;
@@ -103,8 +103,22 @@ export function categoriesRepository({ driver, context, write }: RepositoryDeps)
       await write(updateRow('categories', id, { name: name.trim() }, context));
     },
 
+    async setColor(id: string, color: string | null): Promise<void> {
+      await write(updateRow('categories', id, { color }, context));
+    },
+
+    async reorder(ids: readonly string[]): Promise<void> {
+      await write(
+        ids.flatMap((id, index) => updateRow('categories', id, { sort_order: index }, context)),
+      );
+    },
+
     async remove(id: string): Promise<void> {
       await write(softDeleteRow('categories', id, context));
+    },
+
+    async restore(id: string): Promise<void> {
+      await write(restoreRow('categories', id, context));
     },
   };
 }

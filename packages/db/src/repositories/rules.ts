@@ -11,7 +11,7 @@ import {
 } from '@lume/core';
 import type { SqlValue } from '../driver';
 import type { RepositoryDeps } from '../store';
-import { insertRow, merchantMemoryStatements, softDeleteRow, updateRow } from '../sync';
+import { insertRow, merchantMemoryStatements, restoreRow, softDeleteRow, updateRow } from '../sync';
 import { settingsRepository } from './settings';
 
 const heuristicsKey = 'categorize.heuristics';
@@ -146,6 +146,10 @@ export function rulesRepository(deps: RepositoryDeps) {
 
     async remove(id: string): Promise<void> {
       await write(softDeleteRow('category_rules', id, context));
+    },
+
+    async restore(id: string): Promise<void> {
+      await write(restoreRow('category_rules', id, context));
     },
 
     async remember(merchantKey: string, categoryId: string): Promise<void> {

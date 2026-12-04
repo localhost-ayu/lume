@@ -236,6 +236,16 @@ export function transactionsRepository({ driver, context, write }: RepositoryDep
       await write(statements);
     },
 
+    async setCategories(
+      changes: readonly { id: string; categoryId: string | null }[],
+    ): Promise<void> {
+      await write(
+        changes.flatMap((change) =>
+          updateRow('transactions', change.id, { category_id: change.categoryId }, context),
+        ),
+      );
+    },
+
     async setSplits(id: string, parts: readonly SplitPart[]): Promise<void> {
       const [row] = await driver.select<{ amount_cents: number }>(
         'SELECT amount_cents FROM transactions WHERE id = ? AND deleted_at IS NULL',
