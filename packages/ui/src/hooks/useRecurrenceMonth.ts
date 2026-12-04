@@ -99,7 +99,13 @@ export function useRecurrenceMonth(today: string = toIsoDate(new Date())) {
           transactionId,
         );
       },
-      edit: async (recurrence: Recurrence, amountCents: Cents, day: number | null) => {
+      edit: async (
+        recurrence: Recurrence,
+        { name, amountCents, day }: { name: string; amountCents: Cents; day: number | null },
+      ) => {
+        if (name.trim() && name.trim() !== recurrence.description) {
+          await store.recurrences.rename(recurrence.id, name);
+        }
         if (amountCents !== recurrence.expectedAmountCents) {
           await store.recurrences.setAmount(recurrence.id, amountCents);
         }
