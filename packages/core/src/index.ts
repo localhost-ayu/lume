@@ -16,6 +16,7 @@ export * from './monthSummary';
 export * from './quickAdd';
 export * from './splits';
 export * from './subscriptions';
+export * from './tagStories';
 export * from './recurrence';
 export * from './text';
 export * from './transfers';
