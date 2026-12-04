@@ -22,6 +22,7 @@ export type ThemePreset = {
   colors: ThemeColors;
   categoryColors: readonly string[];
   glow: string;
+  accent2?: string;
   font?: ThemeFont;
   radius?: ThemeRadius;
   custom?: boolean;
@@ -32,6 +33,7 @@ export const themePresets: readonly ThemePreset[] = [
     id: 'algodao',
     name: 'Algodão',
     scheme: 'light',
+    accent2: '#9984F0',
     colors: {
       background: '#F7F0F5',
       surface: '#FFFFFF',
@@ -63,6 +65,7 @@ export const themePresets: readonly ThemePreset[] = [
     id: 'penumbra',
     name: 'Penumbra',
     scheme: 'dark',
+    accent2: '#B7A6FF',
     colors: {
       background: '#0E0C12',
       surface: '#18141E',

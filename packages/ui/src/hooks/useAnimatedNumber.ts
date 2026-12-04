@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-const durationMs = 420;
+const durationMs = 600;
 
 function easeOut(progress: number): number {
   return 1 - (1 - progress) ** 3;

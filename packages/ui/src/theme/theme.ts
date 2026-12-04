@@ -89,6 +89,7 @@ export function themeVariables(
     '--color-text': colors.text,
     '--color-text-muted': colors.textMuted,
     '--color-accent': colors.accent,
+    '--lume-2': preset.accent2 ?? categoryColor(preset, 1),
     '--color-on-accent': colors.onAccent,
     '--color-positive': colors.positive,
     '--color-danger': colors.danger,
