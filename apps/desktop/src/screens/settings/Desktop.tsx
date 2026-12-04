@@ -23,7 +23,6 @@ import { ShortcutsSection } from './ShortcutsSection';
 import { HeuristicsSection } from './HeuristicsSection';
 import { RulesSection } from './RulesSection';
 import { SubscriptionsSection } from './SubscriptionsSection';
-import { TagsSection } from './TagsSection';
 import { ThemeEditorSection } from './ThemeEditor';
 
 const modes: ThemeMode[] = ['system', 'light', 'dark'];
@@ -66,7 +65,13 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function SettingsDesktop({ onOpenAccounts }: { onOpenAccounts: () => void }) {
+export function SettingsDesktop({
+  onOpenAccounts,
+  onOpenTags,
+}: {
+  onOpenAccounts: () => void;
+  onOpenTags: () => void;
+}) {
   const { t, settings, update } = useSettings();
   const theme = settings.theme;
 
@@ -235,7 +240,14 @@ export function SettingsDesktop({ onOpenAccounts }: { onOpenAccounts: () => void
           </Row>
         </section>
         <CategoriesSection />
-        <TagsSection />
+        <section>
+          <h2>{t('settings.tags')}</h2>
+          <Row label={t('settings.tagsLink')}>
+            <button className="button" type="button" onClick={onOpenTags}>
+              {t('settings.openTags')}
+            </button>
+          </Row>
+        </section>
         <CustomFieldsSection />
         <ColumnsSection />
         <RulesSection />
