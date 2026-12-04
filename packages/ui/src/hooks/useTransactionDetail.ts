@@ -136,6 +136,14 @@ export function useTransactionDetail(id: string) {
     [store, transaction?.merchantKey],
   );
 
+  const toggleExcluded = useCallback(async (): Promise<Undo> => {
+    const excluded = transaction?.excluded ?? false;
+    await store.transactions.setExcluded(id, !excluded);
+    return async () => {
+      await store.transactions.setExcluded(id, excluded);
+    };
+  }, [id, store, transaction?.excluded]);
+
   const remove = useCallback(async (): Promise<Undo> => {
     await store.transactions.remove(id);
     return async () => {
@@ -163,6 +171,7 @@ export function useTransactionDetail(id: string) {
     setNote: (notes: string) => patch({ notes: notes || null }),
     setTags,
     createRule,
+    toggleExcluded,
     remove,
   };
 }
