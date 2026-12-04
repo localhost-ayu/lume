@@ -5,7 +5,7 @@ export const ptBR = {
 
   'nav.home': 'Início',
   'nav.transactions': 'Transações',
-  'nav.settings': 'Ajustes',
+  'nav.settings': 'Configurações',
   'nav.main': 'Navegação principal',
 
   'category.food': 'Alimentação',
@@ -31,7 +31,7 @@ export const ptBR = {
 
   'onboarding.step': 'Passo {current} de {total}',
   'onboarding.theme.title': 'Escolha como o Lume vai parecer',
-  'onboarding.theme.body': 'Dá para trocar a qualquer momento em Ajustes.',
+  'onboarding.theme.body': 'Dá para trocar a qualquer momento em Configurações.',
   'onboarding.theme.glow': 'Com brilho',
   'onboarding.account.title': 'Onde fica o seu dinheiro?',
   'onboarding.account.body': 'Comece com uma conta. Cartões e outras contas podem entrar depois.',
@@ -92,7 +92,7 @@ export const ptBR = {
   'quickAdd.save': 'Adicionar',
   'quickAdd.missingAmount': 'Faltou o valor. Exemplo: 32,90 ifood',
   'quickAdd.suggested': 'sugerida por "{keyword}"',
-  'quickAdd.noAccount': 'Crie uma conta em Ajustes antes de lançar.',
+  'quickAdd.noAccount': 'Crie uma conta em Configurações antes de lançar.',
   'quickAdd.added': 'Adicionado: {description}',
 
   'toast.deleted': 'Transação excluída',
@@ -106,7 +106,7 @@ export const ptBR = {
   'command.quickAdd': 'Adicionar transação',
   'command.goHome': 'Ir para Início',
   'command.goTransactions': 'Ir para Transações',
-  'command.goSettings': 'Ir para Ajustes',
+  'command.goSettings': 'Ir para Configurações',
   'command.theme': 'Usar o tema {name}',
   'command.toggleGlow': 'Ligar ou desligar o brilho',
   'command.toggleDensity': 'Alternar densidade',
