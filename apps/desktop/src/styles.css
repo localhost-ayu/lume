@@ -113,8 +113,8 @@ body {
 [data-backdrop='photo'] {
   --backdrop:
     linear-gradient(
-      color-mix(in srgb, var(--color-bg) 72%, transparent),
-      color-mix(in srgb, var(--color-bg) 72%, transparent)
+      color-mix(in srgb, var(--color-bg) var(--photo-veil, 72%), transparent),
+      color-mix(in srgb, var(--color-bg) var(--photo-veil, 72%), transparent)
     ),
     var(--backdrop-photo, none) center / cover, var(--color-bg);
 }
@@ -361,7 +361,7 @@ p {
 
 .app {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: 76px minmax(0, 1fr);
   height: 100vh;
 }
 
@@ -369,14 +369,24 @@ p {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 16px 0;
-  border-right: 1px solid var(--color-border);
+  gap: 8px;
+  position: relative;
+  z-index: 20;
+  padding: 22px 0;
+  border-right: 1px solid var(--panel-border);
+  user-select: none;
 }
 
 .rail-mark {
   display: inline-grid;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
+}
+
+.rail-mark-photo {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  object-fit: cover;
 }
 
 .moon-mark-halo {
@@ -389,27 +399,57 @@ p {
 }
 
 .rail-link {
+  position: relative;
   display: grid;
-  justify-items: center;
-  gap: 2px;
-  width: 60px;
-  padding: 8px 0 6px;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-small);
+  border-radius: 14px;
   background: transparent;
   cursor: pointer;
-  font-size: 11px;
-  font-weight: 600;
   color: var(--color-text-muted);
+  transition:
+    background var(--motion-fast),
+    color var(--motion-fast);
 }
 
 .rail-link:hover {
+  background: color-mix(in srgb, var(--color-text) 4%, transparent);
   color: var(--color-text);
 }
 
 .rail-link[aria-current='page'] {
+  background: color-mix(in srgb, var(--color-text) 8%, transparent);
+  color: var(--color-text);
+}
+
+.rail-tip {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 10px);
+  z-index: 30;
+  padding: 6px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
   background: var(--color-surface);
   color: var(--color-text);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-4px, -50%);
+  transition:
+    opacity var(--motion-fast),
+    transform var(--motion-fast);
+}
+
+.rail-link:hover .rail-tip,
+.rail-link:focus-visible .rail-tip {
+  opacity: 1;
+  transform: translate(0, -50%);
 }
 
 .rail-spacer {
@@ -1160,15 +1200,10 @@ p {
 
 /* Rail badge */
 
-.rail-icon {
-  position: relative;
-  display: inline-grid;
-}
-
 .rail-badge {
   position: absolute;
-  top: -6px;
-  left: 12px;
+  top: 6px;
+  right: 2px;
   min-width: 18px;
   height: 16px;
   padding: 0 4px;
@@ -3276,8 +3311,16 @@ p {
   list-style: none;
 }
 
+.rec-list li {
+  transition: background var(--motion-fast);
+}
+
 .rec-list li + li {
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid color-mix(in srgb, var(--color-text) 7%, transparent);
+}
+
+.rec-list li[data-open] {
+  background: color-mix(in srgb, var(--color-text) 6%, transparent);
 }
 
 .rec-row {
@@ -3294,9 +3337,12 @@ p {
   transition: background var(--motion-fast);
 }
 
-.rec-row:hover,
-.rec-row[aria-pressed='true'] {
-  background: var(--color-surface-raised);
+.rec-row:hover {
+  background: color-mix(in srgb, var(--color-text) 4%, transparent);
+}
+
+.rec-row[aria-pressed='true']:hover {
+  background: transparent;
 }
 
 .rec-day {
@@ -3393,6 +3439,14 @@ p {
 
 .rec-edit .input {
   width: 140px;
+}
+
+.rec-edit-name {
+  flex: 1 1 100%;
+}
+
+.rec-edit-name .input {
+  width: 100%;
 }
 
 .rec-edit .rec-actions {
@@ -7071,20 +7125,26 @@ p {
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 28px;
+  container-type: inline-size;
 }
 
 .profile-preview-wrap {
-  position: sticky;
-  top: 20px;
   flex: 999 1 640px;
   min-width: 0;
+}
+
+@container (min-width: 1068px) {
+  .profile-preview-wrap {
+    position: sticky;
+    top: 20px;
+  }
 }
 
 .profile-preview {
   position: relative;
   height: 640px;
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--panel-border);
   border-radius: 32px;
   background: var(--backdrop);
   transition: background 0.5s;
@@ -7364,6 +7424,52 @@ p {
   background: var(--backdrop);
   color: var(--color-text);
   font-size: 12px;
+}
+
+.profile-focus {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.profile-focus input {
+  width: 100%;
+  accent-color: var(--color-accent);
+}
+
+.profile-mark {
+  display: grid;
+  gap: 8px;
+}
+
+.profile-mark-options {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-mark-options [role='radio'] {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.profile-mark-options [role='radio'][aria-checked='true'] {
+  border-color: var(--color-text);
+  outline: 1px solid var(--color-text);
+}
+
+.profile-mark-options img {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  object-fit: cover;
 }
 
 .profile-photo-actions {

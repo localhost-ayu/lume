@@ -21,6 +21,8 @@ type Props = {
 };
 
 const dotRadius = 41.5;
+const ringStep = 8;
+const minimumGapDays = 1.4;
 const labelRadius = 47;
 
 function polar(fraction: number, radius: number): CSSProperties {
@@ -29,6 +31,20 @@ function polar(fraction: number, radius: number): CSSProperties {
     left: `${50 + radius * Math.cos(angle)}%`,
     top: `${50 + radius * Math.sin(angle)}%`,
   };
+}
+
+function placeOnRings(dots: DialDot[], totalDays: number): Map<string, number> {
+  const lastDayOnRing: number[] = [];
+  const rings = new Map<string, number>();
+  for (const dot of [...dots].sort((a, b) => a.dayIndex - b.dayIndex)) {
+    const free = lastDayOnRing.findIndex(
+      (day) => Math.min(dot.dayIndex - day, totalDays - (dot.dayIndex - day)) >= minimumGapDays,
+    );
+    const ring = free === -1 ? lastDayOnRing.length : free;
+    lastDayOnRing[ring] = dot.dayIndex;
+    rings.set(dot.id, ring);
+  }
+  return rings;
 }
 
 export function RecurrenceDial({
@@ -42,7 +58,7 @@ export function RecurrenceDial({
 }: Props) {
   const fraction = (dayIndex: number) => dayIndex / totalDays;
   const progress = todayIndex === null ? 0 : Math.round(fraction(todayIndex) * 360);
-  const stacked = new Map<number, number>();
+  const ringOf = placeOnRings(dots, totalDays);
   return (
     <div className="dial">
       <div
@@ -74,8 +90,6 @@ export function RecurrenceDial({
       ))}
       <div className="dial-center">{children}</div>
       {dots.map((dot) => {
-        const offset = stacked.get(dot.dayIndex) ?? 0;
-        stacked.set(dot.dayIndex, offset + 1);
         return (
           <button
             key={dot.id}
@@ -85,7 +99,7 @@ export function RecurrenceDial({
             aria-label={dot.label}
             aria-pressed={dot.id === selectedId}
             onClick={() => onPick(dot.id)}
-            style={polar(fraction(dot.dayIndex + offset * 0.6), dotRadius)}
+            style={polar(fraction(dot.dayIndex), dotRadius - (ringOf.get(dot.id) ?? 0) * ringStep)}
           >
             {dot.initial}
           </button>

@@ -1,4 +1,10 @@
-import { isMotionReduced, resolvePreset, themeVariables, type ThemeSettings } from '@lume/ui';
+import {
+  isMotionReduced,
+  photoVeilPercent,
+  resolvePreset,
+  themeVariables,
+  type ThemeSettings,
+} from '@lume/ui';
 
 const cacheKey = 'lume:theme-vars';
 
@@ -25,8 +31,10 @@ export function applyTheme(
   root.dataset.backdrop = settings.backdrop;
   if (settings.backdrop === 'photo' && settings.backdropPhoto) {
     root.style.setProperty('--backdrop-photo', `url("${settings.backdropPhoto}")`);
+    root.style.setProperty('--photo-veil', `${photoVeilPercent(settings.backdropFocus)}%`);
   } else {
     root.style.removeProperty('--backdrop-photo');
+    root.style.removeProperty('--photo-veil');
   }
   try {
     localStorage.setItem(cacheKey, JSON.stringify(variables));
