@@ -2,6 +2,29 @@
 
 All notable changes to Lume are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-04
+
+New look from the design boards and a dedicated screen for every part of the app.
+
+### Added
+
+- Visual foundation from the design boards: new surfaces, type scale and navigation rail.
+- Home rebuilt around the month flow, with the open card statement and the inbox side by side.
+- Screens for recurrences, accounts, tags, categories and rules, transfers and splits, and backup and export.
+- Backup timeline with rotation, comparison between snapshots and a copy of the database file.
+- Transaction detail with history of changes, merchant memory and quick category switch.
+- Search with filters, amount histogram and saved searches; suggests a corrected query when nothing is found.
+- Take a transaction out of the month totals without deleting it.
+- Teach Lume an unknown CSV format once and have it recognized from then on.
+- Warning when the same statement file is imported again.
+- Lines that failed to import are listed, with a suggested fix for impossible dates.
+- A failed import save explains the cause, keeps the review intact and offers a retry.
+- First-use state on the transactions screen and a loading skeleton on the home screen.
+
+### Fixed
+
+- Onboarding no longer says that statement import is coming in a later version.
+
 ## [0.4.0] - 2026-12-03
 
 Moon identity, cards and a smarter review.
