@@ -6,6 +6,7 @@ import {
   Ellipsis,
   Gamepad2,
   Heart,
+  Landmark,
   House,
   Laptop,
   PiggyBank,
@@ -35,6 +36,7 @@ const icons: Record<string, LucideIcon> = {
   credit_card: CreditCard,
   cash: Banknote,
   savings: PiggyBank,
+  bank: Landmark,
 };
 
 export function Icon({ name, size = 16 }: { name: string | null; size?: number }) {
