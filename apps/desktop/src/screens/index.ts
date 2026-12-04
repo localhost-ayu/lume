@@ -1,3 +1,4 @@
+export { AccountsDesktop as Accounts } from './accounts/Desktop';
 export { DashboardDesktop as Dashboard } from './dashboard/Desktop';
 export { MonthCloseDesktop as MonthClose } from './close/Desktop';
 export { InboxDesktop as Inbox } from './inbox/Desktop';

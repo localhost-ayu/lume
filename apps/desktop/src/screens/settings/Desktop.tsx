@@ -1,12 +1,10 @@
 import type { CategoryKind } from '@lume/core';
-import type { AccountKind } from '@lume/db';
 import {
   glassBlurRange,
   glassOpacityRange,
   Icon,
   locales,
   themePresets,
-  useAccounts,
   useCategoryLookup,
   useSettings,
   useStore,
@@ -14,11 +12,9 @@ import {
   type ThemeMode,
 } from '@lume/ui';
 import { Trash2 } from 'lucide-react';
-import { Fragment, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ThemePicker } from '../ThemePicker';
-import { CardDetailsFields } from './CardDetailsFields';
 import { ColumnsSection } from './ColumnsSection';
-import { OpeningBalanceField } from './OpeningBalanceField';
 import { CustomFieldsSection } from './CustomFieldsSection';
 import { DataSection } from './DataSection';
 import { ProfileSection } from './ProfileSection';
@@ -70,7 +66,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function SettingsDesktop() {
+export function SettingsDesktop({ onOpenAccounts }: { onOpenAccounts: () => void }) {
   const { t, settings, update } = useSettings();
   const theme = settings.theme;
 
@@ -230,7 +226,14 @@ export function SettingsDesktop() {
           </Row>
         </section>
 
-        <AccountsSection />
+        <section>
+          <h2>{t('settings.accounts')}</h2>
+          <Row label={t('settings.accountsLink')}>
+            <button className="button" type="button" onClick={onOpenAccounts}>
+              {t('settings.openAccounts')}
+            </button>
+          </Row>
+        </section>
         <CategoriesSection />
         <TagsSection />
         <CustomFieldsSection />
@@ -305,86 +308,6 @@ function RenameInput({
         }
       }}
     />
-  );
-}
-
-function AccountsSection() {
-  const { t } = useSettings();
-  const store = useStore();
-  const { data: accounts = [] } = useAccounts(true);
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState<AccountKind>('checking');
-
-  return (
-    <section>
-      <h2>{t('settings.accounts')}</h2>
-      <ul className="list-editor">
-        {accounts.map((account) => (
-          <Fragment key={account.id}>
-            <li>
-              <Icon name={account.kind} />
-              <RenameInput
-                value={account.name}
-                label={t('settings.rename', { name: account.name })}
-                onRename={(next) => void store.accounts.rename(account.id, next)}
-              />
-              <span className="muted">
-                {account.archivedAt ? t('settings.archived') : t(`account.kind.${account.kind}`)}
-              </span>
-              <button
-                className="button"
-                data-variant="ghost"
-                type="button"
-                onClick={() => void store.accounts.setArchived(account.id, !account.archivedAt)}
-              >
-                {account.archivedAt ? t('settings.unarchive') : t('settings.archive')}
-              </button>
-            </li>
-            {!account.archivedAt && (
-              <li className="list-editor-detail">
-                {account.kind === 'credit_card' ? (
-                  <CardDetailsFields account={account} />
-                ) : (
-                  <OpeningBalanceField account={account} />
-                )}
-              </li>
-            )}
-          </Fragment>
-        ))}
-      </ul>
-      <form
-        className="inline-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (name.trim()) {
-            void store.accounts.create({ name, kind }).then(() => setName(''));
-          }
-        }}
-      >
-        <input
-          className="input"
-          aria-label={t('onboarding.account.name')}
-          placeholder={t('onboarding.account.name')}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <select
-          className="select"
-          aria-label={t('onboarding.account.kind')}
-          value={kind}
-          onChange={(event) => setKind(event.target.value as AccountKind)}
-        >
-          {(['checking', 'credit_card', 'cash', 'savings'] as const).map((option) => (
-            <option key={option} value={option}>
-              {t(`account.kind.${option}`)}
-            </option>
-          ))}
-        </select>
-        <button className="button" type="submit">
-          {t('settings.addAccount')}
-        </button>
-      </form>
-    </section>
   );
 }
 

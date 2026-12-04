@@ -41,7 +41,7 @@ export function Rail({ screen, onNavigate }: { screen: Screen; onNavigate: (s: S
       <button
         type="button"
         className="rail-link"
-        aria-current={screen === 'settings' ? 'page' : undefined}
+        aria-current={screen === 'settings' || screen === 'accounts' ? 'page' : undefined}
         onClick={() => onNavigate('settings')}
       >
         <Settings size={20} strokeWidth={1.75} aria-hidden="true" />
