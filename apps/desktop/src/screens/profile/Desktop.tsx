@@ -17,7 +17,7 @@ import {
   withBackdrop,
   type Backdrop,
 } from '@lume/ui';
-import { ImagePlus, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { blurPhoto } from '../../data/blurPhoto';
 import { formatMonthName } from '../../format';
@@ -274,7 +274,6 @@ export function ProfileDesktop({
                 type="button"
                 onClick={() => fileRef.current?.click()}
               >
-                <ImagePlus size={16} aria-hidden="true" />
                 {theme.backdropPhoto ? t('profile.photo.change') : t('profile.photo.use')}
               </button>
               {theme.backdropPhoto && (

@@ -39,7 +39,7 @@ export const defaultThemeSettings: ThemeSettings = {
   motion: 'system',
   backdrop: 'orb',
   backdropPhoto: null,
-  glass: false,
+  glass: true,
   glassOpacity: 62,
   glassBlur: 18,
   customThemes: [],
