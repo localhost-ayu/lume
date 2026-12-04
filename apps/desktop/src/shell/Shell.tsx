@@ -2,7 +2,15 @@ import { toIsoDate, type DateRange } from '@lume/core';
 import { matchShortcut, previousFinancialMonth, useMonthNavigation, useSettings } from '@lume/ui';
 import { Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
-import { Dashboard, Inbox, MonthClose, Review, Settings, Transactions } from '../screens';
+import {
+  Dashboard,
+  Inbox,
+  MonthClose,
+  Recurrences,
+  Review,
+  Settings,
+  Transactions,
+} from '../screens';
 import { CommandPalette } from './CommandPalette';
 import { ImportDialog, type PickedFile } from './ImportDialog';
 import { QuickAdd } from './QuickAdd';
@@ -173,6 +181,7 @@ export function Shell() {
             onBack={() => setScreen('inbox')}
           />
         )}
+        {screen === 'recurrences' && <Recurrences onBack={() => setScreen('home')} />}
         {screen === 'settings' && <Settings />}
       </main>
       <input

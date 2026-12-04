@@ -22,7 +22,6 @@ import { OpeningBalanceField } from './OpeningBalanceField';
 import { CustomFieldsSection } from './CustomFieldsSection';
 import { DataSection } from './DataSection';
 import { ProfileSection } from './ProfileSection';
-import { RecurrencesSection } from './RecurrencesSection';
 import { SecuritySection } from './SecuritySection';
 import { ShortcutsSection } from './ShortcutsSection';
 import { HeuristicsSection } from './HeuristicsSection';
@@ -238,7 +237,6 @@ export function SettingsDesktop() {
         <ColumnsSection />
         <RulesSection />
         <HeuristicsSection />
-        <RecurrencesSection />
         <SubscriptionsSection />
         <SecuritySection />
         <DataSection />
