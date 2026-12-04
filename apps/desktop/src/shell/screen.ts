@@ -10,7 +10,8 @@ export type Screen =
   | 'tags'
   | 'rules'
   | 'transfers'
-  | 'backup';
+  | 'backup'
+  | 'detail';
 
 export type MonthNavigation = {
   range: { start: string; end: string };

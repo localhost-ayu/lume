@@ -31,6 +31,7 @@ export function TransactionsDesktop({
   initialQuery = '',
   onOpenTags,
   onOpenTransfers,
+  onOpenDetail,
   onQuickAdd,
   onImport,
 }: {
@@ -38,6 +39,7 @@ export function TransactionsDesktop({
   initialQuery?: string;
   onOpenTags: () => void;
   onOpenTransfers: () => void;
+  onOpenDetail: (id: string) => void;
   onQuickAdd: () => void;
   onImport: () => void;
 }) {
@@ -104,6 +106,9 @@ export function TransactionsDesktop({
       move(selectedIndex + 1);
     } else if (event.key === 'ArrowUp') {
       move(selectedIndex <= 0 ? 0 : selectedIndex - 1);
+    } else if (event.key === 'Enter' && event.shiftKey && current) {
+      event.preventDefault();
+      onOpenDetail(current.id);
     } else if (event.key === 'Enter' && current) {
       event.preventDefault();
       setEditingId(current.id);
@@ -295,6 +300,7 @@ export function TransactionsDesktop({
             key={editing.id}
             transaction={editing}
             onClose={() => setEditingId(null)}
+            onOpenDetail={() => onOpenDetail(editing.id)}
             onDelete={() => void remove(editing)}
           />
         )}
