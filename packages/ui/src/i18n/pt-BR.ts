@@ -39,7 +39,7 @@ export const ptBR = {
   'onboarding.account.kind': 'Tipo',
   'onboarding.ready.title': 'Tudo pronto',
   'onboarding.ready.body':
-    'Para lançar um gasto, aperte Ctrl+N e escreva algo como "32,90 ifood". A importação de extratos chega na próxima versão.',
+    'Para lançar um gasto, aperte Ctrl+N e escreva algo como "32,90 ifood". Para trazer um extrato, use Importar extrato na tela de transações.',
   'onboarding.next': 'Continuar',
   'onboarding.back': 'Voltar',
   'onboarding.finish': 'Abrir o Lume',
@@ -673,7 +673,7 @@ export const ptBR = {
   'home.upcoming.empty': 'Nada previsto. Quando algo se repetir, o Lume avisa aqui.',
   'home.recent.empty': 'Nenhuma transação neste mês.',
   'search.didYouMean': 'Você quis dizer',
-  'search.suggestionCount': '{count} encontradas',
+  'search.suggestionCount': 'resultados: {count}',
   'home.loading': 'Abrindo o mês',
   'transactions.empty.drop': 'Solte um CSV ou OFX aqui, ou clique para escolher',
   'transactions.empty.manual': 'Adicionar à mão',

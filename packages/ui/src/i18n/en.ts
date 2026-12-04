@@ -41,7 +41,7 @@ export const en: Record<MessageKey, string> = {
   'onboarding.account.kind': 'Type',
   'onboarding.ready.title': 'All set',
   'onboarding.ready.body':
-    'To add an expense, press Ctrl+N and type something like "32.90 lunch". Statement import arrives in the next version.',
+    'To add an expense, press Ctrl+N and type something like "32.90 lunch". To bring in a statement, use Import statement on the transactions screen.',
   'onboarding.next': 'Continue',
   'onboarding.back': 'Back',
   'onboarding.finish': 'Open Lume',
@@ -676,7 +676,7 @@ export const en: Record<MessageKey, string> = {
   'home.upcoming.empty': 'Nothing expected. When something repeats, Lume tells you here.',
   'home.recent.empty': 'No transactions this month.',
   'search.didYouMean': 'Did you mean',
-  'search.suggestionCount': '{count} found',
+  'search.suggestionCount': 'results: {count}',
   'home.loading': 'Opening the month',
   'transactions.empty.drop': 'Drop a CSV or OFX here, or click to choose',
   'transactions.empty.manual': 'Add by hand',
