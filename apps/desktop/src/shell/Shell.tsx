@@ -279,6 +279,7 @@ export function Shell() {
           key={pickedFile.id}
           file={pickedFile}
           onClose={closeImport}
+          onSeeTransactions={() => setScreen('transactions')}
           onStaged={openReview}
         />
       )}

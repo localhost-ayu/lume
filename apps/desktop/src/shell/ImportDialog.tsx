@@ -1,13 +1,21 @@
+import { createUlid } from '@lume/core';
 import type { AccountKind } from '@lume/db';
 import {
   acceptedFormats,
+  applyIssueFixes,
+  nextRole,
+  rolesComplete,
+  type ColumnRole,
+  type CsvSketch,
+  type ParseIssue,
   useAccounts,
   useSettings,
   useStatementImport,
   useStore,
   type PreparedImport,
+  type TriedParser,
 } from '@lume/ui';
-import { FileText, TriangleAlert } from 'lucide-react';
+import { Check, CircleMinus, FileText } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatDate } from '../format';
 import { Overlay } from './Overlay';
@@ -17,19 +25,34 @@ export type PickedFile = { id: number; name: string; bytes: Uint8Array; accountI
 
 const newAccount = '__new__';
 
+type Stage =
+  | { kind: 'reading' }
+  | { kind: 'teach'; sketch: CsvSketch; tried: TriedParser[] }
+  | { kind: 'repeated'; prepared: PreparedImport }
+  | { kind: 'ready'; prepared: PreparedImport };
+
+function formatBytes(bytes: number, locale: string): string {
+  return bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024)).toLocaleString(locale)} KB`
+    : `${(bytes / 1024 / 1024).toLocaleString(locale, { maximumFractionDigits: 1 })} MB`;
+}
+
 export function ImportDialog({
   file,
   onClose,
   onStaged,
+  onSeeTransactions,
 }: {
   file: PickedFile;
   onClose: () => void;
   onStaged: (batchId: string) => void;
+  onSeeTransactions: () => void;
 }) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const { prepare } = useStatementImport();
-  const [prepared, setPrepared] = useState<PreparedImport | null>(null);
+  const [stage, setStage] = useState<Stage>({ kind: 'reading' });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -39,7 +62,12 @@ export function ImportDialog({
           return;
         }
         if (result.ok) {
-          setPrepared(result.prepared);
+          setStage({
+            kind: result.prepared.alreadyImported ? 'repeated' : 'ready',
+            prepared: result.prepared,
+          });
+        } else if (result.reason === 'unknown-format' && result.sketch) {
+          setStage({ kind: 'teach', sketch: result.sketch, tried: result.tried });
         } else {
           toast({
             message:
@@ -60,16 +88,35 @@ export function ImportDialog({
     return () => {
       active = false;
     };
-  }, [file, prepare, toast, t, onClose]);
+  }, [attempt, file, prepare, toast, t, onClose]);
 
   return (
-    <Overlay open={prepared !== null} onClose={onClose} label={t('import.dialog.title')}>
-      {prepared && (
+    <Overlay open={stage.kind !== 'reading'} onClose={onClose} label={t('import.dialog.title')}>
+      {stage.kind === 'teach' && (
+        <TeachFormat
+          fileName={file.name}
+          size={formatBytes(file.bytes.length, settings.locale)}
+          sketch={stage.sketch}
+          tried={stage.tried}
+          onClose={onClose}
+          onTaught={() => setAttempt((current) => current + 1)}
+        />
+      )}
+      {stage.kind === 'repeated' && (
+        <RepeatedFile
+          prepared={stage.prepared}
+          onSee={() => {
+            onClose();
+            onSeeTransactions();
+          }}
+          onContinue={() => setStage({ kind: 'ready', prepared: stage.prepared })}
+        />
+      )}
+      {stage.kind === 'ready' && (
         <ImportForm
-          key={prepared.fileHash}
-          prepared={prepared}
+          key={stage.prepared.fileHash}
+          prepared={stage.prepared}
           initialAccountId={file.accountId}
-          locale={settings.locale}
           onClose={onClose}
           onStaged={onStaged}
         />
@@ -78,16 +125,245 @@ export function ImportDialog({
   );
 }
 
+function TeachFormat({
+  fileName,
+  size,
+  sketch,
+  tried,
+  onClose,
+  onTaught,
+}: {
+  fileName: string;
+  size: string;
+  sketch: CsvSketch;
+  tried: TriedParser[];
+  onClose: () => void;
+  onTaught: () => void;
+}) {
+  const { t } = useSettings();
+  const { teach } = useStatementImport();
+  const [mapping, setMapping] = useState(false);
+  const [roles, setRoles] = useState<ColumnRole[]>(sketch.columns.map((column) => column.guess));
+  const [name, setName] = useState(fileName.replace(/\.[^.]+$/, ''));
+  const [accountKind, setAccountKind] = useState<'checking' | 'credit_card'>('checking');
+  const ready = rolesComplete(roles) && name.trim() !== '';
+
+  async function save() {
+    if (!ready) {
+      return;
+    }
+    await teach({
+      id: createUlid(),
+      name: name.trim(),
+      header: sketch.header,
+      delimiter: sketch.delimiter,
+      roles,
+      accountKind,
+    });
+    onTaught();
+  }
+
+  return (
+    <form
+      className="dialog import-dialog import-teach"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <div className="import-file">
+        <span className="import-badge tabular">CSV</span>
+        <div>
+          <strong>{fileName}</strong>
+          <p className="muted tabular">
+            {t('import.teach.meta', {
+              size,
+              count: sketch.rowCount,
+              delimiter: sketch.delimiter,
+            })}
+          </p>
+        </div>
+      </div>
+      <h2 className="import-state-title">{t('import.teach.title')}</h2>
+      <div className="import-teach-columns">
+        <div className="import-teach-group">
+          <p className="detail-label">{t('import.teach.tried')}</p>
+          {tried.map((item) => (
+            <div key={item.label} className="import-tried">
+              <CircleMinus size={16} aria-hidden="true" />
+              <div>
+                <p>{item.label}</p>
+                <p className="muted">{t(`import.teach.why.${item.kind}`)}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="import-teach-group">
+          <p className="detail-label">{t('import.teach.found')}</p>
+          {sketch.columns.map((column, index) => {
+            const role = roles[index] ?? 'ignore';
+            return (
+              <button
+                key={`${column.name}-${index}`}
+                type="button"
+                className="import-column"
+                data-role={mapping ? role : undefined}
+                aria-label={
+                  mapping
+                    ? t('import.teach.columnRole', {
+                        name: column.name,
+                        role: t(`import.role.${role}`),
+                      })
+                    : column.name
+                }
+                onClick={() => mapping && setRoles(nextRole(roles, index))}
+              >
+                <span className="tabular">{column.name}</span>
+                <span className="muted">{column.sample}</span>
+                {mapping && <span className="import-role">{t(`import.role.${role}`)}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {mapping && (
+        <div className="import-teach-save">
+          <label className="field">
+            <span>{t('import.teach.name')}</span>
+            <input
+              className="input"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>{t('import.teach.kind')}</span>
+            <select
+              className="input"
+              value={accountKind}
+              onChange={(event) => setAccountKind(event.target.value as typeof accountKind)}
+            >
+              <option value="checking">{t('account.kind.checking')}</option>
+              <option value="credit_card">{t('account.kind.credit_card')}</option>
+            </select>
+          </label>
+        </div>
+      )}
+      <div className="dialog-actions">
+        <button className="button" type="button" onClick={onClose}>
+          {t('import.dialog.cancel')}
+        </button>
+        {mapping ? (
+          <button className="button" data-variant="primary" type="submit" disabled={!ready}>
+            {t('import.teach.save', { name: name.trim() })}
+          </button>
+        ) : (
+          <button
+            className="button"
+            data-variant="primary"
+            type="button"
+            onClick={() => setMapping(true)}
+          >
+            {t('import.teach.start')}
+          </button>
+        )}
+      </div>
+      {mapping && (
+        <p className="muted import-hint">
+          {rolesComplete(roles) ? t('import.teach.hint') : t('import.teach.missing')}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function RepeatedFile({
+  prepared,
+  onSee,
+  onContinue,
+}: {
+  prepared: PreparedImport;
+  onSee: () => void;
+  onContinue: () => void;
+}) {
+  const { t, settings } = useSettings();
+  const batch = prepared.alreadyImported;
+  if (!batch) {
+    return null;
+  }
+  const at = new Date(batch.committedAt ?? batch.createdAt);
+  const time = new Intl.DateTimeFormat(settings.locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(at);
+  const date = formatDate(at.toISOString().slice(0, 10), settings.locale);
+  return (
+    <div className="dialog import-dialog">
+      <h2 className="import-state-title">{t('import.repeated.title')}</h2>
+      <p className="muted import-state-body">
+        {t('import.repeated.body', {
+          file: prepared.fileName,
+          date,
+          time,
+          count: batch.rowCount,
+        })}
+      </p>
+      <p className="muted import-hint">{t('import.repeated.note')}</p>
+      <div className="dialog-actions">
+        <button className="button" type="button" onClick={onContinue}>
+          {t('import.repeated.continue')}
+        </button>
+        <button className="button" data-variant="primary" type="button" onClick={onSee} autoFocus>
+          {t('import.repeated.see')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function IssueRow({
+  issue,
+  fixed,
+  onFix,
+}: {
+  issue: ParseIssue;
+  fixed: boolean;
+  onFix: () => void;
+}) {
+  const { t, settings } = useSettings();
+  return (
+    <li className="import-issue" data-fixed={fixed || undefined}>
+      <span className="muted tabular">{t('review.issueLine', { line: issue.line })}</span>
+      <div className="import-issue-text">
+        <p>{t(`review.issue.${issue.reason}`)}</p>
+        <p className="muted tabular">{issue.content}</p>
+      </div>
+      {fixed ? (
+        <span className="import-issue-done">
+          <Check size={16} aria-hidden="true" />
+          {t('import.issue.fixed', {
+            date: formatDate(issue.fix?.occurredOn ?? '', settings.locale),
+          })}
+        </span>
+      ) : issue.fix ? (
+        <button className="button" data-variant="primary" type="button" onClick={onFix}>
+          {t('import.issue.useDate', { date: formatDate(issue.fix.occurredOn, settings.locale) })}
+        </button>
+      ) : (
+        <span className="muted">{t('import.issue.skipped')}</span>
+      )}
+    </li>
+  );
+}
+
 function ImportForm({
   prepared,
   initialAccountId,
-  locale,
   onClose,
   onStaged,
 }: {
   prepared: PreparedImport;
   initialAccountId: string | undefined;
-  locale: string;
   onClose: () => void;
   onStaged: (batchId: string) => void;
 }) {
@@ -98,6 +374,7 @@ function ImportForm({
   const [accountId, setAccountId] = useState<string>(initialAccountId ?? '');
   const [newName, setNewName] = useState(t(`account.kind.${prepared.parser.accountKind}`));
   const [busy, setBusy] = useState(false);
+  const [fixedLines, setFixedLines] = useState<ReadonlySet<number>>(new Set());
 
   useEffect(() => {
     if (accountId || accounts.length === 0) {
@@ -114,6 +391,10 @@ function ImportForm({
     };
   }, [accounts, accountId, prepared, suggestedAccount]);
 
+  const result = applyIssueFixes(prepared.result, fixedLines);
+  const { issues } = prepared.result;
+  const pending = result.issues.length;
+
   async function submit() {
     if (!accountId || busy) {
       return;
@@ -127,13 +408,10 @@ function ImportForm({
         kind,
       });
     }
-    const batchId = await stage(prepared, target);
+    const batchId = await stage({ ...prepared, result }, target);
     onClose();
     onStaged(batchId);
   }
-
-  const { transactions, issues } = prepared.result;
-  const already = prepared.alreadyImported;
 
   return (
     <form
@@ -149,18 +427,29 @@ function ImportForm({
         <div>
           <strong>{prepared.fileName}</strong>
           <p className="muted">
-            {prepared.parser.label} · {t('import.dialog.lines', { count: transactions.length })}
-            {issues.length > 0 && ` · ${t('import.dialog.issues', { count: issues.length })}`}
+            {prepared.parser.label} ·{' '}
+            {t('import.dialog.lines', { count: result.transactions.length })}
+            {pending > 0 && ` · ${t('import.dialog.issues', { count: pending })}`}
           </p>
         </div>
       </div>
-      {already && (
-        <p className="notice" role="status">
-          <TriangleAlert size={16} aria-hidden="true" />
-          {t('import.dialog.already', {
-            date: formatDate((already.committedAt ?? already.createdAt).slice(0, 10), locale),
-          })}
-        </p>
+      {issues.length > 0 && (
+        <div className="import-issues">
+          <div className="import-progress" aria-hidden="true">
+            <span style={{ flex: result.transactions.length }} />
+            <span style={{ flex: pending }} />
+          </div>
+          <ul>
+            {issues.map((issue) => (
+              <IssueRow
+                key={`${issue.line}-${issue.reason}`}
+                issue={issue}
+                fixed={fixedLines.has(issue.line)}
+                onFix={() => setFixedLines(new Set([...fixedLines, issue.line]))}
+              />
+            ))}
+          </ul>
+        </div>
       )}
       <label className="field">
         <span>{t('import.dialog.account')}</span>
@@ -193,7 +482,12 @@ function ImportForm({
           {t('import.dialog.cancel')}
         </button>
         <button className="button" data-variant="primary" type="submit" disabled={busy}>
-          {t('import.dialog.review')}
+          {pending > 0
+            ? t('import.dialog.reviewSome', {
+                count: result.transactions.length,
+                later: pending,
+              })
+            : t('import.dialog.review')}
         </button>
       </div>
     </form>
