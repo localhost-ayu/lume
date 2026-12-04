@@ -3,6 +3,7 @@ import { matchShortcut, previousFinancialMonth, useMonthNavigation, useSettings 
 import { Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import {
+  Accounts,
   Dashboard,
   Inbox,
   MonthClose,
@@ -59,11 +60,14 @@ export function Shell() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const month = useMonthNavigation();
 
-  const openImport = useCallback(() => {
+  const importAccountRef = useRef<string | undefined>(undefined);
+  const importInto = useCallback((accountId: string | undefined) => {
+    importAccountRef.current = accountId;
     setPaletteOpen(false);
     setQuickAddOpen(false);
     fileInputRef.current?.click();
   }, []);
+  const openImport = useCallback(() => importInto(undefined), [importInto]);
 
   const openReview = useCallback(
     (batchId: string) => {
@@ -182,7 +186,10 @@ export function Shell() {
           />
         )}
         {screen === 'recurrences' && <Recurrences onBack={() => setScreen('home')} />}
-        {screen === 'settings' && <Settings />}
+        {screen === 'accounts' && (
+          <Accounts onBack={() => setScreen('settings')} onImport={importInto} />
+        )}
+        {screen === 'settings' && <Settings onOpenAccounts={() => setScreen('accounts')} />}
       </main>
       <input
         ref={fileInputRef}
@@ -195,7 +202,12 @@ export function Shell() {
           const file = event.target.files?.[0];
           event.target.value = '';
           if (file) {
-            void readFile(file).then(setPickedFile);
+            void readFile(file).then((picked) =>
+              setPickedFile({
+                ...picked,
+                ...(importAccountRef.current ? { accountId: importAccountRef.current } : {}),
+              }),
+            );
           }
         }}
       />
