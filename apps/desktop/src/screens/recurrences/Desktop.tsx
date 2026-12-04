@@ -421,7 +421,7 @@ export function RecurrencesDesktop({ onBack }: { onBack: () => void }) {
   const empty = !month.loading && rows.length === 0;
 
   return (
-    <div className="recurrences">
+    <div className="page recurrences">
       <header className="screen-hero">
         <div>
           <p className="crumbs muted">
