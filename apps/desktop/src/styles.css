@@ -6082,3 +6082,15 @@ p {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+
+.detail-list-row[data-excluded] {
+  opacity: 0.55;
+}
+
+.detail-actions .button[aria-pressed='true'] {
+  background: var(--color-surface-raised);
+}
+
+.tx-row[data-excluded] {
+  opacity: 0.55;
+}

@@ -289,6 +289,8 @@ export function TransactionsDesktop({
                     <div
                       className="tx-row"
                       role="row"
+                      data-excluded={transaction.excluded || undefined}
+                      title={transaction.excluded ? t('transactions.excluded') : undefined}
                       aria-selected={transaction.id === selectedId}
                       onClick={() => setSelectedId(transaction.id)}
                       onDoubleClick={() => setEditingId(transaction.id)}

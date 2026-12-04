@@ -9,7 +9,7 @@ import {
   useTransactionDetail,
   type CategoryView,
 } from '@lume/ui';
-import { Info, Split, Trash2, X } from 'lucide-react';
+import { EyeOff, Info, Split, Trash2, X } from 'lucide-react';
 import { useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { formatDate, formatMonthName } from '../../format';
 import { useToast } from '../../shell/useToast';
@@ -81,6 +81,7 @@ export function TransactionDetailDesktop({
                   className="detail-list-row"
                   aria-current={current}
                   data-deleted={gone || undefined}
+                  data-excluded={item.excluded || undefined}
                   style={{ '--mark': current ? color : 'transparent' } as CSSProperties}
                   onClick={() => onSelect(item.id)}
                 >
@@ -193,6 +194,21 @@ function DetailArticle({ detail, onSplit }: { detail: Detail; onSplit: () => voi
           <button className="button" type="button" onClick={onSplit}>
             <Split size={16} aria-hidden="true" />
             {t('detail.split')}
+          </button>
+          <button
+            className="button"
+            type="button"
+            aria-pressed={transaction.excluded}
+            onClick={async () => {
+              const undo = await detail.toggleExcluded();
+              undoable(
+                t(transaction.excluded ? 'detail.backInTotals' : 'detail.outOfTotals'),
+                undo,
+              );
+            }}
+          >
+            <EyeOff size={16} aria-hidden="true" />
+            {t(transaction.excluded ? 'detail.excluded' : 'detail.exclude')}
           </button>
           <button
             className="button"
@@ -560,10 +576,12 @@ function HistoryText({
       text =
         event.field === 'notes'
           ? t(event.to ? 'detail.log.noteEdited' : 'detail.log.noteCleared')
-          : t(`detail.log.${event.field}`, {
-              from: show(event.field, event.from),
-              to: show(event.field, event.to),
-            });
+          : event.field === 'excluded'
+            ? t(event.to ? 'detail.log.excludedOn' : 'detail.log.excludedOff')
+            : t(`detail.log.${event.field}`, {
+                from: show(event.field, event.from),
+                to: show(event.field, event.to),
+              });
       break;
     case 'tagAdded':
     case 'tagRemoved':

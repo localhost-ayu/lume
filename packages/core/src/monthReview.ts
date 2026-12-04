@@ -1,6 +1,11 @@
 import { isInRange, type DateRange } from './dates';
 import type { Cents } from './money';
-import { summarizeMonth, type MonthSummary, type SummaryTransaction } from './monthSummary';
+import {
+  countsInTotals,
+  summarizeMonth,
+  type MonthSummary,
+  type SummaryTransaction,
+} from './monthSummary';
 
 export type CategoryChange = {
   categoryId: string | null;
@@ -71,7 +76,7 @@ export function reviewMonth<T extends SummaryTransaction>(
           .slice(0, highlights)
       : [],
     largestExpenses: transactions
-      .filter((transaction) => !transaction.isTransfer && transaction.amountCents < 0)
+      .filter((transaction) => countsInTotals(transaction) && transaction.amountCents < 0)
       .filter((transaction) => isInRange(transaction.occurredOn, range))
       .sort((a, b) => a.amountCents - b.amountCents)
       .slice(0, highlights),
