@@ -1,3 +1,4 @@
+export * from './accountsTotal';
 export * from './categories';
 export * from './cards';
 export * from './categorize';
