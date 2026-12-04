@@ -40,13 +40,18 @@ export function useActivePreset() {
   );
 }
 
+export function categoryColorIndex(category: Category, position: number): number {
+  const stored = Number(category.color);
+  return category.color !== null && Number.isInteger(stored) ? stored : position;
+}
+
 export function useCategoryLookup() {
   const { data: categories = [] } = useCategories();
   const preset = useActivePreset();
   return useMemo(() => {
     const views = categories.map((category, index) => ({
       ...category,
-      color: categoryColor(preset, index),
+      color: categoryColor(preset, categoryColorIndex(category, index)),
     }));
     return {
       categories: views,
