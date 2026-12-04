@@ -193,3 +193,19 @@ export function proposeLearnedRules(
       proposal.corrections >= correctionsBeforeRule && !covered.has(proposal.merchantKey),
   );
 }
+
+export type CategoryReason = SuggestionSource | 'manual' | 'chosen';
+
+export function categoryReason(
+  categoryId: string | null,
+  origin: 'manual' | 'import' | 'recurring',
+  suggestion: RowSuggestion | null,
+): CategoryReason | null {
+  if (!categoryId) {
+    return null;
+  }
+  if (suggestion?.categoryId === categoryId) {
+    return suggestion.source;
+  }
+  return origin === 'manual' ? 'manual' : 'chosen';
+}

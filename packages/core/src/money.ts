@@ -45,3 +45,34 @@ export function formatMoney(
   }
   return getFormatter(locale, currency).format(amountCents / 100);
 }
+
+export type MoneyParts = {
+  sign: '' | '-';
+  symbol: string;
+  whole: string;
+  fraction: string;
+};
+
+export function moneyParts(
+  amountCents: Cents,
+  { currency = 'BRL', locale = 'pt-BR' }: FormatMoneyOptions = {},
+): MoneyParts {
+  const parts = getFormatter(locale, currency).formatToParts(Math.abs(amountCents) / 100);
+  const pick = (types: readonly string[]) =>
+    parts
+      .filter((part) => types.includes(part.type))
+      .map((part) => part.value)
+      .join('');
+  return {
+    sign: amountCents < 0 ? '-' : '',
+    symbol: pick(['currency']),
+    whole: pick(['integer', 'group']),
+    fraction: pick(['decimal', 'fraction']),
+  };
+}
+
+export function formatCompactMoney(amountCents: Cents, locale = 'pt-BR'): string {
+  const reais = Math.round(Math.abs(amountCents) / 100);
+  const text = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(reais);
+  return `${amountCents < 0 ? '−' : '+'}${text}`;
+}

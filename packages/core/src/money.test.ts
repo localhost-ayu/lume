@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMoney, isCents, parseMoney } from './money';
+import { formatCompactMoney, formatMoney, isCents, moneyParts, parseMoney } from './money';
 
 const nbsp = ' ';
 
@@ -52,5 +52,24 @@ describe('isCents', () => {
     expect(isCents(-4500)).toBe(true);
     expect(isCents(0.1)).toBe(false);
     expect(isCents(2 ** 53)).toBe(false);
+  });
+});
+
+describe('moneyParts', () => {
+  it('splits an amount into symbol, whole and fraction', () => {
+    expect(moneyParts(218430)).toEqual({ sign: '', symbol: 'R$', whole: '2.184', fraction: ',30' });
+    expect(moneyParts(-5)).toEqual({ sign: '-', symbol: 'R$', whole: '0', fraction: ',05' });
+    expect(moneyParts(123456, { locale: 'en-US', currency: 'USD' })).toMatchObject({
+      symbol: '$',
+      whole: '1,234',
+      fraction: '.56',
+    });
+  });
+});
+
+describe('formatCompactMoney', () => {
+  it('shows whole units with a sign', () => {
+    expect(formatCompactMoney(700000)).toBe('+7.000');
+    expect(formatCompactMoney(-189050)).toBe('−1.891');
   });
 });
