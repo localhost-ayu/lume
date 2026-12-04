@@ -7,6 +7,7 @@ export type SummaryTransaction = {
   occurredOn: IsoDate;
   categoryId: string | null;
   isTransfer?: boolean;
+  excluded?: boolean;
   splits?: readonly SplitPart[];
 };
 
@@ -57,6 +58,10 @@ function sortedTotals(totals: Map<string | null, CategoryTotal>): CategoryTotal[
   return [...totals.values()].sort((a, b) => b.totalCents - a.totalCents);
 }
 
+export function countsInTotals(transaction: { isTransfer?: boolean; excluded?: boolean }) {
+  return !transaction.isTransfer && !transaction.excluded;
+}
+
 export function summarizeMonth(
   transactions: readonly SummaryTransaction[],
   range: DateRange,
@@ -69,7 +74,7 @@ export function summarizeMonth(
   const netByDay = new Map<IsoDate, Cents>();
 
   for (const transaction of transactions) {
-    if (transaction.isTransfer || !isInRange(transaction.occurredOn, range)) {
+    if (!countsInTotals(transaction) || !isInRange(transaction.occurredOn, range)) {
       continue;
     }
     transactionCount += 1;

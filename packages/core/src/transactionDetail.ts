@@ -35,7 +35,8 @@ export type ChangeRecord = {
   deviceId: string;
 };
 
-export type HistoryField = 'description' | 'category' | 'amount' | 'date' | 'account' | 'notes';
+export type HistoryField =
+  'description' | 'category' | 'amount' | 'date' | 'account' | 'notes' | 'excluded';
 
 export type HistoryEvent =
   | { kind: 'created'; at: string; deviceId: string; source: string | null }
@@ -57,6 +58,7 @@ const trackedColumns: [string, HistoryField][] = [
   ['occurred_on', 'date'],
   ['account_id', 'account'],
   ['notes', 'notes'],
+  ['excluded', 'excluded'],
 ];
 
 type Scalar = string | number | null;

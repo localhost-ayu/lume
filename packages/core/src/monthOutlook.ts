@@ -1,6 +1,6 @@
 import { addDays, daysInRange, isInRange, type DateRange, type IsoDate } from './dates';
 import type { Cents } from './money';
-import type { DailyBalance, SummaryTransaction } from './monthSummary';
+import { countsInTotals, type DailyBalance, type SummaryTransaction } from './monthSummary';
 import { nextOccurrence, type Cadence } from './recurrence';
 
 export type ExpectedEntry<T = unknown> = {
@@ -94,7 +94,7 @@ export function notableMoves<T extends SummaryTransaction>(
   limit = 2,
 ): T[] {
   return transactions
-    .filter((transaction) => !transaction.isTransfer && transaction.occurredOn <= until)
+    .filter((transaction) => countsInTotals(transaction) && transaction.occurredOn <= until)
     .sort((a, b) => Math.abs(b.amountCents) - Math.abs(a.amountCents))
     .slice(0, limit);
 }

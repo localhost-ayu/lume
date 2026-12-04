@@ -47,11 +47,13 @@ describe('transactionHistory', () => {
       }),
       record({ op: 'update', payload: { description: 'Ifood', notes: '' } }),
       record({ op: 'update', payload: { description: 'Jantar', category_id: 'leisure' } }),
+      record({ op: 'update', payload: { excluded: 1 } }),
       record({ op: 'delete', payload: { deleted_at: '2026-12-02' } }),
       record({ op: 'update', payload: { deleted_at: null } }),
     ]);
     expect(events.map((event) => event.kind)).toEqual([
       'created',
+      'changed',
       'changed',
       'changed',
       'deleted',
