@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { friendlyDescription, merchantKey } from './merchant';
+import { friendlyDescription, merchantKey, statementTokens } from './merchant';
 
 describe('merchantKey', () => {
   it.each([
@@ -43,5 +43,58 @@ describe('friendlyDescription', () => {
 
   it('falls back to the raw text when nothing is left', () => {
     expect(friendlyDescription('***')).toBe('***');
+  });
+});
+
+describe('statementTokens', () => {
+  const kinds = (raw: string) => statementTokens(raw).map(({ text, kind }) => `${text}:${kind}`);
+
+  it('marks the payment gateway and the code', () => {
+    expect(kinds('IFOOD *IFD*RESTAURANTE 12')).toEqual([
+      'IFOOD:kept',
+      'IFD*:payment',
+      'RESTAURANTE:kept',
+      '12:code',
+    ]);
+  });
+
+  it('marks the installment and the city', () => {
+    expect(kinds('LOJAS RENNER 03/10 CURITIBA PR')).toEqual([
+      'LOJAS:kept',
+      'RENNER:kept',
+      '03/10:installment',
+      'CURITIBA:city',
+      'PR:city',
+    ]);
+  });
+
+  it('marks the bank prefix and the trailing details', () => {
+    expect(kinds('Compra no débito - PADARIA SÃO JOÃO')).toEqual([
+      'Compra no débito -:payment',
+      'PADARIA:kept',
+      'SÃO:kept',
+      'JOÃO:kept',
+    ]);
+    expect(kinds('Transferência recebida pelo Pix - EMPRESA LTDA - 12.345.678/0001-90')).toEqual([
+      'Transferência recebida pelo Pix -:kept',
+      'EMPRESA:kept',
+      'LTDA:kept',
+      '12.345.678/0001-90:code',
+    ]);
+  });
+
+  it.each([
+    'IFOOD *IFD*RESTAURANTE 12',
+    'UBER *TRIP SAO PAULO BR',
+    'PG *LOJA DO BAIRRO',
+    'Amazon Prime Parcela 2/12',
+    '99 TAXI SP',
+    'NETFLIX.COM',
+  ])('keeps exactly the words of the key for %s', (raw) => {
+    const kept = statementTokens(raw)
+      .filter((token) => token.kind === 'kept')
+      .map((token) => token.text)
+      .join(' ');
+    expect(merchantKey(kept)).toBe(merchantKey(raw));
   });
 });

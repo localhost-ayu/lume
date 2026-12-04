@@ -23,4 +23,5 @@ export * from './tagStories';
 export * from './recurrence';
 export * from './text';
 export * from './transfers';
+export * from './transactionDetail';
 export * from './ulid';

@@ -172,3 +172,67 @@ export function friendlyDescription(rawDescription: string): string {
   }
   return words.map(titleCase).join(' ');
 }
+
+export type StatementTokenKind = 'kept' | 'payment' | 'code' | 'city' | 'installment';
+
+export type StatementToken = { text: string; kind: StatementTokenKind };
+
+const installmentWord = /^\d{1,2}\/\d{1,2}$/;
+const installmentLabel = new Set(['parcela', 'parc']);
+
+function wordTokens(words: string[], startsKey: boolean): StatementToken[] {
+  const tokens: StatementToken[] = [];
+  let first = startsKey;
+  for (const [index, word] of words.entries()) {
+    const bare = word.replace(/\.com(?:\.br)?$/i, '').replace(/[^\p{L}\p{N}&]/gu, '');
+    const next = words[index + 1] ?? '';
+    if (
+      installmentWord.test(word) ||
+      (installmentLabel.has(normalizeText(word)) && installmentWord.test(next))
+    ) {
+      tokens.push({ text: word, kind: 'installment' });
+    } else if (!bare || (!first && /\d/.test(bare))) {
+      tokens.push({ text: word, kind: 'code' });
+    } else {
+      tokens.push({ text: word, kind: 'kept' });
+      first = false;
+    }
+  }
+  const kept = tokens.filter((token) => token.kind === 'kept');
+  const located = dropLocation(kept.map((token) => token.text)).length;
+  for (const token of kept.slice(located)) {
+    token.kind = 'city';
+  }
+  return tokens;
+}
+
+export function statementTokens(rawDescription: string): StatementToken[] {
+  const text = rawDescription.replace(/\s+/g, ' ').trim();
+  const tokens: StatementToken[] = [];
+  let rest = text;
+  let tail: string[] = [];
+  for (const [pattern, label] of statementPrefixes) {
+    const match = text.match(pattern);
+    if (match) {
+      tokens.push({ text: match[0].trim(), kind: label ? 'kept' : 'payment' });
+      [rest = '', ...tail] = text.slice(match[0].length).split(/\s+-\s+/);
+      break;
+    }
+  }
+  const words: string[] = [];
+  for (const segment of rest.split('*').map((part) => part.trim())) {
+    if (!segment) {
+      continue;
+    }
+    if (gateways.has(normalizeText(segment))) {
+      tokens.push(...wordTokens(words.splice(0), !tokens.some((token) => token.kind === 'kept')));
+      tokens.push({ text: `${segment}*`, kind: 'payment' });
+    } else {
+      words.push(...segment.split(' '));
+    }
+  }
+  const startsKey = !tokens.some((token) => token.kind === 'kept');
+  tokens.push(...wordTokens(words, startsKey));
+  tokens.push(...tail.map((part): StatementToken => ({ text: part, kind: 'code' })));
+  return tokens;
+}
