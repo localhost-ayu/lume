@@ -70,6 +70,25 @@ describe('ensureDeviceId', () => {
 });
 
 describe('accounts', () => {
+  it('updates kind, color, icon and whether it counts in the total', async () => {
+    const id = await store.accounts.create({ name: 'Reserva', kind: 'checking' });
+    expect((await store.accounts.list())[0]?.includeInTotal).toBe(true);
+    await store.accounts.update(id, {
+      kind: 'savings',
+      color: '3',
+      icon: 'trending-up',
+      includeInTotal: false,
+      name: '  ',
+    });
+    expect((await store.accounts.list())[0]).toMatchObject({
+      name: 'Reserva',
+      kind: 'savings',
+      color: '3',
+      icon: 'trending-up',
+      includeInTotal: false,
+    });
+  });
+
   it('creates, renames and archives accounts', async () => {
     const id = await store.accounts.create({ name: ' Conta corrente ', kind: 'checking' });
     await store.accounts.rename(id, 'Nubank');
