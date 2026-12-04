@@ -1,5 +1,14 @@
-import { createUlid } from '@lume/core';
-import { createStore, ensureDeviceId, migrate, type LumeStore, type SqlDriver } from '@lume/db';
+import { createUlid, needsDailyBackup, toIsoDate } from '@lume/core';
+import {
+  createSnapshots,
+  createStore,
+  ensureDeviceId,
+  memorySnapshotFiles,
+  migrate,
+  type LumeStore,
+  type SnapshotFiles,
+  type SqlDriver,
+} from '@lume/db';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 
 const tauriDriver: SqlDriver = {
@@ -7,32 +16,38 @@ const tauriDriver: SqlDriver = {
   batch: (statements) => invoke('db_batch', { statements }),
 };
 
-async function backupBeforeMigrate() {
-  await invoke<string>('db_backup');
-}
+const tauriSnapshotFiles: SnapshotFiles = {
+  read: (name) => invoke<string | null>('snapshot_read', { name }),
+  write: (name, contents) => invoke('snapshot_write', { name, contents }),
+  remove: (name) => invoke('snapshot_remove', { name }),
+};
 
-async function openDriver(): Promise<{ driver: SqlDriver; backup?: () => Promise<void> }> {
+async function openDriver(): Promise<{ driver: SqlDriver; files: SnapshotFiles; native: boolean }> {
   if (isTauri()) {
-    return { driver: tauriDriver, backup: backupBeforeMigrate };
+    return { driver: tauriDriver, files: tauriSnapshotFiles, native: true };
   }
   if (import.meta.env.DEV) {
     const { createBrowserDriver } = await import('./browserDriver');
-    return { driver: await createBrowserDriver() };
+    return { driver: await createBrowserDriver(), files: memorySnapshotFiles(), native: false };
   }
   throw new Error('Lume needs the desktop shell to open its database');
 }
 
 export async function openStore(): Promise<LumeStore> {
-  const { driver, backup } = await openDriver();
-  await migrate(driver, backup ? { beforeMigrate: backup } : {});
-  const deviceId = await ensureDeviceId(driver, () => createUlid());
-  return createStore(
-    driver,
-    {
-      deviceId,
-      now: () => new Date().toISOString(),
-      newId: () => createUlid(),
+  const { driver, files, native } = await openDriver();
+  const now = () => new Date().toISOString();
+  const snapshots = createSnapshots(driver, files, now);
+  await migrate(driver, {
+    beforeMigrate: async () => {
+      if (native) {
+        await invoke<string>('db_backup');
+      }
+      await snapshots.take('update');
     },
-    backup ? { backup } : {},
-  );
+  });
+  if (needsDailyBackup(await snapshots.list(), toIsoDate(new Date()))) {
+    await snapshots.take('daily');
+  }
+  const deviceId = await ensureDeviceId(driver, () => createUlid());
+  return createStore(driver, { deviceId, now, newId: () => createUlid() }, { snapshots });
 }

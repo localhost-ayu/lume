@@ -35,14 +35,22 @@ export function currentSchemaVersion(): number {
 }
 
 export async function exportBackup(driver: SqlDriver, exportedAt: string): Promise<BackupFile> {
+  const existing = new Set(
+    (
+      await driver.select<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
+    ).map((row) => row.name),
+  );
+  const selectIf = (table: string, sql: string) =>
+    existing.has(table) ? driver.select(sql) : Promise.resolve([]);
   const tables: Record<string, Row[]> = {};
   for (const table of syncedTables) {
-    tables[table] = await driver.select(`SELECT * FROM ${table} ORDER BY id`);
+    tables[table] = await selectIf(table, `SELECT * FROM ${table} ORDER BY id`);
   }
-  tables.merchant_memory = await driver.select(
+  tables.merchant_memory = await selectIf(
+    'merchant_memory',
     'SELECT * FROM merchant_memory ORDER BY merchant_key, category_id',
   );
-  tables.settings = await driver.select('SELECT key, value_json FROM settings ORDER BY key');
+  tables.settings = await selectIf('settings', 'SELECT key, value_json FROM settings ORDER BY key');
   return {
     format: backupFormat,
     formatVersion: backupFormatVersion,

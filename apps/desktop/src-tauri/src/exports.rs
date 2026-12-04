@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
-fn is_safe_name(name: &str) -> bool {
+pub fn is_safe_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 120
         && !name.starts_with('.')
@@ -11,7 +11,7 @@ fn is_safe_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
-fn available_path(dir: &Path, name: &str) -> PathBuf {
+pub fn available_path(dir: &Path, name: &str) -> PathBuf {
     let candidate = dir.join(name);
     if !candidate.exists() {
         return candidate;
@@ -36,7 +36,7 @@ fn save(dir: &Path, name: &str, contents: impl AsRef<[u8]>) -> Result<PathBuf, S
     Ok(path)
 }
 
-fn export_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub fn export_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .download_dir()
         .or_else(|_| app.path().document_dir())

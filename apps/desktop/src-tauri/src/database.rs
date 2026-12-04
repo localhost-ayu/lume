@@ -6,7 +6,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::State;
+use tauri::{AppHandle, State};
+
+use crate::exports::{available_path, export_dir, is_safe_name};
 
 const DATABASE_FILE: &str = "lume.sqlite";
 const BACKUPS_TO_KEEP: usize = 5;
@@ -170,6 +172,30 @@ pub async fn db_backup(database: State<'_, Database>) -> Result<String, String> 
     })
 }
 
+fn export_copy(connection: &Connection, dir: &Path, name: &str) -> Result<PathBuf, String> {
+    if !is_safe_name(name) {
+        return Err(format!("invalid file name: {name}"));
+    }
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let target = available_path(dir, name);
+    connection
+        .execute("VACUUM INTO ?1", [target.to_string_lossy().into_owned()])
+        .map_err(|e| e.to_string())?;
+    Ok(target)
+}
+
+#[tauri::command]
+pub async fn db_export(
+    app: AppHandle,
+    database: State<'_, Database>,
+    file_name: String,
+) -> Result<String, String> {
+    let dir = export_dir(&app)?;
+    database.with_connection(|connection| {
+        export_copy(connection, &dir, &file_name).map(|path| path.to_string_lossy().into_owned())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -229,6 +255,22 @@ mod tests {
     fn rejects_unsupported_params() {
         assert!(to_sql(&json!([1])).is_err());
         assert_eq!(to_sql(&json!(true)).unwrap(), SqlValue::Integer(1));
+    }
+
+    #[test]
+    fn exports_an_exact_copy_without_overwriting() {
+        let dir = std::env::temp_dir().join(format!("lume-export-copy-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut connection = memory();
+        batch(&mut connection, &[statement("CREATE TABLE t (a)", vec![])]).unwrap();
+        let first = export_copy(&connection, &dir, "lume.lume").unwrap();
+        let second = export_copy(&connection, &dir, "lume.lume").unwrap();
+        assert_ne!(first, second);
+        let copy = Connection::open(&first).unwrap();
+        assert!(select(&copy, "SELECT * FROM t", &[]).unwrap().is_empty());
+        assert!(export_copy(&connection, &dir, "../x.lume").is_err());
+        drop(copy);
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
