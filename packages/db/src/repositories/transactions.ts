@@ -1,5 +1,6 @@
 import {
   merchantKey,
+  type ChangeRecord,
   splitProblem,
   splitRemainder,
   type Cents,
@@ -33,6 +34,13 @@ export type Transaction = {
   merchantKey: string | null;
   createdAt: string;
   splits: TransactionSplit[];
+};
+
+export type TransactionOrigin = {
+  rawDescription: string | null;
+  batchId: string | null;
+  parserId: string | null;
+  fileName: string | null;
 };
 
 export type NewTransaction = {
@@ -285,6 +293,54 @@ export function transactionsRepository({ driver, context, write }: RepositoryDep
 
     async restore(id: string): Promise<void> {
       await write(restoreRow('transactions', id, context));
+    },
+
+    async origin(id: string): Promise<TransactionOrigin | null> {
+      const [row] = await driver.select<{
+        raw_description: string | null;
+        import_batch_id: string | null;
+        parser_id: string | null;
+        file_name: string | null;
+      }>(
+        `SELECT t.raw_description, t.import_batch_id, b.parser_id, b.file_name
+         FROM transactions t LEFT JOIN import_batches b ON b.id = t.import_batch_id
+         WHERE t.id = ?`,
+        [id],
+      );
+      return row
+        ? {
+            rawDescription: row.raw_description,
+            batchId: row.import_batch_id,
+            parserId: row.parser_id,
+            fileName: row.file_name,
+          }
+        : null;
+    },
+
+    async history(id: string): Promise<ChangeRecord[]> {
+      const rows = await driver.select<{
+        entity: string;
+        entity_id: string;
+        op: ChangeRecord['op'];
+        payload_json: string;
+        changed_at: string;
+        device_id: string;
+      }>(
+        `SELECT entity, entity_id, op, payload_json, changed_at, device_id FROM changes
+         WHERE (entity = 'transactions' AND entity_id = ?)
+            OR (entity = 'transaction_tags'
+                AND entity_id IN (SELECT id FROM transaction_tags WHERE transaction_id = ?))
+         ORDER BY seq`,
+        [id, id],
+      );
+      return rows.map((row) => ({
+        entity: row.entity,
+        entityId: row.entity_id,
+        op: row.op,
+        payload: JSON.parse(row.payload_json) as Record<string, unknown>,
+        changedAt: row.changed_at,
+        deviceId: row.device_id,
+      }));
     },
   };
 }

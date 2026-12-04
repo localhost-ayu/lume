@@ -209,6 +209,32 @@ describe('transactions', () => {
     expect((await store.transactions.list()).map((t) => t.categoryId)).toEqual([food, null]);
   });
 
+  it('reads the change history of a transaction and its tags', async () => {
+    const id = await add('2026-12-02', -200, 'ifood');
+    await add('2026-12-02', -300, 'other');
+    const tag = await store.tags.create('viagem');
+    await store.transactions.update(id, { description: 'Jantar' });
+    await store.tags.setForTransaction(id, [tag ?? '']);
+    const history = await store.transactions.history(id);
+    expect(history.map((record) => [record.entity, record.op])).toEqual([
+      ['transactions', 'insert'],
+      ['transactions', 'update'],
+      ['transaction_tags', 'insert'],
+    ]);
+    expect(history[1]?.payload).toMatchObject({ description: 'Jantar' });
+  });
+
+  it('tells where a manual transaction came from', async () => {
+    const id = await add('2026-12-02', -200);
+    expect(await store.transactions.origin(id)).toEqual({
+      rawDescription: null,
+      batchId: null,
+      parserId: null,
+      fileName: null,
+    });
+    expect(await store.transactions.origin('missing')).toBeNull();
+  });
+
   it('rejects fractional amounts', async () => {
     await expect(add('2026-12-02', -12.5)).rejects.toThrow(RangeError);
   });
