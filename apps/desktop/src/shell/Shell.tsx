@@ -7,6 +7,7 @@ import {
   Dashboard,
   Inbox,
   MonthClose,
+  Profile,
   Recurrences,
   Reports,
   Review,
@@ -207,6 +208,9 @@ export function Shell() {
           />
         )}
         {screen === 'recurrences' && <Recurrences onBack={() => setScreen('home')} />}
+        {screen === 'profile' && (
+          <Profile onBack={() => setScreen('home')} onOpenSettings={() => setScreen('settings')} />
+        )}
         {screen === 'reports' && (
           <Reports onBack={() => setScreen('home')} onOpenSearch={openSearch} />
         )}

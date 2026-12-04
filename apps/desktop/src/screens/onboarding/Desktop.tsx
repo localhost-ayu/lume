@@ -6,6 +6,7 @@ import {
   useSettings,
   useStore,
   useSystemDark,
+  withGlow,
 } from '@lume/ui';
 import { useState } from 'react';
 import { ThemePicker } from '../ThemePicker';
@@ -87,7 +88,7 @@ export function OnboardingDesktop() {
               <input
                 type="checkbox"
                 checked={theme.glow}
-                onChange={(event) => void update('theme', { ...theme, glow: event.target.checked })}
+                onChange={(event) => void update('theme', withGlow(theme, event.target.checked))}
               />
               {t('onboarding.theme.glow')}
             </label>

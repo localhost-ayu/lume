@@ -19,7 +19,7 @@ import { useToast } from '../../shell/useToast';
 import { SplitDialog } from './SplitDialog';
 import { CommitFailure } from './CommitFailure';
 
-const rowHeights = { dense: 36, comfortable: 46 } as const;
+const rowHeights = { dense: 36, comfortable: 46, spacious: 54 } as const;
 
 type Props = {
   batchId: string;
