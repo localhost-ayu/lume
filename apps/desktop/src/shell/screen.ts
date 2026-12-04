@@ -7,7 +7,8 @@ export type Screen =
   | 'close'
   | 'recurrences'
   | 'accounts'
-  | 'tags';
+  | 'tags'
+  | 'rules';
 
 export type MonthNavigation = {
   range: { start: string; end: string };

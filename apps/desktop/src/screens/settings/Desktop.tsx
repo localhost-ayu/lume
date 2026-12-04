@@ -1,18 +1,13 @@
-import type { CategoryKind } from '@lume/core';
 import {
   glassBlurRange,
   glassOpacityRange,
-  Icon,
   locales,
   themePresets,
-  useCategoryLookup,
   useSettings,
-  useStore,
   type Density,
   type ThemeMode,
 } from '@lume/ui';
-import { Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ThemePicker } from '../ThemePicker';
 import { ColumnsSection } from './ColumnsSection';
 import { CustomFieldsSection } from './CustomFieldsSection';
@@ -20,8 +15,6 @@ import { DataSection } from './DataSection';
 import { ProfileSection } from './ProfileSection';
 import { SecuritySection } from './SecuritySection';
 import { ShortcutsSection } from './ShortcutsSection';
-import { HeuristicsSection } from './HeuristicsSection';
-import { RulesSection } from './RulesSection';
 import { SubscriptionsSection } from './SubscriptionsSection';
 import { ThemeEditorSection } from './ThemeEditor';
 
@@ -68,9 +61,11 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 export function SettingsDesktop({
   onOpenAccounts,
   onOpenTags,
+  onOpenRules,
 }: {
   onOpenAccounts: () => void;
   onOpenTags: () => void;
+  onOpenRules: () => void;
 }) {
   const { t, settings, update } = useSettings();
   const theme = settings.theme;
@@ -239,7 +234,14 @@ export function SettingsDesktop({
             </button>
           </Row>
         </section>
-        <CategoriesSection />
+        <section>
+          <h2>{t('settings.categories')}</h2>
+          <Row label={t('settings.categoriesLink')}>
+            <button className="button" type="button" onClick={onOpenRules}>
+              {t('settings.openCategories')}
+            </button>
+          </Row>
+        </section>
         <section>
           <h2>{t('settings.tags')}</h2>
           <Row label={t('settings.tagsLink')}>
@@ -250,8 +252,6 @@ export function SettingsDesktop({
         </section>
         <CustomFieldsSection />
         <ColumnsSection />
-        <RulesSection />
-        <HeuristicsSection />
         <SubscriptionsSection />
         <SecuritySection />
         <DataSection />
@@ -288,104 +288,5 @@ export function SettingsDesktop({
         />
       </div>
     </div>
-  );
-}
-
-function RenameInput({
-  value,
-  label,
-  onRename,
-}: {
-  value: string;
-  label: string;
-  onRename: (name: string) => void;
-}) {
-  const [draft, setDraft] = useState(value);
-  return (
-    <input
-      className="input"
-      aria-label={label}
-      value={draft}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={() => {
-        if (draft.trim() && draft.trim() !== value) {
-          onRename(draft);
-        } else {
-          setDraft(value);
-        }
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') {
-          event.currentTarget.blur();
-        }
-      }}
-    />
-  );
-}
-
-function CategoriesSection() {
-  const { t } = useSettings();
-  const store = useStore();
-  const { categories } = useCategoryLookup();
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState<CategoryKind>('expense');
-
-  return (
-    <section>
-      <h2>{t('settings.categories')}</h2>
-      <ul className="list-editor">
-        {categories.map((category) => (
-          <li key={category.id}>
-            <span className="category-dot" style={{ background: category.color }} />
-            <Icon name={category.icon} />
-            <RenameInput
-              value={category.name}
-              label={t('settings.rename', { name: category.name })}
-              onRename={(next) => void store.categories.rename(category.id, next)}
-            />
-            <span className="muted">
-              {t(category.kind === 'income' ? 'kind.income' : 'kind.expense')}
-            </span>
-            <button
-              className="icon-button"
-              type="button"
-              aria-label={t('settings.removeCategory', { name: category.name })}
-              onClick={() => void store.categories.remove(category.id)}
-            >
-              <Trash2 size={16} aria-hidden="true" />
-            </button>
-          </li>
-        ))}
-      </ul>
-      <form
-        className="inline-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (name.trim()) {
-            void store.categories.create({ name, kind }).then(() => setName(''));
-          }
-        }}
-      >
-        <input
-          className="input"
-          aria-label={t('settings.newCategoryName')}
-          placeholder={t('settings.newCategoryName')}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <select
-          className="select"
-          aria-label={t('editor.kind')}
-          value={kind}
-          onChange={(event) => setKind(event.target.value as CategoryKind)}
-        >
-          <option value="expense">{t('kind.expense')}</option>
-          <option value="income">{t('kind.income')}</option>
-        </select>
-        <button className="button" type="submit">
-          {t('settings.addCategory')}
-        </button>
-      </form>
-    </section>
   );
 }

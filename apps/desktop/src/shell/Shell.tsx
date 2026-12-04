@@ -11,6 +11,7 @@ import {
   Review,
   Settings,
   Tags,
+  Rules,
   Transactions,
 } from '../screens';
 import { CommandPalette } from './CommandPalette';
@@ -203,10 +204,12 @@ export function Shell() {
             }}
           />
         )}
+        {screen === 'rules' && <Rules onBack={() => setScreen('home')} />}
         {screen === 'settings' && (
           <Settings
             onOpenAccounts={() => setScreen('accounts')}
             onOpenTags={() => setScreen('tags')}
+            onOpenRules={() => setScreen('rules')}
           />
         )}
       </main>

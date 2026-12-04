@@ -94,6 +94,7 @@ function PaletteBody({
       },
       { id: 'accounts', label: t('command.goAccounts'), run: () => onNavigate('accounts') },
       { id: 'tags', label: t('command.goTags'), run: () => onNavigate('tags') },
+      { id: 'rules', label: t('command.goRules'), run: () => onNavigate('rules') },
       { id: 'settings', label: t('command.goSettings'), run: () => onNavigate('settings') },
       {
         id: 'previous-month',
