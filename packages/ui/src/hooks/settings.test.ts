@@ -24,11 +24,12 @@ describe('mergeSettings', () => {
     expect(mergeSettings({ theme: { backdrop: 'photo' } }).theme.backdrop).toBe('orb');
   });
 
-  it('gives old profiles the first avatar color', () => {
+  it('gives old profiles the first avatar color and the moon icon', () => {
     expect(mergeSettings({ profile: { name: 'Bia' } }).profile).toEqual({
       name: 'Bia',
       photo: null,
       avatarColor: 0,
+      mark: null,
     });
   });
 });
