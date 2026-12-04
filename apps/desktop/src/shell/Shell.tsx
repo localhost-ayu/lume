@@ -91,6 +91,9 @@ export function Shell() {
       } else if (action === 'import') {
         event.preventDefault();
         openImport();
+      } else if (screen === 'home' && mod && event.key === 'Enter' && !isTyping(event.target)) {
+        event.preventDefault();
+        setScreen('inbox');
       } else if (screen === 'home' && !mod && !isTyping(event.target)) {
         if (event.key === '[') {
           month.previous();
@@ -101,7 +104,7 @@ export function Shell() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [screen, month, openImport, settings.shortcuts]);
+  }, [screen, month, openImport, settings.shortcuts, setScreen]);
 
   return (
     <div
@@ -138,6 +141,7 @@ export function Shell() {
             month={month}
             onSeeAll={() => setScreen('transactions')}
             onQuickAdd={() => setQuickAddOpen(true)}
+            onOpenPalette={() => setPaletteOpen(true)}
             onCloseMonth={openMonthClose}
             onOpenInbox={() => setScreen('inbox')}
           />

@@ -1,4 +1,5 @@
-import { useInboxCount, useT } from '@lume/ui';
+import { useInboxCount, useSettings } from '@lume/ui';
+import { Avatar } from '../screens/Avatar';
 import { Inbox, LayoutDashboard, List, Settings } from 'lucide-react';
 import { MoonMark } from './MoonMark';
 import type { Screen } from './screen';
@@ -10,7 +11,7 @@ const items = [
 ] as const;
 
 export function Rail({ screen, onNavigate }: { screen: Screen; onNavigate: (s: Screen) => void }) {
-  const t = useT();
+  const { t, settings } = useSettings();
   const inboxCount = useInboxCount();
   const current = screen === 'review' ? 'inbox' : screen;
   return (
@@ -44,6 +45,14 @@ export function Rail({ screen, onNavigate }: { screen: Screen; onNavigate: (s: S
       >
         <Settings size={20} strokeWidth={1.75} aria-hidden="true" />
         {t('nav.settings')}
+      </button>
+      <button
+        type="button"
+        className="rail-avatar"
+        aria-label={t('settings.profile')}
+        onClick={() => onNavigate('settings')}
+      >
+        <Avatar profile={settings.profile} size={36} />
       </button>
     </nav>
   );
