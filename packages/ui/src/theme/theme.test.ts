@@ -7,6 +7,7 @@ import {
   resolvePreset,
   selectPreset,
   themeVariables,
+  warningColors,
 } from './theme';
 
 describe('presets', () => {
@@ -42,12 +43,12 @@ describe('presets', () => {
 
 describe('resolvePreset', () => {
   it('follows the system scheme in system mode', () => {
-    expect(resolvePreset(defaultThemeSettings, false).id).toBe('alvorada');
-    expect(resolvePreset(defaultThemeSettings, true).id).toBe('grafite');
+    expect(resolvePreset(defaultThemeSettings, false).id).toBe('algodao');
+    expect(resolvePreset(defaultThemeSettings, true).id).toBe('penumbra');
   });
 
   it('forces the chosen scheme', () => {
-    expect(resolvePreset({ ...defaultThemeSettings, mode: 'dark' }, false).id).toBe('grafite');
+    expect(resolvePreset({ ...defaultThemeSettings, mode: 'dark' }, false).id).toBe('penumbra');
   });
 
   it('falls back to the first preset for unknown ids', () => {
@@ -61,7 +62,7 @@ describe('selectPreset', () => {
     expect(selected).toMatchObject({
       mode: 'dark',
       darkPresetId: 'carvao',
-      lightPresetId: 'alvorada',
+      lightPresetId: 'algodao',
     });
   });
 });
@@ -78,6 +79,25 @@ describe('themeVariables', () => {
 
   it('uses the preset gradient when glow is on', () => {
     expect(themeVariables(preset, { glow: true, density: 'dense' })['--glow']).toBe(preset.glow);
+  });
+
+  it('pairs the default font with the display and number fonts', () => {
+    const vars = themeVariables(preset, { glow: false, density: 'dense' });
+    expect(vars['--font-sans']).toContain('Geist Variable');
+    expect(vars['--font-display']).toContain('Bricolage Grotesque');
+    expect(vars['--font-number']).toContain('Geist Mono');
+  });
+
+  it('keeps a chosen font everywhere', () => {
+    const vars = themeVariables({ ...preset, font: 'serif' }, { glow: false, density: 'dense' });
+    expect(vars['--font-display']).toBe(vars['--font-sans']);
+    expect(vars['--font-number']).toBe(vars['--font-sans']);
+  });
+});
+
+describe('warningColors', () => {
+  it.each(Object.entries(warningColors))('meets WCAG AA in %s schemes', (_, colors) => {
+    expect(contrastRatio(colors.text, colors.background)).toBeGreaterThanOrEqual(4.5);
   });
 });
 

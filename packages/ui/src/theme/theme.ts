@@ -1,5 +1,10 @@
-import { themeFonts, themeRadii } from './customTheme';
+import { themeFontVariables, themeRadii } from './customTheme';
 import { findPreset, type ThemePreset, type ThemeScheme } from './presets';
+
+export const warningColors: Record<ThemeScheme, { text: string; background: string }> = {
+  light: { text: '#8A5A00', background: '#FFF1D6' },
+  dark: { text: '#FFE1A8', background: '#3A2F1E' },
+};
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type Density = 'dense' | 'comfortable';
@@ -19,8 +24,8 @@ export type ThemeSettings = {
 
 export const defaultThemeSettings: ThemeSettings = {
   mode: 'system',
-  lightPresetId: 'alvorada',
-  darkPresetId: 'grafite',
+  lightPresetId: 'algodao',
+  darkPresetId: 'penumbra',
   glow: true,
   density: 'dense',
   reduceMotion: false,
@@ -95,7 +100,9 @@ export function themeVariables(
     '--space-pad': density.pad,
     '--radius-small': radius.small,
     '--radius-large': radius.large,
-    '--font-sans': themeFonts[preset.font ?? 'manrope'],
+    ...themeFontVariables(preset.font),
+    '--color-warning': warningColors[preset.scheme].text,
+    '--color-warning-bg': warningColors[preset.scheme].background,
     'color-scheme': preset.scheme,
   };
 }

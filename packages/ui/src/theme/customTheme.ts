@@ -1,20 +1,36 @@
 import { contrastRatio } from './contrast';
 import type { ThemeColors, ThemePreset } from './presets';
 
-export type ThemeFont = 'manrope' | 'system' | 'serif' | 'mono';
+export type ThemeFont = 'geist' | 'manrope' | 'system' | 'serif' | 'mono';
 export type ThemeRadius = 'sharp' | 'soft' | 'round';
 
+export const defaultThemeFont: ThemeFont = 'geist';
+
 export const themeFonts: Record<ThemeFont, string> = {
+  geist: "'Geist Variable', system-ui, sans-serif",
   manrope: "'Manrope Variable', system-ui, sans-serif",
   system: "system-ui, 'Segoe UI', Roboto, sans-serif",
   serif: "'Iowan Old Style', 'Palatino Linotype', Georgia, serif",
   mono: "ui-monospace, 'Cascadia Mono', Consolas, monospace",
 };
 
+export const displayFont = "'Bricolage Grotesque Variable', 'Geist Variable', sans-serif";
+export const numberFont = "'Geist Mono Variable', ui-monospace, monospace";
+
+export function themeFontVariables(font: ThemeFont = defaultThemeFont) {
+  const sans = themeFonts[font];
+  const isDefault = font === defaultThemeFont;
+  return {
+    '--font-sans': sans,
+    '--font-display': isDefault ? displayFont : sans,
+    '--font-number': isDefault ? numberFont : sans,
+  };
+}
+
 export const themeRadii: Record<ThemeRadius, { small: string; large: string }> = {
-  sharp: { small: '2px', large: '4px' },
-  soft: { small: '6px', large: '14px' },
-  round: { small: '10px', large: '22px' },
+  sharp: { small: '4px', large: '6px' },
+  soft: { small: '12px', large: '24px' },
+  round: { small: '16px', large: '28px' },
 };
 
 export const colorKeys: readonly (keyof ThemeColors)[] = [

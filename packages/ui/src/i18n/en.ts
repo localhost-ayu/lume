@@ -374,6 +374,7 @@ export const en: Record<MessageKey, string> = {
   'themeEditor.contrastTitle': 'Contrast below the recommendation',
   'themeEditor.scheme.light': 'light',
   'themeEditor.scheme.dark': 'dark',
+  'font.geist': 'Geist',
   'font.manrope': 'Manrope',
   'font.system': 'System',
   'font.serif': 'Serif',

@@ -2,6 +2,7 @@ import { formatMoney } from '@lume/core';
 import {
   colorKeys,
   resolvePreset,
+  defaultThemeFont,
   themeFonts,
   themeRadii,
   themeVariables,
@@ -119,7 +120,7 @@ function Draft({ editor }: { editor: ReturnType<typeof useThemeEditor> }) {
           <span>{t('themeEditor.font')}</span>
           <select
             className="select"
-            value={draft.font ?? 'manrope'}
+            value={draft.font ?? defaultThemeFont}
             onChange={(event) => editor.setFont(event.target.value as ThemeFont)}
           >
             {fonts.map((font) => (
