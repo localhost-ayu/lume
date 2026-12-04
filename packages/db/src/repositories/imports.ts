@@ -513,14 +513,15 @@ export function importsRepository(deps: RepositoryDeps) {
     },
 
     async commit(batchId: string): Promise<number> {
-      const [batch] = await driver.select<{ account_id: string; status: ImportBatchStatus }>(
-        'SELECT account_id, status FROM import_batches WHERE id = ?',
-        [batchId],
-      );
+      const [batch] = await driver.select<{
+        account_id: string;
+        status: ImportBatchStatus;
+        file_name: string;
+      }>('SELECT account_id, status, file_name FROM import_batches WHERE id = ?', [batchId]);
       if (!batch || batch.status !== 'staged') {
         throw new Error(`Batch ${batchId} is not staged`);
       }
-      await deps.backup();
+      await deps.backup('import', batch.file_name);
       const existing = await driver.select<{
         external_id: string | null;
         dedupe_hash: string | null;

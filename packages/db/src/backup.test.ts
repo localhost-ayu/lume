@@ -3,25 +3,23 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { backupFormat, currentSchemaVersion, parseBackup } from './backup';
 import type { SqlDriver } from './driver';
 import { migrate } from './migrations';
+import { createSnapshots, memorySnapshotFiles } from './snapshots';
 import { createStore, ensureDeviceId, type LumeStore } from './store';
 import { createNodeDriver } from './testing/nodeDriver';
 
 let clock: number;
 const open: (SqlDriver & { close(): void })[] = [];
 
-async function freshStore(deviceName: string, onBackup?: () => void) {
+async function freshStore(deviceName: string) {
   const driver = createNodeDriver();
   open.push(driver);
   await migrate(driver);
   const deviceId = await ensureDeviceId(driver, () => deviceName);
+  const now = () => new Date(clock++).toISOString();
   const store = createStore(
     driver,
-    {
-      deviceId,
-      now: () => new Date(clock++).toISOString(),
-      newId: () => createUlid(clock++),
-    },
-    { backup: async () => onBackup?.() },
+    { deviceId, now, newId: () => createUlid(clock++) },
+    { snapshots: createSnapshots(driver, memorySnapshotFiles(), now) },
   );
   await store.categories.seedDefaults({});
   return { driver, store };
@@ -58,14 +56,13 @@ describe('export and restore', () => {
     const { transactionId } = await addSpending(source.store);
     const file = await source.store.data.export();
 
-    let backups = 0;
-    const target = await freshStore('device-b', () => backups++);
+    const target = await freshStore('device-b');
     const parsed = parseBackup(JSON.stringify(file));
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     await target.store.data.restore(parsed.backup);
 
-    expect(backups).toBe(1);
+    expect((await target.store.backups.list()).map((entry) => entry.reason)).toEqual(['restore']);
     const [transaction] = await target.store.transactions.list();
     expect(transaction).toMatchObject({
       id: transactionId,
@@ -115,8 +112,7 @@ describe('export and restore', () => {
   });
 
   it('backs up before committing an import', async () => {
-    let backups = 0;
-    const { store } = await freshStore('device-a', () => backups++);
+    const { store } = await freshStore('device-a');
     const accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
     const batchId = await store.imports.stage({
       accountId,
@@ -135,7 +131,9 @@ describe('export and restore', () => {
       ],
     });
     await store.imports.commit(batchId);
-    expect(backups).toBe(1);
+    expect(await store.backups.list()).toMatchObject([
+      { reason: 'import', detail: 'extrato.csv', transactions: 0 },
+    ]);
   });
 });
 

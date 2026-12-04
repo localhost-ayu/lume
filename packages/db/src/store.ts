@@ -1,3 +1,4 @@
+import type { BackupReason } from '@lume/core';
 import type { SqlDriver, Statement } from './driver';
 import { accountsRepository } from './repositories/accounts';
 import { categoriesRepository } from './repositories/categories';
@@ -10,35 +11,43 @@ import { transfersRepository } from './repositories/transfers';
 import { settingsRepository } from './repositories/settings';
 import { tagsRepository } from './repositories/tags';
 import { transactionsRepository } from './repositories/transactions';
+import { backupKeepKey, type Snapshots } from './snapshots';
 import type { WriteContext } from './sync';
 
 export type RepositoryDeps = {
   driver: SqlDriver;
   context: WriteContext;
   write: (statements: Statement[]) => Promise<void>;
-  backup: () => Promise<void>;
+  backup: (reason: BackupReason, detail?: string | null) => Promise<void>;
 };
 
 export type StoreOptions = {
-  backup?: () => Promise<void>;
+  snapshots?: Snapshots;
 };
 
 export function createStore(driver: SqlDriver, context: WriteContext, options: StoreOptions = {}) {
   const listeners = new Set<() => void>();
 
-  async function write(statements: Statement[]) {
-    await driver.batch(statements);
+  function notify() {
     for (const listener of listeners) {
       listener();
     }
+  }
+
+  async function write(statements: Statement[]) {
+    await driver.batch(statements);
+    notify();
   }
 
   const deps: RepositoryDeps = {
     driver,
     context,
     write,
-    backup: options.backup ?? (async () => {}),
+    backup: async (reason, detail = null) => {
+      await options.snapshots?.take(reason, detail);
+    },
   };
+  const settings = settingsRepository(deps);
 
   return {
     deviceId: context.deviceId,
@@ -52,7 +61,26 @@ export function createStore(driver: SqlDriver, context: WriteContext, options: S
     accounts: accountsRepository(deps),
     categories: categoriesRepository(deps),
     transactions: transactionsRepository(deps),
-    settings: settingsRepository(deps),
+    settings,
+    backups: {
+      available: options.snapshots !== undefined,
+      list: async () => (await options.snapshots?.list()) ?? [],
+      take: async (reason: BackupReason, detail: string | null = null) => {
+        const entry = (await options.snapshots?.take(reason, detail)) ?? null;
+        notify();
+        return entry;
+      },
+      read: async (id: string) => (await options.snapshots?.read(id)) ?? null,
+      remove: async (id: string) => {
+        await options.snapshots?.remove(id);
+        notify();
+      },
+      async setKeep(count: number) {
+        await settings.set(backupKeepKey, count);
+        await options.snapshots?.rotate();
+        notify();
+      },
+    },
     rules: rulesRepository(deps),
     imports: importsRepository(deps),
     recurrences: recurrencesRepository(deps),
