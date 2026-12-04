@@ -17,6 +17,7 @@ import { formatDate } from '../../format';
 import { Overlay } from '../../shell/Overlay';
 import { useToast } from '../../shell/useToast';
 import { SplitDialog } from './SplitDialog';
+import { CommitFailure } from './CommitFailure';
 
 const rowHeights = { dense: 36, comfortable: 46 } as const;
 
@@ -24,6 +25,7 @@ type Props = {
   batchId: string;
   onDone: () => void;
   onBack: () => void;
+  onOpenBackups: () => void;
 };
 
 function isEditable(target: EventTarget | null): boolean {
@@ -37,7 +39,7 @@ function categoryFieldId(rowId: string) {
   return `review-category-${rowId}`;
 }
 
-export function ReviewDesktop({ batchId, onDone, onBack }: Props) {
+export function ReviewDesktop({ batchId, onDone, onBack, onOpenBackups }: Props) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const review = useImportReview(batchId);
@@ -49,6 +51,7 @@ export function ReviewDesktop({ batchId, onDone, onBack }: Props) {
   const tagNames = new Map(tags.map((tag) => [tag.id, tag.name]));
   const splitting = review.rows.find((row) => row.id === splittingId) ?? null;
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<{ error: unknown } | null>(null);
   const bulkSelectRef = useRef<HTMLSelectElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const { batch, summary } = review;
@@ -71,6 +74,8 @@ export function ReviewDesktop({ batchId, onDone, onBack }: Props) {
         },
       });
       onDone();
+    } catch (error) {
+      setFailure({ error });
     } finally {
       setBusy(false);
     }
@@ -218,6 +223,17 @@ export function ReviewDesktop({ batchId, onDone, onBack }: Props) {
           categories={categories}
           tagNames={[...tagNames.values()]}
           selectRef={bulkSelectRef}
+        />
+      )}
+
+      {failure && batch && (
+        <CommitFailure
+          error={failure.error}
+          batchId={batch.id}
+          rowCount={review.rows.length}
+          retrying={busy}
+          onRetry={() => void confirm()}
+          onOpenBackups={onOpenBackups}
         />
       )}
 

@@ -6300,3 +6300,78 @@ p {
   color: var(--color-positive);
   font-size: 13px;
 }
+
+.commit-failure {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 680px;
+  padding: 24px;
+  border: 1px solid color-mix(in srgb, var(--color-danger) 45%, transparent);
+  border-radius: var(--radius-large);
+  background: var(--color-surface);
+}
+
+.commit-failure-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid color-mix(in srgb, var(--color-danger) 45%, transparent);
+  border-radius: var(--radius-large);
+  background: color-mix(in srgb, var(--color-danger) 14%, transparent);
+  color: var(--color-danger);
+}
+
+.commit-failure-safe {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-positive) 35%, transparent);
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--color-positive) 8%, transparent);
+}
+
+.commit-failure-safe p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.commit-failure-safe p.muted {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.commit-failure-safe svg {
+  color: var(--color-positive);
+}
+
+.commit-failure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.commit-failure-details {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-bg);
+}
+
+.commit-failure-details pre {
+  flex: 1;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
