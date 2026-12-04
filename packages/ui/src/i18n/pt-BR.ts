@@ -70,8 +70,9 @@ export const ptBR = {
   'transactions.category': 'Categoria',
   'transactions.account': 'Conta',
   'transactions.amount': 'Valor',
-  'transactions.empty.title': 'Nenhuma transação ainda',
-  'transactions.empty.body': 'Aperte {shortcut} para lançar a primeira.',
+  'transactions.empty.title': 'Seu primeiro mês começa aqui',
+  'transactions.empty.body':
+    'Traga um extrato e o Lume organiza tudo: categorias, recorrências, transferências. Você só revisa.',
   'transactions.noResults': 'Nenhuma transação com "{query}".',
   'transactions.noDescription': 'Sem descrição',
 
@@ -671,6 +672,12 @@ export const ptBR = {
   'home.upcoming.expected': '{month} · esperado',
   'home.upcoming.empty': 'Nada previsto. Quando algo se repetir, o Lume avisa aqui.',
   'home.recent.empty': 'Nenhuma transação neste mês.',
+  'search.didYouMean': 'Você quis dizer',
+  'search.suggestionCount': '{count} encontradas',
+  'home.loading': 'Abrindo o mês',
+  'transactions.empty.drop': 'Solte um CSV ou OFX aqui, ou clique para escolher',
+  'transactions.empty.manual': 'Adicionar à mão',
+  'transactions.empty.import': 'Importar extrato',
   'review.failure.title': 'Não consegui salvar a importação',
   'review.failure.cause.disk-full': 'O disco está cheio. Libere espaço e tente de novo.',
   'review.failure.cause.busy':
