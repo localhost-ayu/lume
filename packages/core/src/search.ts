@@ -226,3 +226,65 @@ export function nameWord(name: string): string {
 export function withoutType(tokens: readonly SearchToken[], type: SearchTokenType) {
   return tokens.filter((token) => token.type !== type);
 }
+
+export function editDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      current[j] = Math.min(
+        (previous[j] ?? 0) + 1,
+        (current[j - 1] ?? 0) + 1,
+        (previous[j - 1] ?? 0) + cost,
+      );
+    }
+    previous = current;
+  }
+  return previous[b.length] ?? 0;
+}
+
+export function closestWord(word: string, texts: readonly string[]): string | null {
+  const target = normalizeText(word);
+  const limit = Math.max(1, Math.floor(target.length / 3));
+  const counts = new Map<string, number>();
+  for (const text of texts) {
+    for (const candidate of normalizeText(text).split(/[^a-z0-9]+/)) {
+      if (candidate.length >= 3 && candidate !== target) {
+        counts.set(candidate, (counts.get(candidate) ?? 0) + 1);
+      }
+    }
+  }
+  let best: { word: string; distance: number; count: number } | null = null;
+  for (const [candidate, count] of counts) {
+    const distance = candidate.startsWith(target) ? 0.5 : editDistance(target, candidate);
+    if (
+      distance <= limit &&
+      (!best || distance < best.distance || (distance === best.distance && count > best.count))
+    ) {
+      best = { word: candidate, distance, count };
+    }
+  }
+  return best?.word ?? null;
+}
+
+export function suggestQuery(
+  query: string,
+  items: readonly SearchItem[],
+  vocabulary: SearchVocabulary,
+): { word: string; query: string; count: number } | null {
+  const words = searchWords(query);
+  const descriptions = items.map((item) => item.description);
+  const tokens = parseSearch(query, vocabulary);
+  for (const [index, token] of tokens.entries()) {
+    const word = token.type === 'text' ? closestWord(token.value, descriptions) : null;
+    if (word) {
+      const fixed = words.map((item, position) => (position === index ? word : item)).join(' ');
+      const count = filterSearch(items, parseSearch(fixed, vocabulary)).length;
+      if (count > 0) {
+        return { word, query: fixed, count };
+      }
+    }
+  }
+  return null;
+}
