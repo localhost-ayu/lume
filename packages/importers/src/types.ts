@@ -21,6 +21,7 @@ export type ParseIssue = {
   line: number;
   reason: ParseIssueReason;
   content: string;
+  fix?: RawTransaction;
 };
 
 export type ParseResult = {
