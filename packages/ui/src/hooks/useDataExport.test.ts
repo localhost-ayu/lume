@@ -14,6 +14,7 @@ const accounts: Account[] = [
     archivedAt: null,
     creditLimitCents: null,
     openingBalanceCents: 0,
+    includeInTotal: true,
     closingDay: null,
     dueDay: null,
   },
