@@ -23,6 +23,7 @@ export * from './hooks/useAccountsOverview';
 export * from './hooks/useTagStories';
 export * from './hooks/useCategoryRules';
 export * from './hooks/useTransfers';
+export * from './hooks/useBackups';
 export * from './hooks/useHome';
 export * from './hooks/useRecurrenceMonth';
 export * from './hooks/useStatementImport';

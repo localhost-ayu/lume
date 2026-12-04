@@ -1,4 +1,4 @@
-import { csvStyles, formatCsvAmount, toCsv } from '@lume/core';
+import { csvStyles, formatCsvAmount, toCsv, type DateRange } from '@lume/core';
 import {
   backupFileName,
   parseBackup,
@@ -102,31 +102,34 @@ export function useDataExport() {
     };
   }, [store]);
 
-  const exportTransactions = useCallback(async (): Promise<ExportedFile> => {
-    const [transactions, accounts, categories, tags, tagIds, fields, fieldValues] =
-      await Promise.all([
-        store.transactions.list(),
-        store.accounts.list({ includeArchived: true }),
-        store.categories.list(),
-        store.tags.list(),
-        store.tags.byTransaction(),
-        store.customFields.list('transaction'),
-        store.customFields.valuesByEntity('transaction'),
-      ]);
-    const nameById = new Map(tags.map((tag) => [tag.id, tag.name]));
-    const tagNames = new Map(
-      [...tagIds].map(([transactionId, ids]) => [
-        transactionId,
-        ids.map((id) => nameById.get(id) ?? ''),
-      ]),
-    );
-    const today = new Date().toISOString().slice(0, 10);
-    return {
-      fileName: `lume-transacoes-${today}.csv`,
-      mimeType: 'text/csv',
-      contents: `${byteOrderMark}${transactionsCsv(transactions, accounts, categories, settings.locale, t, { tagNames, fields, fieldValues })}`,
-    };
-  }, [store, settings.locale, t]);
+  const exportTransactions = useCallback(
+    async (range?: DateRange, label?: string): Promise<ExportedFile> => {
+      const [transactions, accounts, categories, tags, tagIds, fields, fieldValues] =
+        await Promise.all([
+          store.transactions.list(range),
+          store.accounts.list({ includeArchived: true }),
+          store.categories.list(),
+          store.tags.list(),
+          store.tags.byTransaction(),
+          store.customFields.list('transaction'),
+          store.customFields.valuesByEntity('transaction'),
+        ]);
+      const nameById = new Map(tags.map((tag) => [tag.id, tag.name]));
+      const tagNames = new Map(
+        [...tagIds].map(([transactionId, ids]) => [
+          transactionId,
+          ids.map((id) => nameById.get(id) ?? ''),
+        ]),
+      );
+      const today = new Date().toISOString().slice(0, 10);
+      return {
+        fileName: `lume-transacoes-${label ?? today}.csv`,
+        mimeType: 'text/csv',
+        contents: `${byteOrderMark}${transactionsCsv(transactions, accounts, categories, settings.locale, t, { tagNames, fields, fieldValues })}`,
+      };
+    },
+    [store, settings.locale, t],
+  );
 
   const restore = useCallback(
     async (backup: BackupFile) => {
