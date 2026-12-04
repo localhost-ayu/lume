@@ -1,5 +1,6 @@
 mod database;
 mod exports;
+mod snapshots;
 
 use tauri::Manager;
 
@@ -17,8 +18,13 @@ pub fn run() {
             database::db_select,
             database::db_batch,
             database::db_backup,
+            database::db_export,
             exports::save_export,
-            exports::save_export_bytes
+            exports::save_export_bytes,
+            snapshots::snapshot_read,
+            snapshots::snapshot_write,
+            snapshots::snapshot_remove,
+            snapshots::snapshot_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running Lume");
