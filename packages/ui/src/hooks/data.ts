@@ -30,15 +30,19 @@ export function useTransactions(range?: DateRange) {
 
 export type CategoryView = Category & { color: string };
 
-export function useCategoryLookup() {
-  const { data: categories = [] } = useCategories();
+export function useActivePreset() {
   const { settings } = useSettings();
   const systemDark = useSystemDark();
   const scheme = activeScheme(settings.theme.mode, systemDark);
-  const preset = findPreset(
+  return findPreset(
     scheme === 'dark' ? settings.theme.darkPresetId : settings.theme.lightPresetId,
     settings.theme.customThemes,
   );
+}
+
+export function useCategoryLookup() {
+  const { data: categories = [] } = useCategories();
+  const preset = useActivePreset();
   return useMemo(() => {
     const views = categories.map((category, index) => ({
       ...category,

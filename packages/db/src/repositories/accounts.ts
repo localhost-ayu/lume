@@ -1,4 +1,4 @@
-import { isValidMonthDay, type IsoDate } from '@lume/core';
+import { isValidMonthDay, type DateRange, type IsoDate } from '@lume/core';
 import type { RepositoryDeps } from '../store';
 import { insertRow, updateRow } from '../sync';
 
@@ -16,6 +16,17 @@ export type Account = {
   closingDay: number | null;
   dueDay: number | null;
   openingBalanceCents: number;
+  includeInTotal: boolean;
+};
+
+export type AccountPatch = Partial<
+  Pick<Account, 'name' | 'kind' | 'color' | 'icon' | 'includeInTotal'>
+>;
+
+export type AccountActivity = {
+  lastImportFile: string | null;
+  lastImportAt: string | null;
+  monthCount: number;
 };
 
 export type CardDetails = {
@@ -44,6 +55,7 @@ type AccountRow = {
   closing_day: number | null;
   due_day: number | null;
   opening_balance_cents: number;
+  include_in_total: number;
 };
 
 function toAccount(row: AccountRow): Account {
@@ -59,6 +71,7 @@ function toAccount(row: AccountRow): Account {
     closingDay: row.closing_day,
     dueDay: row.due_day,
     openingBalanceCents: row.opening_balance_cents,
+    includeInTotal: row.include_in_total !== 0,
   };
 }
 
@@ -67,7 +80,7 @@ export function accountsRepository({ driver, context, write }: RepositoryDeps) {
     async list({ includeArchived = false } = {}): Promise<Account[]> {
       const rows = await driver.select<AccountRow>(
         `SELECT id, name, kind, currency, color, icon, archived_at, credit_limit_cents, closing_day, due_day,
-                opening_balance_cents
+                opening_balance_cents, include_in_total
          FROM accounts
          WHERE deleted_at IS NULL ${includeArchived ? '' : 'AND archived_at IS NULL'}
          ORDER BY created_at, id`,
@@ -96,6 +109,59 @@ export function accountsRepository({ driver, context, write }: RepositoryDeps) {
 
     async rename(id: string, name: string): Promise<void> {
       await write(updateRow('accounts', id, { name: name.trim() }, context));
+    },
+
+    async update(id: string, patch: AccountPatch): Promise<void> {
+      const values: Record<string, string | number | null> = {};
+      if (patch.name !== undefined && patch.name.trim()) {
+        values.name = patch.name.trim();
+      }
+      if (patch.kind !== undefined) {
+        values.kind = patch.kind;
+      }
+      if (patch.color !== undefined) {
+        values.color = patch.color;
+      }
+      if (patch.icon !== undefined) {
+        values.icon = patch.icon;
+      }
+      if (patch.includeInTotal !== undefined) {
+        values.include_in_total = patch.includeInTotal ? 1 : 0;
+      }
+      if (Object.keys(values).length > 0) {
+        await write(updateRow('accounts', id, values, context));
+      }
+    },
+
+    async activity(range: DateRange): Promise<Map<string, AccountActivity>> {
+      const [imports, counts] = await Promise.all([
+        driver.select<{ account_id: string; file_name: string; committed_at: string }>(
+          `SELECT b.account_id, b.file_name, b.committed_at FROM import_batches b
+           WHERE b.status = 'committed' AND b.committed_at = (
+             SELECT MAX(o.committed_at) FROM import_batches o
+             WHERE o.account_id = b.account_id AND o.status = 'committed')`,
+        ),
+        driver.select<{ account_id: string; count: number }>(
+          `SELECT account_id, COUNT(*) AS count FROM transactions
+           WHERE deleted_at IS NULL AND occurred_on >= ? AND occurred_on < ?
+           GROUP BY account_id`,
+          [range.start, range.end],
+        ),
+      ]);
+      const activity = new Map<string, AccountActivity>();
+      const entry = (id: string) =>
+        activity.get(id) ?? { lastImportFile: null, lastImportAt: null, monthCount: 0 };
+      for (const row of imports) {
+        activity.set(row.account_id, {
+          ...entry(row.account_id),
+          lastImportFile: row.file_name,
+          lastImportAt: row.committed_at,
+        });
+      }
+      for (const row of counts) {
+        activity.set(row.account_id, { ...entry(row.account_id), monthCount: row.count });
+      }
+      return activity;
     },
 
     async setCardDetails(id: string, details: Partial<CardDetails>): Promise<void> {

@@ -13,7 +13,7 @@ import { formatDate } from '../format';
 import { Overlay } from './Overlay';
 import { useToast } from './useToast';
 
-export type PickedFile = { id: number; name: string; bytes: Uint8Array };
+export type PickedFile = { id: number; name: string; bytes: Uint8Array; accountId?: string };
 
 const newAccount = '__new__';
 
@@ -68,6 +68,7 @@ export function ImportDialog({
         <ImportForm
           key={prepared.fileHash}
           prepared={prepared}
+          initialAccountId={file.accountId}
           locale={settings.locale}
           onClose={onClose}
           onStaged={onStaged}
@@ -79,11 +80,13 @@ export function ImportDialog({
 
 function ImportForm({
   prepared,
+  initialAccountId,
   locale,
   onClose,
   onStaged,
 }: {
   prepared: PreparedImport;
+  initialAccountId: string | undefined;
   locale: string;
   onClose: () => void;
   onStaged: (batchId: string) => void;
@@ -92,7 +95,7 @@ function ImportForm({
   const store = useStore();
   const { suggestedAccount, stage } = useStatementImport();
   const { data: accounts = [] } = useAccounts();
-  const [accountId, setAccountId] = useState<string>('');
+  const [accountId, setAccountId] = useState<string>(initialAccountId ?? '');
   const [newName, setNewName] = useState(t(`account.kind.${prepared.parser.accountKind}`));
   const [busy, setBusy] = useState(false);
 

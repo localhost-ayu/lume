@@ -61,6 +61,16 @@ async function transactionCount() {
 }
 
 describe('imports', () => {
+  it('reports the last committed file and the month count per account', async () => {
+    const batchId = await store.imports.stage(input([line(), line({ amountCents: -100 })]));
+    await store.imports.commit(batchId);
+    const activity = await store.accounts.activity({ start: '2026-11-01', end: '2026-12-01' });
+    expect(activity.get(accountId)).toMatchObject({ lastImportFile: 'extrato.csv', monthCount: 2 });
+    expect(
+      (await store.accounts.activity({ start: '2026-12-01', end: '2027-01-01' })).get(accountId),
+    ).toMatchObject({ monthCount: 0 });
+  });
+
   it('stages rows with merchant key, friendly description and suggestion', async () => {
     const batchId = await store.imports.stage(
       input([line()], { issues: [{ line: 3, reason: 'invalid-date', content: 'x' }] }),

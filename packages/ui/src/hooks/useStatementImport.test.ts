@@ -13,6 +13,7 @@ function account(id: string, kind: Account['kind'], archivedAt: string | null = 
     archivedAt,
     creditLimitCents: null,
     openingBalanceCents: 0,
+    includeInTotal: true,
     closingDay: null,
     dueDay: null,
   };
