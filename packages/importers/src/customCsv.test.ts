@@ -31,6 +31,17 @@ describe('sketchCsv', () => {
     ]);
   });
 
+  it('still sees a date column when one date is impossible', () => {
+    const sketch = sketchCsv(
+      ['Quando;Onde;Quanto', '10/11/2026;Livraria;-45,90', '31/11/2026;Posto;-12,00'].join('\n'),
+    );
+    expect(sketch?.columns.map((column) => column.guess)).toEqual([
+      'date',
+      'description',
+      'amount',
+    ]);
+  });
+
   it('gives up on files that are not a table', () => {
     expect(sketchCsv('just one line')).toBeNull();
   });

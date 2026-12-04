@@ -2,7 +2,7 @@ import { normalizeText } from '@lume/core';
 import { detectDelimiter, headerKey, parseCsv } from './csv';
 import { rowsToTransactions } from './tabular';
 import type { FileInput, StatementParser } from './types';
-import { parseStatementAmount, parseStatementDate } from './values';
+import { closestStatementDate, parseStatementAmount, parseStatementDate } from './values';
 
 export type ColumnRole = 'date' | 'description' | 'amount' | 'ignore';
 
@@ -43,7 +43,9 @@ function looksLike(role: ColumnRole, values: readonly string[]): boolean {
     return false;
   }
   if (role === 'date') {
-    return filled.every((value) => parseStatementDate(value) !== null);
+    return filled.every(
+      (value) => (parseStatementDate(value) ?? closestStatementDate(value)) !== null,
+    );
   }
   if (role === 'amount') {
     return filled.every((value) => parseStatementAmount(value) !== null);
