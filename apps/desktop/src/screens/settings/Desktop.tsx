@@ -11,7 +11,6 @@ import type { ReactNode } from 'react';
 import { ThemePicker } from '../ThemePicker';
 import { ColumnsSection } from './ColumnsSection';
 import { CustomFieldsSection } from './CustomFieldsSection';
-import { DataSection } from './DataSection';
 import { ProfileSection } from './ProfileSection';
 import { SecuritySection } from './SecuritySection';
 import { ShortcutsSection } from './ShortcutsSection';
@@ -62,10 +61,12 @@ export function SettingsDesktop({
   onOpenAccounts,
   onOpenTags,
   onOpenRules,
+  onOpenBackup,
 }: {
   onOpenAccounts: () => void;
   onOpenTags: () => void;
   onOpenRules: () => void;
+  onOpenBackup: () => void;
 }) {
   const { t, settings, update } = useSettings();
   const theme = settings.theme;
@@ -254,7 +255,14 @@ export function SettingsDesktop({
         <ColumnsSection />
         <SubscriptionsSection />
         <SecuritySection />
-        <DataSection />
+        <section>
+          <h2>{t('settings.data')}</h2>
+          <Row label={t('settings.backupLink')}>
+            <button className="button" type="button" onClick={onOpenBackup}>
+              {t('settings.openBackup')}
+            </button>
+          </Row>
+        </section>
 
         <ShortcutsSection
           fixed={

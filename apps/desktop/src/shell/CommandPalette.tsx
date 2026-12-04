@@ -100,6 +100,7 @@ function PaletteBody({
         label: t('command.goTransfers'),
         run: () => onNavigate('transfers'),
       },
+      { id: 'backup', label: t('command.goBackup'), run: () => onNavigate('backup') },
       { id: 'settings', label: t('command.goSettings'), run: () => onNavigate('settings') },
       {
         id: 'previous-month',

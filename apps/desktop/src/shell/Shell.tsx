@@ -13,6 +13,7 @@ import {
   Tags,
   Rules,
   Transfers,
+  Backup,
   Transactions,
 } from '../screens';
 import { CommandPalette } from './CommandPalette';
@@ -208,11 +209,13 @@ export function Shell() {
         )}
         {screen === 'rules' && <Rules onBack={() => setScreen('home')} />}
         {screen === 'transfers' && <Transfers onBack={() => setScreen('transactions')} />}
+        {screen === 'backup' && <Backup onBack={() => setScreen('settings')} />}
         {screen === 'settings' && (
           <Settings
             onOpenAccounts={() => setScreen('accounts')}
             onOpenTags={() => setScreen('tags')}
             onOpenRules={() => setScreen('rules')}
+            onOpenBackup={() => setScreen('backup')}
           />
         )}
       </main>

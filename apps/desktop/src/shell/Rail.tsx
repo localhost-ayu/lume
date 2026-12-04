@@ -19,7 +19,7 @@ export function Rail({ screen, onNavigate }: { screen: Screen; onNavigate: (s: S
       ? 'inbox'
       : screen === 'tags' || screen === 'transfers'
         ? 'transactions'
-        : screen === 'rules'
+        : screen === 'rules' || screen === 'backup'
           ? 'settings'
           : screen;
   return (
