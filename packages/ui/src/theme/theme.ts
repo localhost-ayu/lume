@@ -7,7 +7,13 @@ export const warningColors: Record<ThemeScheme, { text: string; background: stri
 };
 
 export type ThemeMode = 'system' | 'light' | 'dark';
-export type Density = 'dense' | 'comfortable';
+export type Density = 'dense' | 'comfortable' | 'spacious';
+export type MotionPreference = 'system' | 'full' | 'reduced';
+export type Backdrop = 'orb' | 'aurora' | 'grain' | 'stripes' | 'flat' | 'photo';
+
+export const densities: readonly Density[] = ['dense', 'comfortable', 'spacious'];
+export const motionPreferences: readonly MotionPreference[] = ['system', 'full', 'reduced'];
+export const backdrops: readonly Backdrop[] = ['orb', 'aurora', 'grain', 'stripes', 'flat'];
 
 export type ThemeSettings = {
   mode: ThemeMode;
@@ -15,7 +21,9 @@ export type ThemeSettings = {
   darkPresetId: string;
   glow: boolean;
   density: Density;
-  reduceMotion: boolean;
+  motion: MotionPreference;
+  backdrop: Backdrop;
+  backdropPhoto: string | null;
   glass: boolean;
   glassOpacity: number;
   glassBlur: number;
@@ -28,12 +36,42 @@ export const defaultThemeSettings: ThemeSettings = {
   darkPresetId: 'penumbra',
   glow: true,
   density: 'dense',
-  reduceMotion: false,
+  motion: 'system',
+  backdrop: 'orb',
+  backdropPhoto: null,
   glass: false,
   glassOpacity: 62,
   glassBlur: 18,
   customThemes: [],
 };
+
+export function normalizeThemeSettings(stored: Record<string, unknown> | undefined): ThemeSettings {
+  const { reduceMotion, ...rest } = (stored ?? {}) as Partial<ThemeSettings> & {
+    reduceMotion?: boolean;
+  };
+  const merged = { ...defaultThemeSettings, ...rest };
+  return {
+    ...merged,
+    density: densities.includes(merged.density) ? merged.density : 'dense',
+    motion: rest.motion ?? (reduceMotion ? 'reduced' : 'system'),
+    backdrop:
+      rest.backdrop === 'photo' && !merged.backdropPhoto
+        ? 'orb'
+        : (rest.backdrop ?? (rest.glow === false ? 'flat' : 'orb')),
+  };
+}
+
+export function isMotionReduced(motion: MotionPreference, systemPrefersReduced: boolean): boolean {
+  return motion === 'reduced' || (motion === 'system' && systemPrefersReduced);
+}
+
+export function withBackdrop(settings: ThemeSettings, backdrop: Backdrop): ThemeSettings {
+  return { ...settings, backdrop, glow: backdrop !== 'flat' };
+}
+
+export function withGlow(settings: ThemeSettings, glow: boolean): ThemeSettings {
+  return { ...settings, glow, backdrop: glow ? 'orb' : 'flat' };
+}
 
 export function activeScheme(mode: ThemeMode, systemPrefersDark: boolean): ThemeScheme {
   if (mode === 'system') {
@@ -61,6 +99,7 @@ export function selectPreset(settings: ThemeSettings, preset: ThemePreset): Them
 const densityScale: Record<Density, { row: string; gap: string; pad: string }> = {
   dense: { row: '32px', gap: '8px', pad: '12px' },
   comfortable: { row: '44px', gap: '12px', pad: '18px' },
+  spacious: { row: '52px', gap: '16px', pad: '24px' },
 };
 
 export const glassOpacityRange = { min: 30, max: 90 } as const;

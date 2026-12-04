@@ -8,13 +8,27 @@ import {
 import { defaultShortcuts, normalizeShortcuts, type Shortcuts } from '../layout/shortcuts';
 import { defaultDashboardWidgets, normalizeWidgets, type DashboardWidget } from '../layout/widgets';
 import type { PinLock } from '../security/pin';
-import { defaultThemeSettings, type ThemeSettings } from '../theme/theme';
+import { defaultThemeSettings, normalizeThemeSettings, type ThemeSettings } from '../theme/theme';
 import { useLiveQuery, useStore } from './store';
 
 export type Profile = {
   name: string;
   photo: string | null;
+  avatarColor: number;
 };
+
+export const avatarColors: readonly (readonly [string, string])[] = [
+  ['#FFB8DE', '#B7A6FF'],
+  ['#FFE1A8', '#FFB8DE'],
+  ['#8FD3FF', '#9BE7C4'],
+  ['#B7A6FF', '#8FD3FF'],
+  ['#F2F2F2', '#7A7A7A'],
+];
+
+export function avatarGradient(index: number): string {
+  const [from, to] = avatarColors[index] ?? avatarColors[0] ?? ['#FFB8DE', '#B7A6FF'];
+  return `radial-gradient(circle at 30% 30%, #FFFFFF, ${from} 50%, ${to})`;
+}
 
 export type AppSettings = {
   theme: ThemeSettings;
@@ -40,7 +54,7 @@ export const defaultAppSettings: AppSettings = {
   dashboardWidgets: defaultDashboardWidgets,
   shortcuts: defaultShortcuts,
   checkForUpdates: true,
-  profile: { name: '', photo: null },
+  profile: { name: '', photo: null, avatarColor: 0 },
   pinLock: null,
 };
 
@@ -48,7 +62,7 @@ export function mergeSettings(stored: Record<string, unknown>): AppSettings {
   return {
     ...defaultAppSettings,
     ...(stored as Partial<AppSettings>),
-    theme: { ...defaultThemeSettings, ...(stored.theme as Partial<ThemeSettings> | undefined) },
+    theme: normalizeThemeSettings(stored.theme as Record<string, unknown> | undefined),
     transactionColumns: normalizeColumns(stored.transactionColumns),
     dashboardWidgets: normalizeWidgets(stored.dashboardWidgets),
     shortcuts: normalizeShortcuts(stored.shortcuts),
