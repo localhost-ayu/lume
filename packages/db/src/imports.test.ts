@@ -89,6 +89,33 @@ describe('imports', () => {
     expect(await transactionCount()).toBe(0);
   });
 
+  it('commits a row into another account when it was moved', async () => {
+    const savings = await store.accounts.create({ name: 'Reserva', kind: 'savings' });
+    const batchId = await store.imports.stage(
+      input([line(), line({ line: 3, rawDescription: 'Aplicação', amountCents: -50000 })]),
+    );
+    const rows = await store.imports.listRows(batchId);
+    const moved = rows.find((row) => row.rawDescription === 'Aplicação');
+    await store.imports.updateRows([moved?.id ?? ''], { accountId: savings });
+    expect(
+      (await store.imports.listRows(batchId)).find((row) => row.id === moved?.id),
+    ).toMatchObject({ accountId: savings });
+    expect(await store.imports.commit(batchId)).toBe(2);
+    const transactions = await store.transactions.list();
+    expect(transactions.find((row) => row.amountCents === -50000)?.accountId).toBe(savings);
+    expect(transactions.find((row) => row.amountCents === -3290)?.accountId).toBe(accountId);
+  });
+
+  it('skips a moved row that is already in the account it moved to', async () => {
+    const savings = await store.accounts.create({ name: 'Reserva', kind: 'savings' });
+    const first = await store.imports.stage(input([line()], { accountId: savings }));
+    await store.imports.commit(first);
+    const second = await store.imports.stage(input([line()], { fileHash: 'hash-2' }));
+    const [row] = await store.imports.listRows(second);
+    await store.imports.updateRows([row?.id ?? ''], { accountId: savings });
+    expect(await store.imports.commit(second)).toBe(0);
+  });
+
   it('commits new rows as transactions in one step and logs changes', async () => {
     const batchId = await store.imports.stage(
       input([line(), line({ rawDescription: 'Lugar qualquer', amountCents: -100 })]),
