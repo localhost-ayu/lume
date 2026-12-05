@@ -1,13 +1,15 @@
-import type { ImportRow } from '@lume/db';
+import type { ImportRow, Transaction } from '@lume/db';
+import { addDays, findTransferPairs, transferWindowDays } from '@lume/core';
 
 export type ReviewFilter =
-  'all' | 'uncategorized' | 'duplicates' | 'rules' | 'expenses' | 'income' | 'ignored';
+  'all' | 'uncategorized' | 'duplicates' | 'rules' | 'memory' | 'expenses' | 'income' | 'ignored';
 
 export const reviewFilters: readonly ReviewFilter[] = [
   'all',
   'uncategorized',
   'duplicates',
   'rules',
+  'memory',
   'expenses',
   'income',
   'ignored',
@@ -21,6 +23,7 @@ const matchers: Record<ReviewFilter, (row: ImportRow) => boolean> = {
   rules: (row) =>
     row.suggestion !== null &&
     (row.suggestion.source === 'rule' || row.suggestion.source === 'learned'),
+  memory: (row) => row.suggestion?.source === 'memory',
   expenses: (row) => row.amountCents < 0,
   income: (row) => row.amountCents > 0,
   ignored: (row) => row.status !== 'new',
@@ -95,4 +98,59 @@ export function rangeBetween(ids: readonly string[], anchorId: string, targetId:
     return end < 0 ? [] : [targetId];
   }
   return ids.slice(Math.min(start, end), Math.max(start, end) + 1);
+}
+
+export type StagedTransfer = {
+  rowId: string;
+  row: ImportRow;
+  transaction: Transaction;
+  amountCents: number;
+};
+
+const stagedPrefix = 'row:';
+
+export function stagedTransfers(
+  rows: readonly ImportRow[],
+  accountId: string,
+  existing: readonly Transaction[],
+): StagedTransfer[] {
+  const staged = rows.filter((row) => row.status === 'new');
+  if (staged.length === 0) {
+    return [];
+  }
+  const dates = staged.map((row) => row.occurredOn).sort();
+  const from = addDays(dates[0] ?? '', -transferWindowDays);
+  const to = addDays(dates.at(-1) ?? '', transferWindowDays);
+  const nearby = existing.filter(
+    (transaction) =>
+      transaction.accountId !== accountId &&
+      !transaction.isTransfer &&
+      transaction.occurredOn >= from &&
+      transaction.occurredOn <= to,
+  );
+  const rowsById = new Map(staged.map((row) => [row.id, row]));
+  const transactionsById = new Map(nearby.map((transaction) => [transaction.id, transaction]));
+  const pairs = findTransferPairs([
+    ...staged.map((row) => ({
+      id: `${stagedPrefix}${row.id}`,
+      accountId,
+      occurredOn: row.occurredOn,
+      amountCents: row.amountCents,
+    })),
+    ...nearby,
+  ]);
+  return pairs.flatMap((pair) => {
+    const outgoingStaged = pair.outgoingId.startsWith(stagedPrefix);
+    if (outgoingStaged === pair.incomingId.startsWith(stagedPrefix)) {
+      return [];
+    }
+    const [stagedId, otherId] = outgoingStaged
+      ? [pair.outgoingId, pair.incomingId]
+      : [pair.incomingId, pair.outgoingId];
+    const row = rowsById.get(stagedId.slice(stagedPrefix.length));
+    const transaction = transactionsById.get(otherId);
+    return row && transaction
+      ? [{ rowId: row.id, row, transaction, amountCents: pair.amountCents }]
+      : [];
+  });
 }

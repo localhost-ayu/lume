@@ -1,10 +1,11 @@
-import type { ImportRow } from '@lume/db';
+import type { ImportRow, Transaction } from '@lume/db';
 import { describe, expect, it } from 'vitest';
 import {
   countByFilter,
   filterRows,
   rangeBetween,
   sameMerchantRows,
+  stagedTransfers,
   summarizeRows,
 } from './importReview';
 
@@ -49,6 +50,7 @@ describe('import review', () => {
       uncategorized: 2,
       duplicates: 1,
       rules: 1,
+      memory: 0,
       expenses: 4,
       income: 1,
       ignored: 2,
@@ -91,5 +93,48 @@ describe('import review', () => {
     expect(rangeBetween(ids, 'b', 'd')).toEqual(['b', 'c', 'd']);
     expect(rangeBetween(ids, 'c', 'a')).toEqual(['a', 'b', 'c']);
     expect(rangeBetween(ids, 'zz', 'b')).toEqual(['b']);
+  });
+});
+
+function existing(overrides: Partial<Transaction>): Transaction {
+  return {
+    id: 't',
+    accountId: 'savings',
+    categoryId: null,
+    occurredOn: '2026-11-02',
+    amountCents: 1000,
+    description: 'Poupança',
+    notes: null,
+    source: 'manual',
+    isTransfer: false,
+    excluded: false,
+    merchantKey: null,
+    createdAt: '2026-11-02T00:00:00.000Z',
+    splits: [],
+    ...overrides,
+  };
+}
+
+describe('stagedTransfers', () => {
+  it('matches a staged row with the opposite amount in another account', () => {
+    const rows = [
+      row({ id: 'out', amountCents: -50000, occurredOn: '2026-12-15' }),
+      row({ id: 'coffee', amountCents: -900, occurredOn: '2026-12-15' }),
+    ];
+    const matches = stagedTransfers(rows, 'checking', [
+      existing({ id: 'in', amountCents: 50000, occurredOn: '2026-12-16' }),
+      existing({ id: 'same-account', accountId: 'checking', amountCents: 900 }),
+      existing({ id: 'far', amountCents: 50000, occurredOn: '2026-10-01' }),
+    ]);
+    expect(matches.map((match) => [match.rowId, match.transaction.id])).toEqual([['out', 'in']]);
+  });
+
+  it('skips ignored rows and transactions already paired', () => {
+    const rows = [row({ id: 'out', amountCents: -50000, status: 'ignored' })];
+    expect(stagedTransfers(rows, 'checking', [existing({ amountCents: 50000 })])).toEqual([]);
+    const active = [row({ id: 'out', amountCents: -50000 })];
+    expect(
+      stagedTransfers(active, 'checking', [existing({ amountCents: 50000, isTransfer: true })]),
+    ).toEqual([]);
   });
 });
