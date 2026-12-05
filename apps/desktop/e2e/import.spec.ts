@@ -31,7 +31,7 @@ test('imports, reviews, confirms and undoes a nubank account statement', async (
   await expect(dialog).toContainText('6 linhas lidas');
   await dialog.getByRole('button', { name: 'Revisar' }).click();
 
-  await expect(page.getByRole('heading', { name: 'Revisar importação' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Revise antes de virar dado' })).toBeVisible();
   await expect(page.getByText('2 linhas não foram lidas')).toBeVisible();
   await expect(reviewRow(page, 'Ifood Restaurante')).toContainText('palavra: ifood');
 
@@ -73,7 +73,7 @@ test('marks lines of a file imported twice as duplicates', async ({ page }) => {
   await finishOnboarding(page);
 
   await (await importFile(page, 'bank.ofx')).getByRole('button', { name: 'Revisar' }).click();
-  await page.getByRole('button', { name: /Confirmar importação/ }).click();
+  await page.getByRole('button', { name: /Confirmar \d+ transações/ }).click();
   await expect(page.getByText('3 transações importadas')).toBeVisible();
 
   const dialog = await importFile(page, 'bank.ofx');
@@ -83,5 +83,5 @@ test('marks lines of a file imported twice as duplicates', async ({ page }) => {
 
   await expect(page.getByText('Nada novo neste arquivo')).toBeVisible();
   await expect(page.getByText('3 duplicadas')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Confirmar importação/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /Confirmar \d+ transações/ })).toBeDisabled();
 });

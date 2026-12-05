@@ -11,15 +11,23 @@ import {
   type ImportRow,
   type ImportReview,
 } from '@lume/ui';
-import { ChevronDown, Split, X } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { formatMoney } from '@lume/core';
+import { Check, ChevronDown, FileText, Repeat2, Sparkles, Split, X } from 'lucide-react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
 import { formatDate } from '../../format';
 import { Overlay } from '../../shell/Overlay';
 import { useToast } from '../../shell/useToast';
 import { SplitDialog } from './SplitDialog';
 import { CommitFailure } from './CommitFailure';
 
-const rowHeights = { dense: 36, comfortable: 46, spacious: 54 } as const;
+const rowHeights = { dense: 52, comfortable: 60, spacious: 68 } as const;
 
 type Props = {
   batchId: string;
@@ -151,51 +159,213 @@ export function ReviewDesktop({ batchId, onDone, onBack, onOpenBackups }: Props)
   }
 
   const nothingNew = !review.loading && summary.included === 0;
+  const accountName = (id: string) => accounts.get(id)?.name ?? '';
 
   return (
-    <div className="page page-fill review">
-      <header className="page-header">
+    <div
+      className="page page-fill review"
+      style={{ '--review-row-height': `${rowHeights[settings.theme.density]}px` } as CSSProperties}
+    >
+      <header className="review-top">
         <div className="review-heading">
-          <h1 className="page-title">{t('review.title')}</h1>
-          {batch && (
-            <span className="muted">
-              {batch.fileName} · {accounts.get(batch.accountId)?.name}
-            </span>
-          )}
+          <p className="crumbs muted">
+            <button className="link-button" type="button" onClick={onBack}>
+              {t('inbox.title')}
+            </button>{' '}
+            / {t('review.crumb')}
+          </p>
+          <h1 className="screen-heading">{t('review.title')}</h1>
+          <p className="muted">{t('review.lead')}</p>
         </div>
-        <button className="button push" type="button" onClick={() => void discard()}>
-          {t('review.discard')}
-        </button>
-        <button
-          className="button"
-          data-variant="primary"
-          type="button"
-          disabled={busy || nothingNew}
-          onClick={() => void confirm()}
-        >
-          {t('review.confirm')}
-          <span className="kbd">Ctrl+Enter</span>
-        </button>
+        {batch && (
+          <div className="review-source">
+            <span className="review-file">
+              <FileText size={15} aria-hidden="true" />
+              {batch.fileName}
+            </span>
+            {review.parserLabel && (
+              <span className="muted">{t('review.detected', { parser: review.parserLabel })}</span>
+            )}
+            <span className="review-account">{accountName(batch.accountId)}</span>
+          </div>
+        )}
       </header>
 
-      <div className="chips review-filters" role="toolbar" aria-label={t('review.filters')}>
-        {reviewFilters.map((filter) => (
-          <button
-            key={filter}
-            type="button"
-            className="chip"
-            aria-pressed={review.filter === filter}
-            disabled={filter !== 'all' && review.counts[filter] === 0}
-            onClick={() => review.setFilter(filter)}
+      <div className="review-layout">
+        <aside className="review-aside" aria-label={t('review.filters')}>
+          <ul className="review-filter-list">
+            {reviewFilters.map((filter) => (
+              <li key={filter}>
+                <button
+                  type="button"
+                  data-filter={filter}
+                  aria-pressed={review.filter === filter}
+                  disabled={filter !== 'all' && review.counts[filter] === 0}
+                  onClick={() => review.setFilter(filter)}
+                >
+                  <span className="review-filter-dot" aria-hidden="true" />
+                  <span>{t(`review.filter.${filter}`)}</span>
+                  <span className="money">{review.counts[filter]}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          {review.transfers.map((match) => (
+            <div
+              key={match.rowId}
+              className="review-transfer"
+              data-paired={match.paired || undefined}
+            >
+              <p className="review-transfer-title">
+                <Repeat2 size={16} aria-hidden="true" />
+                {t('review.transfer.title')}
+              </p>
+              <p className="muted">
+                {t(match.row.amountCents < 0 ? 'review.transfer.out' : 'review.transfer.in', {
+                  amount: formatMoney(match.amountCents, { locale: settings.locale }),
+                  date: formatDate(match.row.occurredOn, settings.locale),
+                  account: accountName(match.transaction.accountId),
+                })}
+              </p>
+              {match.paired ? (
+                <p className="review-transfer-done">
+                  <Check size={14} aria-hidden="true" />
+                  {t('review.transfer.willPair')}
+                  <button
+                    className="link-button"
+                    type="button"
+                    onClick={() => review.chooseTransfer(match.rowId, null)}
+                  >
+                    {t('toast.undo')}
+                  </button>
+                </p>
+              ) : (
+                <div className="review-transfer-actions">
+                  <button
+                    className="button"
+                    data-variant="primary"
+                    type="button"
+                    onClick={() => review.chooseTransfer(match.rowId, 'pair')}
+                  >
+                    {t('inbox.pair')}
+                  </button>
+                  <button
+                    className="button"
+                    type="button"
+                    onClick={() => review.chooseTransfer(match.rowId, 'dismiss')}
+                  >
+                    {t('inbox.notTransfer')}
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+
+          <dl className="review-keys">
+            <dt>{t('review.keys.title')}</dt>
+            <dd>
+              <kbd className="kbd">↑ ↓</kbd>
+              <span>{t('review.keys.move')}</span>
+              <kbd className="kbd">C</kbd>
+              <span>{t('review.keys.category')}</span>
+              <kbd className="kbd">I</kbd>
+              <span>{t('review.keys.ignore')}</span>
+              <kbd className="kbd">Enter</kbd>
+              <span>{t('review.keys.edit')}</span>
+            </dd>
+          </dl>
+        </aside>
+
+        <section className="review-main" aria-label={t('review.rows')}>
+          {review.selected.size > 0 && (
+            <BulkBar
+              review={review}
+              categories={categories}
+              tagNames={[...tagNames.values()]}
+              selectRef={bulkSelectRef}
+            />
+          )}
+
+          {failure && batch && (
+            <CommitFailure
+              error={failure.error}
+              batchId={batch.id}
+              rowCount={review.rows.length}
+              retrying={busy}
+              onRetry={() => void confirm()}
+              onOpenBackups={onOpenBackups}
+            />
+          )}
+
+          {batch && batch.issues.length > 0 && <IssueList issues={batch.issues} />}
+
+          {nothingNew && review.filter === 'all' ? (
+            <div className="panel empty">
+              <h2>{t('review.empty.title')}</h2>
+              <p className="muted">{t('review.empty.body')}</p>
+            </div>
+          ) : null}
+
+          <div
+            ref={gridRef}
+            className="tx-table review-table"
+            role="grid"
+            aria-label={t('review.gridLabel')}
+            aria-multiselectable="true"
+            aria-busy={review.loading}
+            tabIndex={0}
+            onKeyDown={onGridKeyDown}
           >
-            {t(`review.filter.${filter}`)}
-            <span className="chip-count">{review.counts[filter]}</span>
-          </button>
-        ))}
+            <div className="review-row tx-row tx-head" role="row">
+              <span role="columnheader">{t('review.includeShort')}</span>
+              <span role="columnheader">{t('transactions.date')}</span>
+              <span role="columnheader">{t('transactions.description')}</span>
+              <span role="columnheader">{t('review.categoryWhy')}</span>
+              <span role="columnheader" className="tx-amount">
+                {t('transactions.amount')}
+              </span>
+            </div>
+            {review.visible.length === 0 && !review.loading ? (
+              <p className="empty muted">{t('review.noResults')}</p>
+            ) : (
+              <VirtualList
+                className="tx-scroll"
+                label={t('review.gridLabel')}
+                items={review.visible}
+                rowHeight={rowHeights[settings.theme.density]}
+                getKey={(row) => row.id}
+                scrollToIndex={review.focusedIndex}
+                renderRow={(row) => (
+                  <ReviewRow
+                    row={row}
+                    review={review}
+                    categories={categories}
+                    transferAccount={
+                      review.transfers.find((match) => match.rowId === row.id)?.transaction
+                        .accountId
+                    }
+                    accountName={accountName}
+                    editing={editingId === row.id}
+                    onEdit={setEditingId}
+                    onSplit={setSplittingId}
+                    tagNames={tagNames}
+                    onEditDone={() => {
+                      setEditingId(null);
+                      gridRef.current?.focus();
+                    }}
+                    locale={settings.locale}
+                  />
+                )}
+              />
+            )}
+          </div>
+        </section>
       </div>
 
       {review.hint && (
         <div className="review-hint" role="status">
+          <Sparkles size={16} aria-hidden="true" />
           <span>
             {t('review.hint', {
               category: byId.get(review.hint.categoryId)?.name ?? '',
@@ -203,98 +373,24 @@ export function ReviewDesktop({ batchId, onDone, onBack, onOpenBackups }: Props)
               merchant: review.hint.description,
             })}
           </span>
-          <button className="button" type="button" onClick={() => void review.applyHint()}>
+          <button
+            className="button"
+            data-variant="primary"
+            type="button"
+            onClick={() => void review.applyHint()}
+          >
             {t('review.hint.apply')}
           </button>
           <button
-            className="button"
-            data-variant="ghost"
+            className="icon-button"
             type="button"
+            aria-label={t('review.hint.dismiss')}
             onClick={review.dismissHint}
           >
-            {t('review.hint.dismiss')}
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
       )}
-
-      {review.selected.size > 0 && (
-        <BulkBar
-          review={review}
-          categories={categories}
-          tagNames={[...tagNames.values()]}
-          selectRef={bulkSelectRef}
-        />
-      )}
-
-      {failure && batch && (
-        <CommitFailure
-          error={failure.error}
-          batchId={batch.id}
-          rowCount={review.rows.length}
-          retrying={busy}
-          onRetry={() => void confirm()}
-          onOpenBackups={onOpenBackups}
-        />
-      )}
-
-      {batch && batch.issues.length > 0 && <IssueList issues={batch.issues} />}
-
-      {nothingNew && review.filter === 'all' ? (
-        <div className="panel empty">
-          <h2>{t('review.empty.title')}</h2>
-          <p className="muted">{t('review.empty.body')}</p>
-        </div>
-      ) : null}
-
-      <div
-        ref={gridRef}
-        className="tx-table panel review-table"
-        role="grid"
-        aria-label={t('review.title')}
-        aria-multiselectable="true"
-        aria-busy={review.loading}
-        tabIndex={0}
-        onKeyDown={onGridKeyDown}
-      >
-        <div className="review-row tx-row tx-head" role="row">
-          <span role="columnheader" aria-label={t('review.include')} />
-          <span role="columnheader">{t('transactions.date')}</span>
-          <span role="columnheader">{t('transactions.description')}</span>
-          <span role="columnheader">{t('transactions.category')}</span>
-          <span role="columnheader">{t('review.reason')}</span>
-          <span role="columnheader" className="tx-amount">
-            {t('transactions.amount')}
-          </span>
-        </div>
-        {review.visible.length === 0 && !review.loading ? (
-          <p className="empty muted">{t('review.noResults')}</p>
-        ) : (
-          <VirtualList
-            className="tx-scroll"
-            label={t('review.title')}
-            items={review.visible}
-            rowHeight={rowHeights[settings.theme.density]}
-            getKey={(row) => row.id}
-            scrollToIndex={review.focusedIndex}
-            renderRow={(row) => (
-              <ReviewRow
-                row={row}
-                review={review}
-                categories={categories}
-                editing={editingId === row.id}
-                onEdit={setEditingId}
-                onSplit={setSplittingId}
-                tagNames={tagNames}
-                onEditDone={() => {
-                  setEditingId(null);
-                  gridRef.current?.focus();
-                }}
-                locale={settings.locale}
-              />
-            )}
-          />
-        )}
-      </div>
 
       <Overlay
         open={Boolean(splitting)}
@@ -318,12 +414,14 @@ export function ReviewDesktop({ batchId, onDone, onBack, onOpenBackups }: Props)
       </Overlay>
 
       <footer className="review-footer" aria-live="polite">
-        <span>{t('review.summary.new', { count: summary.included })}</span>
+        <span className="review-count">
+          <b>{summary.included}</b> {t('review.summary.newWord')}
+        </span>
         <span className="muted">
           {t('review.summary.duplicates', { count: summary.duplicates })}
         </span>
         <span className="muted">{t('review.summary.ignored', { count: summary.ignored })}</span>
-        <span className="review-total push">
+        <span className="review-total">
           <span className="muted">{t('review.summary.expenses')}</span>
           <Money cents={summary.expenseCents} />
         </span>
@@ -331,6 +429,19 @@ export function ReviewDesktop({ batchId, onDone, onBack, onOpenBackups }: Props)
           <span className="muted">{t('review.summary.income')}</span>
           <Money cents={summary.incomeCents} />
         </span>
+        <button className="button push" type="button" onClick={() => void discard()}>
+          {t('review.discard')}
+        </button>
+        <button
+          className="button review-confirm"
+          data-variant="primary"
+          type="button"
+          disabled={busy || nothingNew}
+          onClick={() => void confirm()}
+        >
+          {t('review.confirm', { count: summary.included })}
+          <span className="kbd">Ctrl+Enter</span>
+        </button>
       </footer>
     </div>
   );
@@ -340,6 +451,8 @@ function ReviewRow({
   row,
   review,
   categories,
+  transferAccount,
+  accountName,
   editing,
   onEdit,
   onSplit,
@@ -350,6 +463,8 @@ function ReviewRow({
   row: ImportRow;
   review: ImportReview;
   categories: CategoryView[];
+  transferAccount: string | undefined;
+  accountName: (id: string) => string;
   editing: boolean;
   onEdit: (id: string) => void;
   onSplit: (id: string) => void;
@@ -395,7 +510,12 @@ function ReviewRow({
           />
         ) : (
           <>
-            <span className="review-description-text">{row.description}</span>
+            <span className="review-description-lines">
+              <span className="review-description-text">{row.description}</span>
+              {row.rawDescription !== row.description && (
+                <span className="review-raw">{row.rawDescription}</span>
+              )}
+            </span>
             {row.tagIds.map((tagId) => (
               <button
                 key={tagId}
@@ -415,55 +535,68 @@ function ReviewRow({
         )}
       </span>
       <span role="gridcell" className="review-category">
-        {row.splits.length > 0 ? (
-          <button
-            className="cell-select split-label"
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onSplit(row.id);
-            }}
-          >
-            <Split size={13} aria-hidden="true" />
-            {t('split.label', { count: row.splits.length })}
-          </button>
-        ) : (
-          <>
-            <select
-              id={categoryFieldId(row.id)}
-              className="cell-select"
-              value={row.categoryId ?? ''}
-              aria-label={t('transactions.category')}
-              onClick={(event) => event.stopPropagation()}
-              onChange={(event) => void review.setCategory([row.id], event.target.value || null)}
-            >
-              <option value="">{t('category.none')}</option>
-              {categories
-                .filter((category) => category.kind === kind)
-                .map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-            </select>
-            <ChevronDown size={14} aria-hidden="true" />
+        <span className="review-category-field">
+          {row.splits.length > 0 ? (
             <button
-              className="icon-button review-split"
+              className="cell-select split-label"
               type="button"
-              aria-label={t('review.split.open', { description: row.description })}
-              title={t('split.start')}
               onClick={(event) => {
                 event.stopPropagation();
                 onSplit(row.id);
               }}
             >
               <Split size={13} aria-hidden="true" />
+              {t('split.label', { count: row.splits.length })}
             </button>
-          </>
-        )}
-      </span>
-      <span role="gridcell">
-        <ReasonChip row={row} />
+          ) : (
+            <>
+              <span
+                className="category-dot"
+                aria-hidden="true"
+                style={{
+                  background: row.categoryId
+                    ? (categories.find((category) => category.id === row.categoryId)?.color ??
+                      'transparent')
+                    : 'transparent',
+                }}
+              />
+              <select
+                id={categoryFieldId(row.id)}
+                className="cell-select"
+                value={row.categoryId ?? ''}
+                aria-label={t('transactions.category')}
+                onClick={(event) => event.stopPropagation()}
+                onChange={(event) => void review.setCategory([row.id], event.target.value || null)}
+              >
+                <option value="">{t('category.none')}</option>
+                {categories
+                  .filter((category) => category.kind === kind)
+                  .map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+              </select>
+              <ChevronDown size={14} aria-hidden="true" />
+              <button
+                className="icon-button review-split"
+                type="button"
+                aria-label={t('review.split.open', { description: row.description })}
+                title={t('split.start')}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onSplit(row.id);
+                }}
+              >
+                <Split size={13} aria-hidden="true" />
+              </button>
+            </>
+          )}
+        </span>
+        <ReasonText
+          row={row}
+          transferAccount={transferAccount ? accountName(transferAccount) : null}
+        />
       </span>
       <span role="gridcell" className="tx-amount">
         <Money cents={row.amountCents} signed />
@@ -472,8 +605,9 @@ function ReviewRow({
   );
 }
 
-function ReasonChip({ row }: { row: ImportRow }) {
+function ReasonText({ row, transferAccount }: { row: ImportRow; transferAccount: string | null }) {
   const { t } = useSettings();
+  const suggestion = row.suggestion;
   if (row.duplicateOf) {
     return (
       <span className="reason" data-kind="duplicate">
@@ -481,13 +615,23 @@ function ReasonChip({ row }: { row: ImportRow }) {
       </span>
     );
   }
-  const suggestion = row.suggestion;
-  if (!suggestion || suggestion.categoryId !== row.categoryId) {
-    return null;
+  if (transferAccount) {
+    return (
+      <span className="reason" data-kind="transfer">
+        {t('review.why.transfer', { account: transferAccount })}
+      </span>
+    );
+  }
+  if (suggestion && suggestion.categoryId === row.categoryId) {
+    return (
+      <span className="reason" data-kind={suggestion.source}>
+        {t(`review.source.${suggestion.source}`, { detail: suggestion.detail })}
+      </span>
+    );
   }
   return (
-    <span className="reason" data-kind={suggestion.source}>
-      {t(`review.source.${suggestion.source}`, { detail: suggestion.detail })}
+    <span className="reason" data-kind="none">
+      {t(row.categoryId || row.splits.length > 0 ? 'review.why.yours' : 'review.why.none')}
     </span>
   );
 }
