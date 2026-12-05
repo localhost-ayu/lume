@@ -1,7 +1,7 @@
-import { normalizeText } from '@lume/core';
+import { shiftFinancialMonth, toIsoDate, type IsoDate } from '@lume/core';
 import type { Transaction } from '@lume/db';
 import {
-  columnTemplate,
+  densities,
   fieldIdOf,
   Money,
   useAccountLookup,
@@ -10,22 +10,57 @@ import {
   useCustomFieldValues,
   useSettings,
   useStore,
-  useTags,
-  useTagsByTransaction,
-  useTransactions,
+  useTransactionList,
   VirtualList,
-  type BaseColumn,
-  type TransactionColumn,
+  type TransactionListRow,
 } from '@lume/ui';
-import { ArrowLeftRight, Hash, Plus, SlidersHorizontal, Upload } from 'lucide-react';
-import { useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { customValueToInput, formatDate, shortcutLabel } from '../../format';
+import {
+  ArrowLeftRight,
+  ChevronLeft,
+  ChevronRight,
+  Hash,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Upload,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { customValueToInput, formatDate, formatMonthHeading, shortcutLabel } from '../../format';
 import { useToast } from '../../shell/useToast';
-import { TransactionEditor } from './TransactionEditor';
-import { CategoryLabel } from '../CategoryLabel';
+import { ColumnsSection } from '../settings/ColumnsSection';
 import { FirstUse } from './FirstUse';
+import { TransactionEditor } from './TransactionEditor';
+import { TransactionPanel } from './TransactionPanel';
 
-const rowHeights = { dense: 32, comfortable: 44, spacious: 52 } as const;
+const dayHeight = 56;
+const groupGap = 14;
+const rowHeights = { dense: 52, comfortable: 62, spacious: 72 } as const;
+
+type Props = {
+  initialEditingId?: string | null;
+  initialQuery?: string;
+  onOpenTags: () => void;
+  onOpenTransfers: () => void;
+  onOpenDetail: (id: string) => void;
+  onOpenSearch: () => void;
+  onQuickAdd: () => void;
+  onImport: () => void;
+};
+
+type Row = TransactionListRow & { first?: boolean; last?: boolean };
+
+function isTyping(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+  );
+}
+
+function weekday(isoDate: IsoDate, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(
+    new Date(`${isoDate}T00:00:00Z`),
+  );
+}
 
 export function TransactionsDesktop({
   initialEditingId = null,
@@ -36,48 +71,92 @@ export function TransactionsDesktop({
   onOpenSearch,
   onQuickAdd,
   onImport,
-}: {
-  initialEditingId?: string | null;
-  initialQuery?: string;
-  onOpenTags: () => void;
-  onOpenTransfers: () => void;
-  onOpenDetail: (id: string) => void;
-  onOpenSearch: () => void;
-  onQuickAdd: () => void;
-  onImport: () => void;
-}) {
-  const { t, settings } = useSettings();
+}: Props) {
+  const { t, settings, update } = useSettings();
   const store = useStore();
   const toast = useToast();
-  const { data: transactions = [], loading, error } = useTransactions();
-  const { byId: categories } = useCategoryLookup();
-  const accounts = useAccountLookup();
-  const { data: tags = [] } = useTags();
-  const { data: tagsByTransaction = new Map<string, string[]>() } = useTagsByTransaction();
-  const tagNames = useMemo(() => new Map(tags.map((tag) => [tag.id, tag.name])), [tags]);
-  const { data: fields = [] } = useCustomFields();
-  const { data: fieldValues = new Map<string, Record<string, string>>() } = useCustomFieldValues();
-  const fieldsById = useMemo(() => new Map(fields.map((field) => [field.id, field])), [fields]);
+  const locale = settings.locale;
+  const today = toIsoDate(new Date());
+  const [anchor, setAnchor] = useState<IsoDate | null>(null);
   const [query, setQuery] = useState(initialQuery);
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(initialEditingId);
   const [editingId, setEditingId] = useState<string | null>(initialEditingId);
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
-  const filtered = useMemo(() => {
-    const needle = normalizeText(query);
-    if (!needle) {
-      return transactions;
+  const [initialDate, setInitialDate] = useState<IsoDate | null>(null);
+  const list = useTransactionList(anchor ?? initialDate, query, categoryId, today);
+  const opened =
+    initialEditingId && !initialDate
+      ? list.all.find((transaction) => transaction.id === initialEditingId)
+      : undefined;
+  if (opened) {
+    setInitialDate(opened.occurredOn);
+  }
+  const { byId: categories } = useCategoryLookup();
+  const accounts = useAccountLookup();
+  const tagNames = useMemo(() => new Map(list.tags.map((tag) => [tag.id, tag.name])), [list.tags]);
+  const { data: fields = [] } = useCustomFields();
+  const { data: fieldValues = new Map<string, Record<string, string>>() } = useCustomFieldValues();
+  const columns = settings.transactionColumns;
+  const shows = (column: string) => columns.includes(column as (typeof columns)[number]);
+  const searching = query.trim().length > 0;
+
+  const rows: Row[] = useMemo(
+    () =>
+      list.rows.map((row, index) =>
+        row.kind === 'transaction'
+          ? {
+              ...row,
+              first: list.rows[index - 1]?.kind === 'day',
+              last: list.rows[index + 1]?.kind !== 'transaction',
+            }
+          : row,
+      ),
+    [list.rows],
+  );
+  const transactionRows = list.filtered;
+  const selected =
+    transactionRows.find((transaction) => transaction.id === selectedId) ??
+    transactionRows[0] ??
+    null;
+  const selectedIndex = rows.findIndex(
+    (row) => row.kind === 'transaction' && row.transaction.id === selected?.id,
+  );
+  const editing = list.all.find((transaction) => transaction.id === editingId) ?? null;
+  const rowHeight = rowHeights[settings.theme.density];
+  const heightOf = useCallback(
+    (row: Row) => (row.kind === 'day' ? dayHeight : rowHeight + (row.last ? groupGap : 0)),
+    [rowHeight],
+  );
+
+  const shiftMonth = useCallback(
+    (months: number) => {
+      setAnchor(shiftFinancialMonth(list.range, months, settings.monthStartDay).start);
+      setCategoryId(null);
+    },
+    [list.range, settings.monthStartDay],
+  );
+
+  useEffect(() => {
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (isTyping(event.target) || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      if (event.key === '/') {
+        event.preventDefault();
+        searchRef.current?.focus();
+      } else if (event.key === '[') {
+        shiftMonth(-1);
+      } else if (event.key === ']') {
+        shiftMonth(1);
+      }
     }
-    return transactions.filter(
-      (transaction) =>
-        normalizeText(transaction.description).includes(needle) ||
-        (tagsByTransaction.get(transaction.id) ?? []).some((tagId) =>
-          normalizeText(tagNames.get(tagId) ?? '').includes(needle),
-        ),
-    );
-  }, [transactions, query, tagsByTransaction, tagNames]);
-
-  const selectedIndex = filtered.findIndex((transaction) => transaction.id === selectedId);
-  const editing = transactions.find((transaction) => transaction.id === editingId) ?? null;
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [shiftMonth]);
 
   async function remove(transaction: Transaction) {
     await store.transactions.remove(transaction.id);
@@ -96,212 +175,342 @@ export function TransactionsDesktop({
     });
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (filtered.length === 0) {
+  function onListKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (transactionRows.length === 0) {
       return;
     }
+    const position = selected ? transactionRows.indexOf(selected) : -1;
     const move = (index: number) => {
       event.preventDefault();
-      setSelectedId(filtered[Math.max(0, Math.min(filtered.length - 1, index))]?.id ?? null);
+      const next = transactionRows[Math.max(0, Math.min(transactionRows.length - 1, index))];
+      setSelectedId(next?.id ?? null);
     };
-    const current = filtered[selectedIndex];
     if (event.key === 'ArrowDown') {
-      move(selectedIndex + 1);
+      move(position + 1);
     } else if (event.key === 'ArrowUp') {
-      move(selectedIndex <= 0 ? 0 : selectedIndex - 1);
-    } else if (event.key === 'Enter' && event.shiftKey && current) {
+      move(position <= 0 ? 0 : position - 1);
+    } else if (event.key === 'Enter' && event.shiftKey && selected) {
       event.preventDefault();
-      onOpenDetail(current.id);
-    } else if (event.key === 'Enter' && current) {
+      onOpenDetail(selected.id);
+    } else if (event.key === 'Enter' && selected) {
       event.preventDefault();
-      setEditingId(current.id);
-    } else if (event.key === 'Delete' && current) {
+      setEditingId(selected.id);
+    } else if (event.key === 'Delete' && selected) {
       event.preventDefault();
-      void remove(current);
+      void remove(selected);
     }
   }
 
-  const columns = settings.transactionColumns.filter((column) => {
-    const fieldId = fieldIdOf(column);
-    return fieldId === null || fieldsById.has(fieldId);
-  });
-
-  function columnLabel(column: TransactionColumn): string {
-    const fieldId = fieldIdOf(column);
-    return fieldId === null
-      ? t(`transactions.${column as BaseColumn}`)
-      : (fieldsById.get(fieldId)?.name ?? '');
-  }
-
-  function fieldCell(transaction: Transaction, column: TransactionColumn, fieldId: string) {
-    const field = fieldsById.get(fieldId);
-    const stored = fieldValues.get(transaction.id)?.[fieldId] ?? '';
-    const shown =
-      !stored || !field
-        ? ''
-        : field.type === 'date'
-          ? formatDate(stored, settings.locale)
-          : customValueToInput(field.type, stored, settings.locale);
-    return (
-      <span key={column} className="muted" role="gridcell">
-        {shown}
-      </span>
-    );
-  }
-  const header = (
-    <div className="tx-row tx-head" role="row">
-      {columns.map((column) => (
-        <span
-          key={column}
-          role="columnheader"
-          className={column === 'amount' ? 'tx-amount' : undefined}
-        >
-          {columnLabel(column)}
-        </span>
-      ))}
-    </div>
-  );
-
-  function cell(transaction: Transaction, column: TransactionColumn) {
-    const fieldId = fieldIdOf(column);
-    if (fieldId !== null) {
-      return fieldCell(transaction, column, fieldId);
+  function subtitle(transaction: Transaction): string {
+    const parts: string[] = [];
+    if (shows('category')) {
+      parts.push(
+        transaction.isTransfer
+          ? t('transfers.title')
+          : transaction.splits.length > 0
+            ? t('split.label', { count: transaction.splits.length })
+            : ((transaction.categoryId && categories.get(transaction.categoryId)?.name) ??
+              t('category.none')),
+      );
     }
-    switch (column) {
-      case 'date':
-        return (
-          <span key={column} className="tx-date" role="gridcell">
-            {formatDate(transaction.occurredOn, settings.locale)}
-          </span>
+    if (shows('account')) {
+      parts.push(accounts.get(transaction.accountId)?.name ?? '');
+    }
+    if (shows('notes') && transaction.notes) {
+      parts.push(transaction.notes);
+    }
+    for (const column of columns) {
+      const fieldId = fieldIdOf(column);
+      const field = fieldId ? fields.find((item) => item.id === fieldId) : undefined;
+      const stored = fieldId ? fieldValues.get(transaction.id)?.[fieldId] : undefined;
+      if (field && stored) {
+        parts.push(
+          field.type === 'date'
+            ? formatDate(stored, locale)
+            : customValueToInput(field.type, stored, locale),
         );
-      case 'description':
-        return (
-          <span key={column} className="tx-description" role="gridcell">
+      }
+    }
+    if (searching) {
+      parts.push(formatDate(transaction.occurredOn, locale));
+    }
+    return parts.filter(Boolean).join(' · ');
+  }
+
+  function renderRow(row: Row) {
+    if (row.kind === 'day') {
+      const { group } = row;
+      return (
+        <div className="tx-day" role="row">
+          <span className="tx-day-number" role="rowheader">
+            {Number(group.date.slice(8, 10))}
+          </span>
+          <span className="tx-day-weekday">
+            {searching ? formatDate(group.date, locale) : weekday(group.date, locale)}
+          </span>
+          <span className="tx-day-bar" aria-hidden="true">
+            <span
+              style={{
+                width: `${list.maxDayOutCents ? (group.outCents / list.maxDayOutCents) * 100 : 0}%`,
+              }}
+            />
+          </span>
+          {group.outCents > 0 ? (
+            <Money className="tx-day-total" cents={-group.outCents} />
+          ) : (
+            <span className="tx-day-total" />
+          )}
+        </div>
+      );
+    }
+    const { transaction } = row;
+    const category = transaction.categoryId ? categories.get(transaction.categoryId) : undefined;
+    const tagIds = shows('tags') ? (list.tagsByTransaction.get(transaction.id) ?? []) : [];
+    return (
+      <div
+        className="tx-item"
+        role="row"
+        data-first={row.first || undefined}
+        data-last={row.last || undefined}
+        data-excluded={transaction.excluded || undefined}
+        aria-selected={transaction.id === selected?.id}
+        title={transaction.excluded ? t('transactions.excluded') : undefined}
+        onClick={() => setSelectedId(transaction.id)}
+        onDoubleClick={() => setEditingId(transaction.id)}
+      >
+        <span
+          className="tx-avatar"
+          aria-hidden="true"
+          style={{ background: category?.color ?? 'var(--color-surface-raised)' }}
+        >
+          {transaction.isTransfer ? (
+            <ArrowLeftRight size={14} />
+          ) : (
+            (transaction.description.trim()[0] ?? '·').toLocaleUpperCase(locale)
+          )}
+        </span>
+        <span className="tx-item-text" role="gridcell">
+          <span className="tx-item-description">
             {transaction.description || t('transactions.noDescription')}
           </span>
-        );
-      case 'category':
-        return (
-          <span key={column} className="tx-category" role="gridcell">
-            <CategoryLabel transaction={transaction} categories={categories} />
+          <span className="tx-item-meta">{subtitle(transaction)}</span>
+        </span>
+        {tagIds.slice(0, 2).map((tagId) => (
+          <span key={tagId} className="tx-item-tag">
+            {tagNames.get(tagId)}
           </span>
-        );
-      case 'account':
-        return (
-          <span key={column} className="muted" role="gridcell">
-            {accounts.get(transaction.accountId)?.name}
-          </span>
-        );
-      case 'tags':
-        return (
-          <span key={column} className="tx-tags" role="gridcell">
-            {(tagsByTransaction.get(transaction.id) ?? []).map((tagId) => (
-              <span key={tagId} className="tag">
-                {tagNames.get(tagId)}
-              </span>
-            ))}
-          </span>
-        );
-      case 'notes':
-        return (
-          <span key={column} className="muted" role="gridcell">
-            {transaction.notes}
-          </span>
-        );
-      case 'amount':
-        return (
-          <span key={column} role="gridcell" className="tx-amount">
-            <Money cents={transaction.amountCents} signed />
-          </span>
-        );
-    }
+        ))}
+        <span className="tx-item-amount" role="gridcell">
+          <Money cents={transaction.amountCents} signed={transaction.amountCents > 0} />
+        </span>
+      </div>
+    );
+  }
+
+  if (list.isEmpty) {
+    return (
+      <div className="page">
+        <FirstUse
+          quickAddShortcut={shortcutLabel(settings.shortcuts.quickAdd)}
+          onImport={onImport}
+          onQuickAdd={onQuickAdd}
+        />
+      </div>
+    );
   }
 
   return (
-    <div className="page page-fill">
-      <header className="page-header">
-        <h1 className="page-title">{t('transactions.title')}</h1>
-        <span className="muted">{t('transactions.count', { count: filtered.length })}</span>
-        <input
-          className="input search push"
-          type="search"
-          aria-label={t('transactions.search')}
-          placeholder={t('transactions.search')}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <button className="button" type="button" onClick={onOpenSearch}>
-          <SlidersHorizontal size={16} aria-hidden="true" />
-          {t('search.crumb')}
-        </button>
-        <button className="button" type="button" onClick={onOpenTags}>
-          <Hash size={16} aria-hidden="true" />
-          {t('tags.title')}
-        </button>
-        <button className="button" type="button" onClick={onOpenTransfers}>
-          <ArrowLeftRight size={16} aria-hidden="true" />
-          {t('transfers.title')}
-        </button>
-        <button className="button" type="button" onClick={onImport}>
-          <Upload size={16} aria-hidden="true" />
-          {t('import.button')}
-        </button>
-        <button className="button" data-variant="primary" type="button" onClick={onQuickAdd}>
-          <Plus size={16} aria-hidden="true" />
-          {t('command.quickAdd')}
-        </button>
-      </header>
-
-      {error ? <p className="error-text">{t('app.loadError')}</p> : null}
-
-      <div className="transactions-layout" data-editing={Boolean(editing)}>
-        {!loading && transactions.length === 0 ? (
-          <FirstUse
-            quickAddShortcut={shortcutLabel(settings.shortcuts.quickAdd)}
-            onImport={onImport}
-            onQuickAdd={onQuickAdd}
-          />
-        ) : (
-          <div
-            className="tx-table tx-list panel"
-            style={{ '--tx-columns': columnTemplate(columns) } as CSSProperties}
-            role="grid"
-            aria-label={t('transactions.title')}
-            aria-busy={loading}
-            tabIndex={0}
-            onKeyDown={onKeyDown}
-          >
-            {header}
-            {filtered.length === 0 && query ? (
-              <p className="empty muted">{t('transactions.noResults', { query })}</p>
-            ) : (
-              <VirtualList
-                className="tx-scroll"
-                label={t('transactions.title')}
-                items={filtered}
-                rowHeight={rowHeights[settings.theme.density]}
-                getKey={(transaction) => transaction.id}
-                scrollToIndex={selectedIndex}
-                renderRow={(transaction) => {
-                  return (
-                    <div
-                      className="tx-row"
-                      role="row"
-                      data-excluded={transaction.excluded || undefined}
-                      title={transaction.excluded ? t('transactions.excluded') : undefined}
-                      aria-selected={transaction.id === selectedId}
-                      onClick={() => setSelectedId(transaction.id)}
-                      onDoubleClick={() => setEditingId(transaction.id)}
-                    >
-                      {columns.map((column) => cell(transaction, column))}
-                    </div>
-                  );
-                }}
-              />
+    <div className="page page-fill tx-page">
+      <header className="tx-header">
+        <div>
+          <p className="crumbs muted">{t('transactions.title')}</p>
+          <div className="tx-month">
+            <h1 className="screen-heading">
+              {searching
+                ? t('transactions.allMonths')
+                : formatMonthHeading(list.range.start, today, locale)}
+            </h1>
+            {!searching && (
+              <span className="tx-month-nav">
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label={t('command.previousMonth')}
+                  title="["
+                  onClick={() => shiftMonth(-1)}
+                >
+                  <ChevronLeft size={18} aria-hidden="true" />
+                </button>
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label={t('command.nextMonth')}
+                  title="]"
+                  onClick={() => shiftMonth(1)}
+                >
+                  <ChevronRight size={18} aria-hidden="true" />
+                </button>
+              </span>
             )}
           </div>
-        )}
-        {editing && (
+        </div>
+        <p className="tx-stats">
+          <span>
+            <b className="num">{list.filtered.length}</b> {t('transactions.title').toLowerCase()}
+          </span>
+          <span>
+            {t('transactions.stats.out')} <Money className="tx-stat" cents={list.totals.outCents} />
+          </span>
+          <span>
+            {t('transactions.stats.in')}{' '}
+            <Money className="tx-stat tx-stat-in" cents={list.totals.inCents} />
+          </span>
+        </p>
+        <div className="tx-tools">
+          <div className="segmented" role="radiogroup" aria-label={t('settings.density')}>
+            {densities.map((density) => (
+              <button
+                key={density}
+                type="button"
+                role="radio"
+                aria-checked={settings.theme.density === density}
+                onClick={() => void update('theme', { ...settings.theme, density })}
+              >
+                {t(`settings.density.${density}`)}
+              </button>
+            ))}
+          </div>
+          <span className="tx-columns">
+            <button
+              className="button"
+              type="button"
+              aria-expanded={columnsOpen}
+              onClick={() => setColumnsOpen(!columnsOpen)}
+            >
+              <SlidersHorizontal size={15} aria-hidden="true" />
+              {t('transactions.columns')}
+            </button>
+            {columnsOpen && (
+              <div className="tx-columns-popover">
+                <ColumnsSection />
+              </div>
+            )}
+          </span>
+          <button
+            className="icon-button"
+            type="button"
+            aria-label={t('tags.title')}
+            title={t('tags.title')}
+            onClick={onOpenTags}
+          >
+            <Hash size={17} aria-hidden="true" />
+          </button>
+          <button
+            className="icon-button"
+            type="button"
+            aria-label={t('transfers.title')}
+            title={t('transfers.title')}
+            onClick={onOpenTransfers}
+          >
+            <ArrowLeftRight size={17} aria-hidden="true" />
+          </button>
+          <button
+            className="icon-button"
+            type="button"
+            aria-label={t('import.button')}
+            title={t('import.button')}
+            onClick={onImport}
+          >
+            <Upload size={17} aria-hidden="true" />
+          </button>
+          <button className="button" data-variant="primary" type="button" onClick={onQuickAdd}>
+            <Plus size={16} aria-hidden="true" />
+            {t('command.quickAdd')}
+          </button>
+        </div>
+      </header>
+
+      <div className="tx-filters">
+        <label className="tx-search">
+          <Search size={18} aria-hidden="true" />
+          <span className="visually-hidden">{t('transactions.searchLabel')}</span>
+          <input
+            ref={searchRef}
+            type="search"
+            value={query}
+            placeholder={t('transactions.searchPlaceholder')}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                setQuery('');
+                listRef.current?.focus();
+              }
+            }}
+          />
+          <button className="link-button" type="button" onClick={onOpenSearch}>
+            {t('transactions.fullSearch')}
+          </button>
+          <kbd className="kbd">/</kbd>
+        </label>
+        <div className="tx-chips">
+          {list.topCategoryIds.map((id) => {
+            const category = categories.get(id);
+            if (!category) {
+              return null;
+            }
+            return (
+              <button
+                key={id}
+                className="tx-chip"
+                type="button"
+                aria-pressed={categoryId === id}
+                onClick={() => setCategoryId(categoryId === id ? null : id)}
+              >
+                <span className="category-dot" style={{ background: category.color }} />
+                {category.name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {list.error ? <p className="error-text">{t('app.loadError')}</p> : null}
+
+      <div className="tx-body">
+        <div
+          ref={listRef}
+          className="tx-groups"
+          role="grid"
+          aria-label={t('transactions.title')}
+          aria-busy={list.loading}
+          tabIndex={0}
+          onKeyDown={onListKeyDown}
+        >
+          {rows.length === 0 && !list.loading ? (
+            <div className="tx-nothing">
+              {searching ? (
+                <>
+                  <p className="tx-nothing-title">{t('transactions.noResults.title', { query })}</p>
+                  <p className="muted">{t('transactions.noResults.hint')}</p>
+                </>
+              ) : (
+                <p className="muted">{t('transactions.emptyMonth')}</p>
+              )}
+            </div>
+          ) : (
+            <VirtualList
+              className="tx-scroll"
+              label={t('transactions.title')}
+              items={rows}
+              rowHeight={rowHeight}
+              heightOf={heightOf}
+              getKey={(row) => (row.kind === 'day' ? `day:${row.group.date}` : row.transaction.id)}
+              scrollToIndex={selectedIndex}
+              renderRow={renderRow}
+            />
+          )}
+        </div>
+        {editing ? (
           <TransactionEditor
             key={editing.id}
             transaction={editing}
@@ -309,6 +518,17 @@ export function TransactionsDesktop({
             onOpenDetail={() => onOpenDetail(editing.id)}
             onDelete={() => void remove(editing)}
           />
+        ) : selected ? (
+          <TransactionPanel
+            key={selected.id}
+            id={selected.id}
+            onEdit={() => setEditingId(selected.id)}
+            onOpenDetail={() => onOpenDetail(selected.id)}
+          />
+        ) : (
+          <aside className="tx-panel tx-panel-empty">
+            <p className="muted">{t('transactions.selectHint')}</p>
+          </aside>
         )}
       </div>
     </div>

@@ -3,7 +3,9 @@ import {
   financialMonth,
   isInRange,
   placeHistoryLimit,
+  placeMonths,
   statementTokens,
+  toIsoDate,
   transactionHistory,
 } from '@lume/core';
 import type { Transaction } from '@lume/db';
@@ -16,6 +18,7 @@ import { useCategoryReasons } from './useHome';
 import type { Undo } from './useRecurrenceMonth';
 
 const suggestedTagLimit = 2;
+const placeMonthCount = 6;
 
 function byDate(a: Transaction, b: Transaction) {
   return a.occurredOn === b.occurredOn
@@ -70,6 +73,21 @@ export function useTransactionDetail(id: string) {
     const previous = visits.slice(0, -1).map((item) => item.amountCents);
     return { visits, comparison: comparePlace(previous, transaction.amountCents) };
   }, [transaction, transactions]);
+
+  const merchantKey = transaction?.merchantKey ?? null;
+  const placeByMonth = useMemo(
+    () =>
+      merchantKey
+        ? placeMonths(
+            transactions,
+            merchantKey,
+            toIsoDate(new Date()),
+            placeMonthCount,
+            settings.monthStartDay,
+          )
+        : [],
+    [merchantKey, transactions, settings.monthStartDay],
+  );
 
   const { data: tags = [] } = useTags();
   const { data: tagIds = [] } = useLiveQuery(`detail:tags:${id}`, (s) => s.tags.forTransaction(id));
@@ -162,6 +180,7 @@ export function useTransactionDetail(id: string) {
     parserLabel: origin?.parserId ? (parserById(origin.parserId)?.label ?? origin.parserId) : null,
     tokens,
     place,
+    placeByMonth,
     history,
     tags,
     tagIds,

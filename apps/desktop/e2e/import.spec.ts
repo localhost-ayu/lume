@@ -54,7 +54,7 @@ test('imports, reviews, confirms and undoes a nubank account statement', async (
   await expect(page.getByText('1 ignoradas')).toBeVisible();
 
   await page.keyboard.press('Control+Enter');
-  await expect(page.getByRole('heading', { name: 'Transações' })).toBeVisible();
+  await expect(page.getByRole('grid', { name: 'Transações' })).toBeVisible();
   await expect(page.getByText('5 transações importadas')).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: 'Padaria São João' })).toHaveCount(2);
   await expect(page.getByRole('row').filter({ hasText: 'Boleto Condominio' })).toHaveCount(0);
