@@ -153,6 +153,16 @@ export function useImportReview(batchId: string) {
     }
   }, [store, hint]);
 
+  const batchAccountId = batchQuery.data?.accountId ?? null;
+  const setAccount = useCallback(
+    async (ids: readonly string[], accountId: string | null) => {
+      await store.imports.updateRows(ids, {
+        accountId: accountId === batchAccountId ? null : accountId,
+      });
+    },
+    [store, batchAccountId],
+  );
+
   const setDescription = useCallback(
     async (id: string, description: string) => {
       if (description.trim()) {
@@ -254,6 +264,7 @@ export function useImportReview(batchId: string) {
     dismissHint: () => setHint(null),
     applyHint,
     setCategory,
+    setAccount,
     setDescription,
     setSplits,
     addTag,

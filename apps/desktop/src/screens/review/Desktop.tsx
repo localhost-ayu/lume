@@ -12,6 +12,7 @@ import {
   type ImportReview,
 } from '@lume/ui';
 import { formatMoney } from '@lume/core';
+import type { Account } from '@lume/db';
 import { Check, ChevronDown, FileText, Repeat2, Sparkles, Split, X } from 'lucide-react';
 import {
   useEffect,
@@ -160,6 +161,7 @@ export function ReviewDesktop({ batchId, onDone, onBack, onOpenBackups }: Props)
 
   const nothingNew = !review.loading && summary.included === 0;
   const accountName = (id: string) => accounts.get(id)?.name ?? '';
+  const movableAccounts = [...accounts.values()].filter((account) => !account.archivedAt);
 
   return (
     <div
@@ -281,6 +283,7 @@ export function ReviewDesktop({ batchId, onDone, onBack, onOpenBackups }: Props)
           {review.selected.size > 0 && (
             <BulkBar
               review={review}
+              accounts={movableAccounts}
               categories={categories}
               tagNames={[...tagNames.values()]}
               selectRef={bulkSelectRef}
@@ -516,6 +519,21 @@ function ReviewRow({
                 <span className="review-raw">{row.rawDescription}</span>
               )}
             </span>
+            {row.accountId && (
+              <button
+                className="tag tag-remove review-moved"
+                type="button"
+                title={t('review.moveBack')}
+                aria-label={t('review.moveBack')}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void review.setAccount([row.id], null);
+                }}
+              >
+                {t('review.movedTo', { account: accountName(row.accountId) })}
+                <X size={11} aria-hidden="true" />
+              </button>
+            )}
             {row.tagIds.map((tagId) => (
               <button
                 key={tagId}
@@ -678,11 +696,13 @@ function DescriptionInput({
 
 function BulkBar({
   review,
+  accounts,
   categories,
   tagNames,
   selectRef,
 }: {
   review: ImportReview;
+  accounts: Account[];
   categories: CategoryView[];
   tagNames: string[];
   selectRef: RefObject<HTMLSelectElement | null>;
@@ -726,6 +746,25 @@ function BulkBar({
           </option>
         ))}
       </select>
+      {accounts.length > 1 && (
+        <select
+          className="input"
+          aria-label={t('review.moveTo')}
+          value=""
+          onChange={(event) => {
+            if (event.target.value) {
+              void review.setAccount(ids, event.target.value);
+            }
+          }}
+        >
+          <option value="">{t('review.moveTo')}</option>
+          {accounts.map((account) => (
+            <option key={account.id} value={account.id}>
+              {account.name}
+            </option>
+          ))}
+        </select>
+      )}
       <input
         className="input"
         list="review-tag-names"
