@@ -250,6 +250,9 @@ export function Shell() {
         )}
         {screen === 'settings' && (
           <Settings
+            onBack={() => setScreen('home')}
+            onOpenRecurrences={() => setScreen('recurrences')}
+            onOpenProfile={() => setScreen('profile')}
             onOpenAccounts={() => setScreen('accounts')}
             onOpenTags={() => setScreen('tags')}
             onOpenRules={() => setScreen('rules')}

@@ -1,5 +1,6 @@
 export * from './accountsTotal';
 export * from './categories';
+export * from './changelog';
 export * from './cards';
 export * from './categorize';
 export * from './ruleHealth';
@@ -11,6 +12,7 @@ export * from './greeting';
 export * from './merchant';
 export * from './money';
 export * from './monthOutlook';
+export * from './monthStart';
 export * from './recurrenceMonth';
 export * from './monthReview';
 export * from './monthSummary';

@@ -34,8 +34,8 @@ export function ColumnsSection() {
   }
 
   return (
-    <section>
-      <h2>{t('settings.columns')}</h2>
+    <div className="settings-sub">
+      <h3 className="settings-sub-title">{t('settings.columns')}</h3>
       <p className="muted">{t('settings.columns.hint')}</p>
       <ul className="list-editor">
         {[...visible, ...hidden].map((column) => {
@@ -84,6 +84,6 @@ export function ColumnsSection() {
           );
         })}
       </ul>
-    </section>
+    </div>
   );
 }

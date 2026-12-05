@@ -16,8 +16,8 @@ export function SecuritySection() {
   const lock = settings.pinLock;
 
   return (
-    <section>
-      <h2>{t('settings.security')}</h2>
+    <div className="settings-sub">
+      <h3 className="settings-sub-title">{t('settings.security')}</h3>
       <p className="muted">{t('settings.security.hint')}</p>
       {lock ? (
         <form
@@ -97,6 +97,6 @@ export function SecuritySection() {
         </form>
       )}
       {problem && <p className="error-text">{t(`settings.security.${problem}`)}</p>}
-    </section>
+    </div>
   );
 }

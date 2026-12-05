@@ -31,10 +31,13 @@ export function avatarGradient(index: number): string {
   return `radial-gradient(circle at 30% 30%, #FFFFFF, ${from} 50%, ${to})`;
 }
 
+export type WeekStart = 'sunday' | 'monday';
+
 export type AppSettings = {
   theme: ThemeSettings;
   locale: Locale;
   monthStartDay: number;
+  weekStart: WeekStart;
   onboardedAt: string | null;
   closedMonths: string[];
   transactionColumns: TransactionColumn[];
@@ -49,6 +52,7 @@ export const defaultAppSettings: AppSettings = {
   theme: defaultThemeSettings,
   locale: 'pt-BR',
   monthStartDay: 1,
+  weekStart: 'sunday',
   onboardedAt: null,
   closedMonths: [],
   transactionColumns: defaultTransactionColumns,
