@@ -5422,10 +5422,6 @@ p {
   backdrop-filter: var(--panel-filter);
 }
 
-.sync-files {
-  flex: 2 1 480px;
-}
-
 .sync-side {
   flex: 1 1 260px;
 }
@@ -5484,6 +5480,97 @@ p {
 
 .sync-note {
   font-size: 13px;
+}
+
+.sync-main {
+  flex: 2 1 480px;
+}
+
+.sync-side .sync-step {
+  grid-template-columns: auto 1fr;
+}
+
+.sync-side .sync-step .button {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.sync-form {
+  display: grid;
+  gap: 14px;
+  max-width: 460px;
+}
+
+.sync-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sync-code-input {
+  font-size: 18px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sync-invite {
+  display: grid;
+  gap: 6px;
+  padding: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+}
+
+.sync-code {
+  font-family: var(--font-number);
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.sync-leave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.sync-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sync-now svg[data-spinning] {
+  animation: sync-spin 1s linear infinite;
+}
+
+@keyframes sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-now svg[data-spinning] {
+    animation: none;
+  }
+}
+
+.sync-device-name {
+  font-weight: 600;
+}
+
+.sync-devices li[data-off] {
+  opacity: 0.6;
+}
+
+.sync-devices li .link-button {
+  margin-left: auto;
 }
 
 .sync-devices {

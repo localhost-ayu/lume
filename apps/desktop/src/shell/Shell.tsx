@@ -1,5 +1,11 @@
 import { toIsoDate, type DateRange } from '@lume/core';
-import { matchShortcut, previousFinancialMonth, useMonthNavigation, useSettings } from '@lume/ui';
+import {
+  matchShortcut,
+  previousFinancialMonth,
+  useAutoSync,
+  useMonthNavigation,
+  useSettings,
+} from '@lume/ui';
 import { Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import {
@@ -53,6 +59,7 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
   const { t, settings } = useSettings();
   useUpdateCheck();
   useProfileIndexSync();
+  useAutoSync();
   const [screen, setScreenState] = useState<Screen>(firstReview ? 'review' : 'home');
   const [openTransactionId, setOpenTransactionId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);

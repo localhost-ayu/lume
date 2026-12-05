@@ -103,7 +103,7 @@ function metaStatement(key: string, value: string): Statement {
   };
 }
 
-async function lastSeq(driver: SqlDriver): Promise<number> {
+export async function lastSeq(driver: SqlDriver): Promise<number> {
   const [row] = await driver.select<{ seq: number | null }>('SELECT MAX(seq) AS seq FROM changes');
   return row?.seq ?? 0;
 }
@@ -117,12 +117,6 @@ export async function baselineStatements(
   }
   const now = context.now();
   const statements: Statement[] = [metaStatement(baselineKey, String((await lastSeq(driver)) + 1))];
-  for (const entity of syncedEntities) {
-    const rows = await driver.select(`SELECT * FROM ${entity} ORDER BY created_at, id`);
-    for (const row of rows) {
-      statements.push(changeStatement(entity, String(row.id), 'insert', row, context, now));
-    }
-  }
   const settings = await driver.select<{ key: string; value_json: string }>(
     'SELECT key, value_json FROM settings ORDER BY key',
   );
@@ -130,6 +124,12 @@ export async function baselineStatements(
     statements.push(
       changeStatement('settings', row.key, 'update', { value_json: row.value_json }, context, now),
     );
+  }
+  for (const entity of syncedEntities) {
+    const rows = await driver.select(`SELECT * FROM ${entity} ORDER BY created_at, id`);
+    for (const row of rows) {
+      statements.push(changeStatement(entity, String(row.id), 'insert', row, context, now));
+    }
   }
   const memory = await driver.select<{ merchant_key: string; category_id: string; count: number }>(
     'SELECT merchant_key, category_id, count FROM merchant_memory ORDER BY merchant_key, category_id',
@@ -388,6 +388,38 @@ export async function syncStatus(driver: SqlDriver): Promise<SyncStatus> {
 
 export function changePackageFileName(at: string): string {
   return `lume-mudancas-${at.slice(0, 10)}.lumesync`;
+}
+
+export type SyncConfig = {
+  url: string;
+  spaceId: string;
+  serverDeviceId: string;
+  token: string;
+  key: string;
+  cursor: number;
+  pushedSeq: number;
+  lastSyncAt: string | null;
+  lastError: string | null;
+};
+
+const configKey = 'sync_config';
+
+export async function readSyncConfig(driver: SqlDriver): Promise<SyncConfig | null> {
+  const stored = await readMeta(driver, configKey);
+  if (!stored) {
+    return null;
+  }
+  try {
+    return JSON.parse(stored) as SyncConfig;
+  } catch {
+    return null;
+  }
+}
+
+export function syncConfigStatement(config: SyncConfig | null): Statement {
+  return config
+    ? metaStatement(configKey, JSON.stringify(config))
+    : { sql: 'DELETE FROM local_meta WHERE key = ?', params: [configKey] };
 }
 
 export async function joinStatements(driver: SqlDriver): Promise<Statement[]> {
