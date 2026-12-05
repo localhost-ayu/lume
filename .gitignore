@@ -32,3 +32,6 @@ apps/desktop/src-tauri/gen/schemas/
 # e2e
 test-results/
 playwright-report/
+
+# cloudflare
+.wrangler/
