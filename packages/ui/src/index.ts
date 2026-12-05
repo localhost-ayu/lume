@@ -10,6 +10,7 @@ export * from './hooks/settings';
 export * from './hooks/store';
 export * from './hooks/useAnimatedNumber';
 export * from './hooks/useDelayedFlag';
+export * from './hooks/useOnboarding';
 export * from './hooks/useQuickAdd';
 export * from './hooks/useSystemDark';
 export * from './i18n/translate';

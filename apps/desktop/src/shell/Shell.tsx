@@ -46,10 +46,10 @@ function hasFiles(event: DragEvent): boolean {
   return event.dataTransfer.types.includes('Files');
 }
 
-export function Shell() {
+export function Shell({ firstReview = null }: { firstReview?: string | null }) {
   const { t, settings } = useSettings();
   useUpdateCheck();
-  const [screen, setScreenState] = useState<Screen>('home');
+  const [screen, setScreenState] = useState<Screen>(firstReview ? 'review' : 'home');
   const [openTransactionId, setOpenTransactionId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
@@ -67,7 +67,7 @@ export function Shell() {
     setDetailId(id);
     setScreenState('detail');
   }, []);
-  const [reviewBatchId, setReviewBatchId] = useState<string | null>(null);
+  const [reviewBatchId, setReviewBatchId] = useState<string | null>(firstReview);
   const [closeRange, setCloseRange] = useState<DateRange | null>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);

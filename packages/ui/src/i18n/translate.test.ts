@@ -5,8 +5,8 @@ import { createTranslator, defaultCategoryNames, locales } from './translate';
 describe('createTranslator', () => {
   it('interpolates values and keeps unknown placeholders', () => {
     const t = createTranslator('pt-BR');
-    expect(t('onboarding.step', { current: 1, total: 3 })).toBe('Passo 1 de 3');
-    expect(t('onboarding.step', { current: 1 })).toBe('Passo 1 de {total}');
+    expect(t('onboarding.statement.reading', { file: 'a.csv' })).toBe('Lendo a.csv');
+    expect(t('onboarding.statement.reading')).toBe('Lendo {file}');
     expect(createTranslator('en')('nav.home')).toBe('Home');
   });
 
