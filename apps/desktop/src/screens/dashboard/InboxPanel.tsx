@@ -41,11 +41,16 @@ function useItemText() {
       case 'candidate':
         return {
           text: t('home.inbox.candidate'),
-          meta: t('home.inbox.candidateMeta', {
-            name: item.candidate.description,
-            count: item.candidate.transactionIds.length,
-            amount: money(item.candidate.expectedAmountCents),
-          }),
+          meta: t(
+            item.candidate.subscription && item.candidate.transactionIds.length === 1
+              ? 'home.inbox.subscriptionMeta'
+              : 'home.inbox.candidateMeta',
+            {
+              name: item.candidate.description,
+              count: item.candidate.transactionIds.length,
+              amount: money(item.candidate.expectedAmountCents),
+            },
+          ),
           tone: 'var(--color-positive)',
         };
       case 'transfers':
