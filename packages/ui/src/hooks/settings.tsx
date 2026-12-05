@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
+import type { WeekStart } from '@lume/core';
 import { createTranslator, type Locale, type Translate } from '../i18n/translate';
 import {
   defaultTransactionColumns,
@@ -31,7 +32,7 @@ export function avatarGradient(index: number): string {
   return `radial-gradient(circle at 30% 30%, #FFFFFF, ${from} 50%, ${to})`;
 }
 
-export type WeekStart = 'sunday' | 'monday';
+export type { WeekStart };
 
 export type AppSettings = {
   theme: ThemeSettings;
