@@ -6,6 +6,7 @@ import {
   densities,
   HeroMoney,
   motionPreferences,
+  photoBlurPixels,
   resolvePreset,
   selectPreset,
   themePresets,
@@ -18,8 +19,9 @@ import {
   type Backdrop,
 } from '@lume/ui';
 import { X } from 'lucide-react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { blurPhoto } from '../../data/blurPhoto';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { blurPhoto, shrinkPhoto, squarePhoto } from '../../data/blurPhoto';
+import { MoonMark } from '../../shell/MoonMark';
 import { formatMonthName } from '../../format';
 import { Avatar } from '../Avatar';
 
@@ -81,7 +83,23 @@ export function ProfileDesktop({
   const active = resolvePreset(theme, systemDark);
   const [name, setName] = useState(profile.name);
   const [photoFailed, setPhotoFailed] = useState(false);
+  const [markFailed, setMarkFailed] = useState(false);
+  const [focus, setFocus] = useState(theme.backdropFocus);
   const fileRef = useRef<HTMLInputElement>(null);
+  const markRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const source = theme.backdropPhotoSource;
+    if (focus === theme.backdropFocus || !source) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void blurPhoto(source, photoBlurPixels(focus)).then((photo) =>
+        update('theme', { ...theme, backdropPhoto: photo, backdropFocus: focus }),
+      );
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [focus, theme, update]);
   const { data: accounts = [] } = useAccounts();
   const { byId } = useCategoryLookup();
   const today = toIsoDate(new Date());
@@ -105,12 +123,31 @@ export function ProfileDesktop({
       return;
     }
     try {
-      const photo = await blurPhoto(file);
+      const source = await shrinkPhoto(file);
+      const photo = await blurPhoto(source, photoBlurPixels(theme.backdropFocus));
       setPhotoFailed(false);
-      await update('theme', { ...withBackdrop(theme, 'photo'), backdropPhoto: photo });
+      await update('theme', {
+        ...withBackdrop(theme, 'photo'),
+        backdropPhoto: photo,
+        backdropPhotoSource: source,
+      });
     } catch (error) {
       console.error(error);
       setPhotoFailed(true);
+    }
+  }
+
+  async function pickMark(file: File | undefined) {
+    if (!file) {
+      return;
+    }
+    try {
+      const mark = await squarePhoto(file, 256);
+      setMarkFailed(false);
+      await update('profile', { ...profile, mark });
+    } catch (error) {
+      console.error(error);
+      setMarkFailed(true);
     }
   }
 
@@ -214,6 +251,53 @@ export function ProfileDesktop({
                 </button>
               ))}
             </div>
+            <div className="profile-mark">
+              <span className="profile-row-title">{t('profile.mark')}</span>
+              <div
+                className="profile-mark-options"
+                role="radiogroup"
+                aria-label={t('profile.mark')}
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!profile.mark}
+                  aria-label={t('profile.mark.moon')}
+                  onClick={() => void update('profile', { ...profile, mark: null })}
+                >
+                  <MoonMark size={28} />
+                </button>
+                {profile.mark && (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                    aria-label={t('profile.mark.photo')}
+                  >
+                    <img src={profile.mark} alt="" />
+                  </button>
+                )}
+                <button
+                  className="button"
+                  data-variant="ghost-border"
+                  type="button"
+                  onClick={() => markRef.current?.click()}
+                >
+                  {profile.mark ? t('profile.mark.change') : t('profile.mark.use')}
+                </button>
+                <input
+                  ref={markRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  hidden
+                  onChange={(event) => {
+                    void pickMark(event.target.files?.[0]);
+                    event.target.value = '';
+                  }}
+                />
+              </div>
+              {markFailed && <p className="error-text">{t('settings.profile.photoFailed')}</p>}
+            </div>
             <p className="muted profile-facts">
               {t('profile.facts', {
                 day: settings.monthStartDay,
@@ -285,6 +369,7 @@ export function ProfileDesktop({
                     void update('theme', {
                       ...withBackdrop(theme, theme.backdrop === 'photo' ? 'orb' : theme.backdrop),
                       backdropPhoto: null,
+                      backdropPhotoSource: null,
                     })
                   }
                 >
@@ -302,6 +387,21 @@ export function ProfileDesktop({
                 }}
               />
             </div>
+            {theme.backdrop === 'photo' && theme.backdropPhotoSource && (
+              <label className="profile-focus">
+                <span className="profile-row-title">{t('profile.photo.focus')}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={focus}
+                  aria-valuetext={t('profile.photo.focusValue', { value: focus })}
+                  onChange={(event) => setFocus(Number(event.target.value))}
+                />
+                <span className="muted">{t('profile.photo.focusHint')}</span>
+              </label>
+            )}
             {photoFailed && <p className="error-text">{t('settings.profile.photoFailed')}</p>}
           </Section>
 

@@ -57,7 +57,7 @@ function EditForm({
   onCancel,
 }: {
   recurrence: Recurrence;
-  onSave: (amountCents: number, day: number | null) => void;
+  onSave: (edit: { name: string; amountCents: number; day: number | null }) => void;
   onCancel: () => void;
 }) {
   const { t, settings } = useSettings();
@@ -68,6 +68,7 @@ function EditForm({
     ),
   );
   const [day, setDay] = useState(Number(dayOfMonth(recurrence.nextExpectedOn)));
+  const [name, setName] = useState(recurrence.description);
   const parsed = parseMoney(amount);
   const sign = Math.sign(recurrence.expectedAmountCents) || -1;
   return (
@@ -76,10 +77,25 @@ function EditForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (parsed !== null && parsed !== 0) {
-          onSave(Math.abs(parsed) * sign, recurrence.cadence === 'monthly' ? day : null);
+          onSave({
+            name,
+            amountCents: Math.abs(parsed) * sign,
+            day: recurrence.cadence === 'monthly' ? day : null,
+          });
         }
       }}
     >
+      <label className="rec-edit-name">
+        <span className="muted">{t('recurrences.edit.name')}</span>
+        <input
+          className="input"
+          value={name}
+          maxLength={80}
+          placeholder={recurrence.description}
+          onChange={(event) => setName(event.target.value)}
+          autoFocus
+        />
+      </label>
       <label>
         <span className="muted">{t('recurrences.edit.amount')}</span>
         <input
@@ -88,7 +104,6 @@ function EditForm({
           value={amount}
           aria-invalid={parsed === null || undefined}
           onChange={(event) => setAmount(event.target.value)}
-          autoFocus
         />
       </label>
       {recurrence.cadence === 'monthly' && (
@@ -503,7 +518,7 @@ export function RecurrencesDesktop({ onBack }: { onBack: () => void }) {
                     const open = row.id === selectedId;
                     const lastTone = row.attention ? 'attention' : row.tone;
                     return (
-                      <li key={row.id}>
+                      <li key={row.id} data-open={open || undefined}>
                         <button
                           type="button"
                           className="rec-row"
@@ -538,12 +553,13 @@ export function RecurrencesDesktop({ onBack }: { onBack: () => void }) {
                           <EditForm
                             recurrence={row.editable}
                             onCancel={() => setEditingId(null)}
-                            onSave={(amountCents, day) =>
+                            onSave={(edit) =>
                               void perform({
                                 label: '',
-                                run: () =>
-                                  actions.edit(row.editable as Recurrence, amountCents, day),
-                                toast: t('recurrences.toast.edited', { name: row.name }),
+                                run: () => actions.edit(row.editable as Recurrence, edit),
+                                toast: t('recurrences.toast.edited', {
+                                  name: edit.name.trim() || row.name,
+                                }),
                               })
                             }
                           />

@@ -2,6 +2,7 @@ import { useInboxCount, useSettings } from '@lume/ui';
 import { Avatar } from '../screens/Avatar';
 import { ChartColumnStacked, Inbox, LayoutDashboard, List, Repeat, Settings } from 'lucide-react';
 import { MoonMark } from './MoonMark';
+import { useWindowIcon } from './useWindowIcon';
 import type { Screen } from './screen';
 
 const items = [
@@ -15,6 +16,8 @@ const items = [
 export function Rail({ screen, onNavigate }: { screen: Screen; onNavigate: (s: Screen) => void }) {
   const { t, settings } = useSettings();
   const inboxCount = useInboxCount();
+  const mark = settings.profile.mark;
+  useWindowIcon(mark);
   const current =
     screen === 'review'
       ? 'inbox'
@@ -26,7 +29,7 @@ export function Rail({ screen, onNavigate }: { screen: Screen; onNavigate: (s: S
   return (
     <nav className="rail" aria-label={t('nav.main')}>
       <span className="rail-mark">
-        <MoonMark />
+        {mark ? <img className="rail-mark-photo" src={mark} alt="" /> : <MoonMark />}
       </span>
       {items.map((item) => (
         <button
@@ -36,13 +39,18 @@ export function Rail({ screen, onNavigate }: { screen: Screen; onNavigate: (s: S
           aria-current={current === item.screen ? 'page' : undefined}
           onClick={() => onNavigate(item.screen)}
         >
-          <span className="rail-icon">
-            <item.icon size={20} strokeWidth={1.75} aria-hidden="true" />
+          <item.icon size={20} strokeWidth={1.8} aria-hidden="true" />
+          {item.screen === 'inbox' && inboxCount > 0 && (
+            <span className="rail-badge" aria-hidden="true">
+              {inboxCount > 99 ? '99+' : inboxCount}
+            </span>
+          )}
+          <span className="rail-tip">
+            {t(item.label)}
             {item.screen === 'inbox' && inboxCount > 0 && (
-              <span className="rail-badge">{inboxCount > 99 ? '99+' : inboxCount}</span>
+              <span className="visually-hidden">, {inboxCount}</span>
             )}
           </span>
-          {t(item.label)}
         </button>
       ))}
       <div className="rail-spacer" />
@@ -52,8 +60,8 @@ export function Rail({ screen, onNavigate }: { screen: Screen; onNavigate: (s: S
         aria-current={screen === 'settings' || screen === 'accounts' ? 'page' : undefined}
         onClick={() => onNavigate('settings')}
       >
-        <Settings size={20} strokeWidth={1.75} aria-hidden="true" />
-        {t('nav.settings')}
+        <Settings size={20} strokeWidth={1.8} aria-hidden="true" />
+        <span className="rail-tip">{t('nav.settings')}</span>
       </button>
       <button
         type="button"

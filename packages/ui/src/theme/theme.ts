@@ -24,6 +24,8 @@ export type ThemeSettings = {
   motion: MotionPreference;
   backdrop: Backdrop;
   backdropPhoto: string | null;
+  backdropPhotoSource: string | null;
+  backdropFocus: number;
   glass: boolean;
   glassOpacity: number;
   glassBlur: number;
@@ -39,6 +41,8 @@ export const defaultThemeSettings: ThemeSettings = {
   motion: 'system',
   backdrop: 'orb',
   backdropPhoto: null,
+  backdropPhotoSource: null,
+  backdropFocus: 0,
   glass: true,
   glassOpacity: 62,
   glassBlur: 18,
@@ -53,12 +57,27 @@ export function normalizeThemeSettings(stored: Record<string, unknown> | undefin
   return {
     ...merged,
     density: densities.includes(merged.density) ? merged.density : 'dense',
+    backdropFocus: clamp(merged.backdropFocus, backdropFocusRange, 0),
     motion: rest.motion ?? (reduceMotion ? 'reduced' : 'system'),
     backdrop:
       rest.backdrop === 'photo' && !merged.backdropPhoto
         ? 'orb'
         : (rest.backdrop ?? (rest.glow === false ? 'flat' : 'orb')),
   };
+}
+
+export const backdropFocusRange = { min: 0, max: 100 } as const;
+const photoBlurMax = 28;
+const photoVeilMax = 72;
+const photoVeilMin = 55;
+
+export function photoBlurPixels(focus: number): number {
+  return Math.round(photoBlurMax * (1 - clamp(focus, backdropFocusRange, 0) / 100));
+}
+
+export function photoVeilPercent(focus: number): number {
+  const share = clamp(focus, backdropFocusRange, 0) / 100;
+  return Math.round(photoVeilMax - (photoVeilMax - photoVeilMin) * share);
 }
 
 export function isMotionReduced(motion: MotionPreference, systemPrefersReduced: boolean): boolean {

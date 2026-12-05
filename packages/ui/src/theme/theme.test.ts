@@ -5,6 +5,9 @@ import {
   categoryColor,
   defaultThemeSettings,
   isMotionReduced,
+  normalizeThemeSettings,
+  photoBlurPixels,
+  photoVeilPercent,
   resolvePreset,
   selectPreset,
   themeVariables,
@@ -149,6 +152,22 @@ describe('motion and backdrop', () => {
     expect(withBackdrop(defaultThemeSettings, 'aurora')).toMatchObject({ glow: true });
     expect(withGlow(defaultThemeSettings, false).backdrop).toBe('flat');
     expect(withGlow(defaultThemeSettings, true).backdrop).toBe('orb');
+  });
+
+  it('sharpens the background photo as the focus goes up, keeping a readable veil', () => {
+    expect(photoBlurPixels(0)).toBe(28);
+    expect(photoVeilPercent(0)).toBe(72);
+    expect(photoBlurPixels(50)).toBe(14);
+    expect(photoBlurPixels(100)).toBe(0);
+    expect(photoVeilPercent(100)).toBe(55);
+    expect(photoBlurPixels(250)).toBe(0);
+    expect(photoVeilPercent(-5)).toBe(72);
+  });
+
+  it('keeps the photo focus inside its range when loading settings', () => {
+    expect(normalizeThemeSettings({}).backdropFocus).toBe(0);
+    expect(normalizeThemeSettings({ backdropFocus: 140 }).backdropFocus).toBe(100);
+    expect(normalizeThemeSettings({ backdropFocus: 'x' }).backdropFocus).toBe(0);
   });
 
   it('gives the spacious density more room than the dense one', () => {

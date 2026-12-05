@@ -15,6 +15,7 @@ export type Profile = {
   name: string;
   photo: string | null;
   avatarColor: number;
+  mark: string | null;
 };
 
 export const avatarColors: readonly (readonly [string, string])[] = [
@@ -54,7 +55,7 @@ export const defaultAppSettings: AppSettings = {
   dashboardWidgets: defaultDashboardWidgets,
   shortcuts: defaultShortcuts,
   checkForUpdates: true,
-  profile: { name: '', photo: null, avatarColor: 0 },
+  profile: { name: '', photo: null, avatarColor: 0, mark: null },
   pinLock: null,
 };
 
