@@ -2,6 +2,7 @@ import { formatMoney, moneyParts } from '@lume/core';
 import { useAnimatedNumber } from '../hooks/useAnimatedNumber';
 import { useReducedMotion } from '../hooks/data';
 import { useSettings } from '../hooks/settings';
+import { RollingNumber } from './RollingNumber';
 
 type MoneyProps = {
   cents: number;
@@ -29,9 +30,7 @@ export function Money({ cents, className, animate = false, signed = false, curre
 
 export function HeroMoney({ cents, className }: { cents: number; className?: string }) {
   const { settings } = useSettings();
-  const reduced = useReducedMotion();
-  const shown = useAnimatedNumber(cents, !reduced);
-  const parts = moneyParts(shown, { locale: settings.locale });
+  const parts = moneyParts(cents, { locale: settings.locale });
   return (
     <span
       className={['hero-money', className].filter(Boolean).join(' ')}
@@ -42,12 +41,8 @@ export function HeroMoney({ cents, className }: { cents: number; className?: str
         {parts.sign}
         {parts.symbol}
       </span>
-      <span className="hero-money-whole" aria-hidden="true">
-        {parts.whole}
-      </span>
-      <span className="hero-money-fraction" aria-hidden="true">
-        {parts.fraction}
-      </span>
+      <RollingNumber className="hero-money-whole" text={parts.whole} />
+      <RollingNumber className="hero-money-fraction" text={parts.fraction} />
     </span>
   );
 }

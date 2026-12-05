@@ -1,5 +1,6 @@
 export * from './components/Icon';
 export * from './components/Money';
+export * from './components/RollingNumber';
 export * from './components/VirtualList';
 export * from './components/flowPath';
 export * from './components/visibleWindow';
