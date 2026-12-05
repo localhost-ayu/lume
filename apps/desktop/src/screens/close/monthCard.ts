@@ -1,27 +1,13 @@
-export type MonthCardCategory = {
-  name: string;
-  color: string;
-  amount: string;
-  share: number;
-};
-
 export type MonthCard = {
-  title: string;
-  net: string;
+  kicker: string;
+  headline: string;
   caption: string;
-  comparison: string;
-  incomeLabel: string;
-  income: string;
-  expensesLabel: string;
-  expenses: string;
-  categoriesTitle: string;
-  categories: MonthCardCategory[];
+  segments: { color: string; share: number }[];
 };
 
 const width = 1080;
-const height = 1350;
+const height = 1920;
 const margin = 96;
-const maxCategories = 6;
 
 export function themeColor(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888';
@@ -57,6 +43,20 @@ export function drawCrescent(
   context.restore();
 }
 
+function glow(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  color: string,
+) {
+  const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
+  gradient.addColorStop(0, color);
+  gradient.addColorStop(1, 'transparent');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, width, height);
+}
+
 export async function renderMonthCard(card: MonthCard): Promise<Uint8Array<ArrayBuffer>> {
   await document.fonts.ready;
   const canvas = document.createElement('canvas');
@@ -67,93 +67,48 @@ export async function renderMonthCard(card: MonthCard): Promise<Uint8Array<Array
     throw new Error('Canvas is not available');
   }
   const font = getComputedStyle(document.body).fontFamily;
-  const background = themeColor('--color-bg');
-  const surface = themeColor('--color-surface');
-  const text = themeColor('--color-text');
-  const muted = themeColor('--color-text-muted');
+  const root = getComputedStyle(document.documentElement);
+  const display = root.getPropertyValue('--font-display').trim() || font;
   const accent = themeColor('--color-accent');
+  const second = root.getPropertyValue('--lume-2').trim() || accent;
 
-  context.fillStyle = background;
+  context.fillStyle = '#1B1320';
   context.fillRect(0, 0, width, height);
-  const glow = context.createRadialGradient(width * 0.82, 120, 0, width * 0.82, 120, 720);
-  glow.addColorStop(0, accent);
-  glow.addColorStop(1, background);
-  context.globalAlpha = 0.24;
-  context.fillStyle = glow;
-  context.fillRect(0, 0, width, height);
+  glow(context, width * 0.7, height * 0.1, width * 0.9, accent);
+  glow(context, width * 0.1, height * 0.9, width * 0.8, second);
+
+  context.fillStyle = '#FFFFFF';
+  context.textBaseline = 'alphabetic';
+  context.font = `800 64px ${display}`;
+  context.fillText('lume', margin, margin + 48);
+
+  const bottom = height - margin;
+  context.globalAlpha = 0.85;
+  context.font = `500 48px ${font}`;
+  context.fillText(fit(context, card.kicker, width - margin * 2), margin, bottom - 360);
+  context.globalAlpha = 1;
+  context.font = `800 170px ${display}`;
+  context.fillText(fit(context, card.headline, width - margin * 2), margin, bottom - 190);
+  context.globalAlpha = 0.85;
+  context.font = `500 48px ${font}`;
+  context.fillText(fit(context, card.caption, width - margin * 2), margin, bottom - 110);
   context.globalAlpha = 1;
 
-  context.textBaseline = 'alphabetic';
-  context.fillStyle = muted;
-  context.font = `600 34px ${font}`;
-  context.fillText(card.title, margin, 170);
-
-  context.fillStyle = text;
-  context.font = `700 132px ${font}`;
-  context.fillText(fit(context, card.net, width - margin * 2), margin, 320);
-
-  context.fillStyle = muted;
-  context.font = `500 34px ${font}`;
-  context.fillText(card.caption, margin, 378);
-  context.font = `500 30px ${font}`;
-  context.fillText(fit(context, card.comparison, width - margin * 2), margin, 432);
-
-  const totalsTop = 500;
-  const columnWidth = (width - margin * 2 - 32) / 2;
-  [
-    [card.incomeLabel, card.income],
-    [card.expensesLabel, card.expenses],
-  ].forEach(([label, value], index) => {
-    const x = margin + index * (columnWidth + 32);
-    context.fillStyle = surface;
-    context.beginPath();
-    context.roundRect(x, totalsTop, columnWidth, 150, 24);
-    context.fill();
-    context.fillStyle = muted;
-    context.font = `600 28px ${font}`;
-    context.fillText(label ?? '', x + 32, totalsTop + 56);
-    context.fillStyle = text;
-    context.font = `700 48px ${font}`;
-    context.fillText(fit(context, value ?? '', columnWidth - 64), x + 32, totalsTop + 118);
-  });
-
-  context.fillStyle = text;
-  context.font = `700 34px ${font}`;
-  context.fillText(card.categoriesTitle, margin, 760);
-
-  card.categories.slice(0, maxCategories).forEach((category, index) => {
-    const top = 810 + index * 76;
-    const color = resolveColor(category.color);
-    context.fillStyle = color;
-    context.beginPath();
-    context.arc(margin + 9, top + 18, 9, 0, Math.PI * 2);
-    context.fill();
-    context.font = `600 30px ${font}`;
-    context.fillStyle = text;
-    context.textAlign = 'right';
-    context.fillText(category.amount, width - margin, top + 28);
-    const amountWidth = context.measureText(category.amount).width;
-    context.textAlign = 'left';
-    context.fillText(
-      fit(context, category.name, width - margin * 2 - amountWidth - 72),
-      margin + 34,
-      top + 28,
-    );
-    context.fillStyle = surface;
-    context.beginPath();
-    context.roundRect(margin, top + 46, width - margin * 2, 10, 5);
-    context.fill();
-    context.fillStyle = color;
-    context.beginPath();
-    context.roundRect(margin, top + 46, Math.max(10, (width - margin * 2) * category.share), 10, 5);
-    context.fill();
-  });
-
-  context.fillStyle = accent;
-  drawCrescent(context, margin + 18, height - 92, 18);
-  context.fillStyle = muted;
-  context.font = `700 30px ${font}`;
-  context.fillText('Lume', margin + 52, height - 81);
+  const total = card.segments.reduce((sum, segment) => sum + segment.share, 0);
+  const gap = 8;
+  const barWidth = width - margin * 2 - gap * Math.max(0, card.segments.length - 1);
+  let x = margin;
+  context.save();
+  context.beginPath();
+  context.roundRect(margin, bottom - 36, width - margin * 2, 36, 18);
+  context.clip();
+  for (const segment of card.segments) {
+    const segmentWidth = total > 0 ? (segment.share / total) * barWidth : 0;
+    context.fillStyle = resolveColor(segment.color);
+    context.fillRect(x, bottom - 36, segmentWidth, 36);
+    x += segmentWidth + gap;
+  }
+  context.restore();
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!blob) {

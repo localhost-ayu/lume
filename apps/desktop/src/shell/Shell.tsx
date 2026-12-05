@@ -201,6 +201,7 @@ export function Shell() {
             initialRange={closeRange}
             onBack={() => setScreen('home')}
             onSeeTransactions={() => setScreen('transactions')}
+            onOpenInbox={() => setScreen('inbox')}
           />
         )}
         {screen === 'review' && reviewBatchId && (
