@@ -63,6 +63,12 @@ export function parseCsv(text: string, delimiter = detectDelimiter(text)): CsvRo
   return rows;
 }
 
+export function tableStart(rows: readonly CsvRow[]): number {
+  return rows.findIndex(
+    (row, index) => row.cells.length >= 3 && rows[index + 1]?.cells.length === row.cells.length,
+  );
+}
+
 export function headerKey(cells: readonly string[]): string {
   return cells
     .map((cell) =>
