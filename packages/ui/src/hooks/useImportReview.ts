@@ -1,14 +1,17 @@
 import type { ImportRow } from '@lume/db';
 import type { SplitPart } from '@lume/core';
+import { parserById } from '@lume/importers';
 import { useCallback, useMemo, useState } from 'react';
 import {
   countByFilter,
   filterRows,
   rangeBetween,
   sameMerchantRows,
+  stagedTransfers,
   summarizeRows,
   type ReviewFilter,
 } from './importReview';
+import { useTransactions } from './data';
 import { useLiveQuery, useStore } from './store';
 
 export type MerchantHint = {
@@ -29,6 +32,28 @@ export function useImportReview(batchId: string) {
   const [anchorId, setAnchorId] = useState<string | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [hint, setHint] = useState<MerchantHint | null>(null);
+  const [transferChoices, setTransferChoices] = useState<ReadonlyMap<string, 'pair' | 'dismiss'>>(
+    new Map(),
+  );
+  const { data: existing } = useTransactions();
+  const accountId = batchQuery.data?.accountId ?? null;
+  const transferMatches = useMemo(
+    () => (accountId && existing ? stagedTransfers(rows, accountId, existing) : []),
+    [rows, accountId, existing],
+  );
+  const chooseTransfer = useCallback(
+    (rowId: string, choice: 'pair' | 'dismiss' | null) =>
+      setTransferChoices((current) => {
+        const next = new Map(current);
+        if (choice) {
+          next.set(rowId, choice);
+        } else {
+          next.delete(rowId);
+        }
+        return next;
+      }),
+    [],
+  );
 
   const visible = useMemo(() => filterRows(rows, filter), [rows, filter]);
   const counts = useMemo(() => countByFilter(rows), [rows]);
@@ -166,12 +191,48 @@ export function useImportReview(batchId: string) {
     [store, rows],
   );
 
-  const commit = useCallback(() => store.imports.commit(batchId), [store, batchId]);
+  const commit = useCallback(async () => {
+    const count = await store.imports.commit(batchId);
+    const toPair = transferMatches.filter((match) => transferChoices.get(match.rowId) === 'pair');
+    if (toPair.length > 0) {
+      const committed = new Map(
+        (await store.imports.listRows(batchId)).map((row) => [row.id, row.transactionId]),
+      );
+      for (const match of toPair) {
+        const created = committed.get(match.rowId);
+        if (created) {
+          const outgoing = match.row.amountCents < 0;
+          await store.transfers.pair(
+            outgoing ? created : match.transaction.id,
+            outgoing ? match.transaction.id : created,
+          );
+        }
+      }
+    }
+    return count;
+  }, [store, batchId, transferMatches, transferChoices]);
   const discard = useCallback(() => store.imports.discard(batchId), [store, batchId]);
-  const revert = useCallback(() => store.imports.revert(batchId), [store, batchId]);
+  const revert = useCallback(async () => {
+    const committed = await store.imports.listRows(batchId);
+    for (const row of committed) {
+      if (row.transactionId) {
+        await store.transfers.unpair(row.transactionId);
+      }
+    }
+    await store.imports.revert(batchId);
+  }, [store, batchId]);
+  const batchData = batchQuery.data;
+  const parserLabel = batchData
+    ? (parserById(batchData.parserId)?.label ?? batchData.parserId)
+    : null;
 
   return {
     batch: batchQuery.data ?? null,
+    parserLabel,
+    transfers: transferMatches
+      .filter((match) => transferChoices.get(match.rowId) !== 'dismiss')
+      .map((match) => ({ ...match, paired: transferChoices.get(match.rowId) === 'pair' })),
+    chooseTransfer,
     loading: batchQuery.loading || rowsQuery.loading,
     error: batchQuery.error ?? rowsQuery.error,
     rows,
