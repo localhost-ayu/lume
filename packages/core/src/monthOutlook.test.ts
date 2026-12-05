@@ -5,6 +5,7 @@ import {
   expectedEntries,
   biggestExpenses,
   notableMoves,
+  orbScale,
   projectMonth,
   relativeDay,
   reviewMinutes,
@@ -130,6 +131,16 @@ describe('biggestExpenses', () => {
       2,
     );
     expect(expenses.map((expense) => expense.amountCents)).toEqual([-189000, -44000]);
+  });
+});
+
+describe('orbScale', () => {
+  it('grows with the share of income that is left, within bounds', () => {
+    expect(orbScale(0, 500000)).toBe(0.55);
+    expect(orbScale(-1000, 500000)).toBe(0.55);
+    expect(orbScale(1000, 0)).toBe(0.55);
+    expect(orbScale(250000, 500000)).toBeCloseTo(0.9);
+    expect(orbScale(900000, 500000)).toBe(1.25);
   });
 });
 
