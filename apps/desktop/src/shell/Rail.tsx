@@ -1,7 +1,7 @@
 import { useInboxCount, useSettings } from '@lume/ui';
 import { Avatar } from '../screens/Avatar';
 import { ChartColumnStacked, Inbox, LayoutDashboard, List, Repeat, Settings } from 'lucide-react';
-import { MoonMark } from './MoonMark';
+import { LumeMark } from './LumeMark';
 import { useWindowIcon } from './useWindowIcon';
 import type { Screen } from './screen';
 
@@ -29,7 +29,7 @@ export function Rail({ screen, onNavigate }: { screen: Screen; onNavigate: (s: S
   return (
     <nav className="rail" aria-label={t('nav.main')}>
       <span className="rail-mark">
-        {mark ? <img className="rail-mark-photo" src={mark} alt="" /> : <MoonMark />}
+        {mark ? <img className="rail-mark-photo" src={mark} alt="" /> : <LumeMark size={32} />}
       </span>
       {items.map((item) => (
         <button

@@ -24,7 +24,7 @@ describe('mergeSettings', () => {
     expect(mergeSettings({ theme: { backdrop: 'photo' } }).theme.backdrop).toBe('orb');
   });
 
-  it('gives old profiles the first avatar color and the moon icon', () => {
+  it('gives old profiles the first avatar color and the default icon', () => {
     expect(mergeSettings({ profile: { name: 'Bia' } }).profile).toEqual({
       name: 'Bia',
       photo: null,
