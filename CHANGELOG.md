@@ -2,6 +2,17 @@
 
 All notable changes to Lume are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.2] - 2026-12-05
+
+### Added
+
+- Crop pictures before using them: drag to move, scroll or use the slider to zoom. Used for the profile picture, the Lume icon and the background photo, which now follows the shape of the window.
+- Each profile's picture appears in the list of profiles on this computer.
+
+### Fixed
+
+- The profile picture can be chosen and removed again from the profile screen.
+
 ## [0.6.1] - 2026-12-05
 
 ### Fixed
