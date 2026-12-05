@@ -9,6 +9,12 @@ const statementPrefixes: readonly [RegExp, string][] = [
   [/^transfer[eê]ncia recebida\s*-\s*/i, 'Transferência de '],
   [/^pagamento de boleto efetuado\s*-\s*/i, 'Boleto '],
   [/^pagamento efetuado\s*-\s*/i, 'Pagamento '],
+  [/^d[eé]bito visa electron brasil\s+/i, ''],
+  [/^pix enviado open finance\s+/i, 'Pix para '],
+  [/^pix enviado\s+/i, 'Pix para '],
+  [/^pix recebido\s+/i, 'Pix de '],
+  [/^pix devolvido\s+/i, 'Pix devolvido de '],
+  [/^pagamento cart[aã]o cr[eé]dito\b.*$/i, 'Pagamento do cartão'],
 ];
 
 const gateways = new Set([

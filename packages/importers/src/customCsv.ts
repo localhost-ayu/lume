@@ -1,5 +1,5 @@
 import { normalizeText } from '@lume/core';
-import { detectDelimiter, headerKey, parseCsv } from './csv';
+import { detectDelimiter, headerKey, parseCsv, tableStart } from './csv';
 import { rowsToTransactions } from './tabular';
 import type { FileInput, StatementParser } from './types';
 import { closestStatementDate, parseStatementAmount, parseStatementDate } from './values';
@@ -90,8 +90,11 @@ export function guessRoles(headers: readonly string[], rows: readonly string[][]
 
 export function sketchCsv(text: string): CsvSketch | null {
   const delimiter = detectDelimiter(text);
-  const [head, ...rows] = parseCsv(text, delimiter);
-  if (!head || head.cells.length < 3 || rows.length === 0) {
+  const all = parseCsv(text, delimiter);
+  const start = tableStart(all);
+  const head = all[start];
+  const rows = all.slice(start + 1);
+  if (!head || rows.length === 0) {
     return null;
   }
   const samples = rows.slice(0, sampleRows).map((row) => row.cells);
@@ -125,9 +128,10 @@ export function nextRole(roles: readonly ColumnRole[], index: number): ColumnRol
   });
 }
 
-function firstRowKey(input: FileInput, delimiter: ',' | ';'): string {
-  const [head] = parseCsv(input.text.split(/\r?\n/, 1)[0] ?? '', delimiter);
-  return head ? headerKey(head.cells) : '';
+function table(input: FileInput, delimiter: ',' | ';') {
+  const rows = parseCsv(input.text, delimiter);
+  const start = tableStart(rows);
+  return { header: rows[start], rows: rows.slice(start + 1) };
 }
 
 export function customCsvParser(format: CustomCsvFormat): StatementParser {
@@ -136,9 +140,12 @@ export function customCsvParser(format: CustomCsvFormat): StatementParser {
     id: `custom:${format.id}`,
     label: format.name,
     accountKind: format.accountKind,
-    detect: (input) => firstRowKey(input, format.delimiter) === format.header,
+    detect(input) {
+      const { header } = table(input, format.delimiter);
+      return header !== undefined && headerKey(header.cells) === format.header;
+    },
     parse(input) {
-      const [, ...rows] = parseCsv(input.text, format.delimiter);
+      const { rows } = table(input, format.delimiter);
       return rowsToTransactions(rows, {
         date: column('date'),
         amount: column('amount'),

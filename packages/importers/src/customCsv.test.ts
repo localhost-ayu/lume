@@ -86,6 +86,58 @@ describe('customCsvParser', () => {
   });
 });
 
+describe('statements with a preamble', () => {
+  const preambleCsv = [
+    'Extrato de conta corrente',
+    'Nome;Cliente Exemplo',
+    'Agência;0001',
+    'Conta;00.000000.0',
+    'Período do extrato;01/11/2026 a 30/11/2026',
+    '',
+    'Lançamentos:',
+    'Data;Descrição;Valor;Saldo',
+    '04/11/2026;"Pix enviado',
+    'Loja exemplo ltda";-125,90;874,10',
+    '03/11/2026;"Debito visa electron brasil',
+    '03/11 padaria do bairro";-13,00;1000,00',
+    '01/11/2026;"Pix recebido',
+    'Empresa ficticia sa";1013,00;1013,00',
+  ].join('\n');
+
+  it('finds the table below the account details', () => {
+    const sketch = sketchCsv(preambleCsv);
+    expect(sketch).toMatchObject({ delimiter: ';', rowCount: 3 });
+    expect(sketch?.columns.map((column) => [column.name, column.guess])).toEqual([
+      ['Data', 'date'],
+      ['Descrição', 'description'],
+      ['Valor', 'amount'],
+      ['Saldo', 'ignore'],
+    ]);
+  });
+
+  it('detects and parses the taught format, joining descriptions split over two lines', () => {
+    const sketch = sketchCsv(preambleCsv);
+    const parser = customCsvParser({
+      id: 'preamble',
+      name: 'Banco exemplo · conta',
+      header: sketch?.header ?? '',
+      delimiter: ';',
+      roles: sketch?.columns.map((column) => column.guess) ?? [],
+      accountKind: 'checking',
+    });
+    expect(parser.detect(input(preambleCsv))).toBe(true);
+    const result = parser.parse(input(preambleCsv));
+    expect(result.issues).toEqual([]);
+    expect(
+      result.transactions.map((row) => [row.occurredOn, row.amountCents, row.rawDescription]),
+    ).toEqual([
+      ['2026-11-04', -12590, 'Pix enviado Loja exemplo ltda'],
+      ['2026-11-03', -1300, 'Debito visa electron brasil 03/11 padaria do bairro'],
+      ['2026-11-01', 101300, 'Pix recebido Empresa ficticia sa'],
+    ]);
+  });
+});
+
 describe('date fixes', () => {
   it('suggests the last day of the month for a date that does not exist', () => {
     const result = rowsToTransactions([{ line: 18, cells: ['31/02/2026', '-23,90', 'Padaria'] }], {

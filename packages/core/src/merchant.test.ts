@@ -21,6 +21,13 @@ describe('merchantKey', () => {
     ['Transferência recebida pelo Pix - EMPRESA LTDA - 12.345.678/0001-90', 'pix de empresa ltda'],
     ['Pagamento de boleto efetuado - CONDOMINIO RESIDENCIAL', 'boleto condominio residencial'],
     ['  posto   shell  ', 'posto shell'],
+    ['Debito visa electron brasil 03/11 lanches e cia comer', 'lanches e cia comer'],
+    ['Debito visa electron brasil 28/10 lanches e cia comer', 'lanches e cia comer'],
+    ['Pix enviado open finance Fulana de tal', 'pix para fulana de tal'],
+    ['Pix enviado Loja exemplo ltda', 'pix para loja exemplo ltda'],
+    ['Pix recebido Empresa ficticia sa', 'pix de empresa ficticia sa'],
+    ['Pix devolvido Loja exemplo ltda', 'pix devolvido de loja exemplo ltda'],
+    ['Pagamento cartao credito bce 04/12 06:50 cartao visa', 'pagamento do cartao'],
   ])('%s → %s', (raw, expected) => {
     expect(merchantKey(raw)).toBe(expected);
   });
