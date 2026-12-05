@@ -11,6 +11,7 @@ use crate::vault::{load_keys, new_key, to_hex};
 const INDEX_FILE: &str = "profiles.json";
 pub const MAIN: &str = "main";
 const NAME_LIMIT: usize = 40;
+const PHOTO_LIMIT: usize = 256 * 1024;
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +19,8 @@ pub struct Profile {
     pub id: String,
     pub name: String,
     pub color: Option<String>,
+    #[serde(default)]
+    pub photo: Option<String>,
     pub created_at: u128,
 }
 
@@ -48,6 +51,16 @@ fn clean_name(name: &str) -> Result<String, String> {
     }
 }
 
+fn clean_photo(photo: Option<String>) -> Result<Option<String>, String> {
+    match photo.filter(|photo| !photo.is_empty()) {
+        None => Ok(None),
+        Some(photo) if photo.starts_with("data:image/") && photo.len() <= PHOTO_LIMIT => {
+            Ok(Some(photo))
+        }
+        Some(_) => Err("a profile photo must be a small image".to_string()),
+    }
+}
+
 pub fn read_index(root: &Path) -> ProfileIndex {
     let stored = fs::read_to_string(root.join(INDEX_FILE))
         .ok()
@@ -59,6 +72,7 @@ pub fn read_index(root: &Path) -> ProfileIndex {
             id: MAIN.to_string(),
             name: String::new(),
             color: None,
+            photo: None,
             created_at: 0,
         }],
     });
@@ -138,6 +152,7 @@ impl Profiles {
             id: to_hex(&new_key()[..8]),
             name,
             color,
+            photo: None,
             created_at: now(),
         };
         fs::create_dir_all(profile_dir(&self.root, &profile.id)).map_err(|e| e.to_string())?;
@@ -149,8 +164,15 @@ impl Profiles {
         Ok(profile)
     }
 
-    pub fn update(&self, id: &str, name: &str, color: Option<String>) -> Result<Profile, String> {
+    pub fn update(
+        &self,
+        id: &str,
+        name: &str,
+        color: Option<String>,
+        photo: Option<String>,
+    ) -> Result<Profile, String> {
         let name = clean_name(name)?;
+        let photo = clean_photo(photo)?;
         self.change(|index| {
             let profile = index
                 .profiles
@@ -159,6 +181,7 @@ impl Profiles {
                 .ok_or_else(|| format!("no profile {id}"))?;
             profile.name = name;
             profile.color = color;
+            profile.photo = photo;
             Ok(profile.clone())
         })
     }
@@ -194,8 +217,9 @@ pub fn profile_update(
     id: String,
     name: String,
     color: Option<String>,
+    photo: Option<String>,
 ) -> Result<Profile, String> {
-    profiles.update(&id, &name, color)
+    profiles.update(&id, &name, color, photo)
 }
 
 #[tauri::command]
@@ -249,12 +273,21 @@ mod tests {
         assert_eq!(second.name, "Bia");
         assert!(profile_dir(&root, &second.id).starts_with(root.join("profiles")));
         assert!(profile_dir(&root, &second.id).is_dir());
-        profiles.update(&second.id, "Bianca", None).unwrap();
+        let photo = "data:image/webp;base64,AAAA".to_string();
+        profiles
+            .update(&second.id, "Bianca", None, Some(photo.clone()))
+            .unwrap();
+        assert!(
+            profiles
+                .update(&second.id, "Bianca", None, Some("file:///x".to_string()))
+                .is_err()
+        );
         profiles.set_active(&second.id).unwrap();
         assert!(profiles.set_active("nope").is_err());
         let reloaded = read_index(&root);
         assert_eq!(reloaded.active, second.id);
         assert_eq!(reloaded.profiles[1].name, "Bianca");
+        assert_eq!(reloaded.profiles[1].photo, Some(photo));
         assert_eq!(
             Profiles::load(&root).active_dir(),
             profile_dir(&root, &second.id)
