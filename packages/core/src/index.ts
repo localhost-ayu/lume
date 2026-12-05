@@ -22,6 +22,7 @@ export * from './search';
 export * from './subscriptions';
 export * from './tagStories';
 export * from './recurrence';
+export * from './reports';
 export * from './text';
 export * from './transfers';
 export * from './transactionDetail';

@@ -4,6 +4,7 @@ export { MonthCloseDesktop as MonthClose } from './close/Desktop';
 export { InboxDesktop as Inbox } from './inbox/Desktop';
 export { OnboardingDesktop as Onboarding } from './onboarding/Desktop';
 export { RecurrencesDesktop as Recurrences } from './recurrences/Desktop';
+export { ReportsDesktop as Reports } from './reports/Desktop';
 export { ReviewDesktop as Review } from './review/Desktop';
 export { SettingsDesktop as Settings } from './settings/Desktop';
 export { TagsDesktop as Tags } from './tags/Desktop';

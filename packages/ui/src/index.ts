@@ -32,6 +32,7 @@ export * from './hooks/useRecurrenceMonth';
 export * from './hooks/useStatementImport';
 export * from './hooks/useDataExport';
 export * from './hooks/useMonthClose';
+export * from './hooks/useReports';
 export * from './hooks/useSplitDraft';
 export * from './theme/customTheme';
 export * from './hooks/useThemeEditor';

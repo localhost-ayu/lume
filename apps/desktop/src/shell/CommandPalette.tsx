@@ -96,6 +96,7 @@ function PaletteBody({
         label: t('command.goRecurrences'),
         run: () => onNavigate('recurrences'),
       },
+      { id: 'reports', label: t('command.goReports'), run: () => onNavigate('reports') },
       { id: 'accounts', label: t('command.goAccounts'), run: () => onNavigate('accounts') },
       { id: 'search', label: t('command.goSearch'), run: () => onSearch('') },
       ...savedSearches.map((view) => ({

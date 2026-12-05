@@ -23,16 +23,16 @@ const height = 1350;
 const margin = 96;
 const maxCategories = 6;
 
-function themeColor(name: string): string {
+export function themeColor(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888';
 }
 
-function resolveColor(color: string): string {
+export function resolveColor(color: string): string {
   const variable = /^var\((--[\w-]+)\)$/.exec(color.trim());
   return variable?.[1] ? themeColor(variable[1]) : color;
 }
 
-function fit(context: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+export function fit(context: CanvasRenderingContext2D, text: string, maxWidth: number): string {
   if (context.measureText(text).width <= maxWidth) {
     return text;
   }
@@ -43,7 +43,12 @@ function fit(context: CanvasRenderingContext2D, text: string, maxWidth: number):
   return `${cut}…`;
 }
 
-function drawCrescent(context: CanvasRenderingContext2D, x: number, y: number, radius: number) {
+export function drawCrescent(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+) {
   context.save();
   context.beginPath();
   context.arc(x, y, radius, 0, Math.PI * 2);
