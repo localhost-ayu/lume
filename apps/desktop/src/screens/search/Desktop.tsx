@@ -8,10 +8,12 @@ import {
   VirtualList,
   type SearchFacet,
   type SearchRow,
+  useDelayedFlag,
 } from '@lume/ui';
 import { Bookmark, Search, X } from 'lucide-react';
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { formatDate } from '../../format';
+import { ListSkeleton } from '../../shell/ListSkeleton';
 import { useToast } from '../../shell/useToast';
 
 const rowHeight = 60;
@@ -35,6 +37,7 @@ export function SearchDesktop({
   const { t, settings } = useSettings();
   const toast = useToast();
   const search = useSearch(initialQuery);
+  const slow = useDelayedFlag(search.loading);
   const { data: accounts = [] } = useAccounts(true);
   const { byId: categories } = useCategoryLookup();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -289,7 +292,9 @@ export function SearchDesktop({
             </div>
           )}
 
-          {!search.loading && search.results.length === 0 && !blocker ? (
+          {slow ? (
+            <ListSkeleton />
+          ) : !search.loading && search.results.length === 0 && !blocker ? (
             <p className="panel empty muted">{t('search.empty')}</p>
           ) : (
             <VirtualList

@@ -14,9 +14,11 @@ import {
   useSettings,
   type RecurrenceEntry,
   type Undo,
+  useDelayedFlag,
 } from '@lume/ui';
 import { useState, type KeyboardEvent } from 'react';
 import { dayOfMonth, formatDate, formatMonthName } from '../../format';
+import { ListSkeleton } from '../../shell/ListSkeleton';
 import { useToast } from '../../shell/useToast';
 import { RecurrenceDial, type DialDot, type DialTone } from './RecurrenceDial';
 
@@ -138,6 +140,7 @@ export function RecurrencesDesktop({ onBack }: { onBack: () => void }) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const month = useRecurrenceMonth();
+  const slow = useDelayedFlag(month.loading);
   const { data: accounts = [] } = useAccounts();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -452,6 +455,8 @@ export function RecurrencesDesktop({ onBack }: { onBack: () => void }) {
 
       {month.error ? (
         <p className="muted">{t('recurrences.error')}</p>
+      ) : slow ? (
+        <ListSkeleton rows={5} height={56} />
       ) : empty ? (
         <div className="panel empty">
           <p>{t('recurrences.empty')}</p>

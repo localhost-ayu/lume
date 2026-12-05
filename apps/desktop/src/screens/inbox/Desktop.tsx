@@ -5,10 +5,12 @@ import {
   type InboxAction,
   type InboxEntry,
   type Undo,
+  useDelayedFlag,
 } from '@lume/ui';
 import type { DateRange } from '@lume/core';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { formatDate, formatMonth } from '../../format';
+import { ListSkeleton } from '../../shell/ListSkeleton';
 import { useToast } from '../../shell/useToast';
 
 type Props = {
@@ -39,6 +41,7 @@ export function InboxDesktop({ onReview, onImport, onCloseMonth, onHome }: Props
     onCloseMonth,
   });
   const entries = queue.entries;
+  const slow = useDelayedFlag(queue.loading);
   const [resolved, setResolved] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [lastIndex, setLastIndex] = useState(0);
@@ -203,6 +206,7 @@ export function InboxDesktop({ onReview, onImport, onCloseMonth, onHome }: Props
 
       <section className="inbox-items" aria-label={t('inbox.items')} ref={listRef}>
         {!empty && <h1 className="visually-hidden">{t('inbox.title')}</h1>}
+        {slow && <ListSkeleton rows={4} height={56} />}
         {queue.groups.map((group) => (
           <div key={group.id} className="inbox-group" data-group={group.id}>
             <h2 className="inbox-group-title">

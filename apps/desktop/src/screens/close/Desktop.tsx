@@ -8,11 +8,12 @@ import {
   type DateRange,
   type MapDay,
 } from '@lume/core';
-import { Money, useCategoryLookup, useMonthClose, useSettings } from '@lume/ui';
+import { Money, useCategoryLookup, useMonthClose, useSettings, useDelayedFlag } from '@lume/ui';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatDate, formatMonthName } from '../../format';
 import { useSaveExport } from '../../data/useSaveExport';
+import { ListSkeleton } from '../../shell/ListSkeleton';
 import { useToast } from '../../shell/useToast';
 import { renderMonthCard } from './monthCard';
 
@@ -62,6 +63,7 @@ export function MonthCloseDesktop({ initialRange, onBack, onSeeTransactions, onO
   const [hideValues, setHideValues] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
   const month = useMonthClose(range);
+  const slow = useDelayedFlag(month.loading);
   const { byId } = useCategoryLookup();
   const { review, previousRange, isClosed, map, checks } = month;
   const locale = settings.locale;
@@ -252,7 +254,9 @@ export function MonthCloseDesktop({ initialRange, onBack, onSeeTransactions, onO
 
       {month.error ? <p className="error-text">{t('app.loadError')}</p> : null}
 
-      {empty ? (
+      {slow ? (
+        <ListSkeleton rows={4} height={96} />
+      ) : empty ? (
         <div className="panel empty">
           <h1 className="screen-heading">{t('close.empty.title', { month: name })}</h1>
           <p className="muted">{t('close.empty.body')}</p>

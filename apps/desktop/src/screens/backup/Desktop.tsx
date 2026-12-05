@@ -7,12 +7,19 @@ import {
   type BackupEntry,
 } from '@lume/core';
 import type { BackupFile, BackupProblem } from '@lume/db';
-import { useBackups, useDataExport, useSettings, type ExportedFile } from '@lume/ui';
+import {
+  useBackups,
+  useDataExport,
+  useSettings,
+  type ExportedFile,
+  useDelayedFlag,
+} from '@lume/ui';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { Check, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { saveFile } from '../../data/saveFile';
 import { formatMonthName } from '../../format';
+import { ListSkeleton } from '../../shell/ListSkeleton';
 import { useToast } from '../../shell/useToast';
 
 type Props = { onBack: () => void };
@@ -40,6 +47,7 @@ export function BackupDesktop({ onBack }: Props) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const backups = useBackups();
+  const slow = useDelayedFlag(backups.loading);
   const data = useDataExport();
   const inputRef = useRef<HTMLInputElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -244,7 +252,9 @@ export function BackupDesktop({ onBack }: Props) {
                 {t('backup.count', { count: entries.length, keep: backups.keep })}
               </span>
             </div>
-            {entries.length === 0 && !backups.loading ? (
+            {slow ? (
+              <ListSkeleton rows={4} />
+            ) : entries.length === 0 && !backups.loading ? (
               <p className="panel empty">{t('backup.empty')}</p>
             ) : (
               <ol className="backup-list">

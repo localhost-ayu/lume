@@ -13,6 +13,7 @@ import {
   useTransactionList,
   VirtualList,
   type TransactionListRow,
+  useDelayedFlag,
 } from '@lume/ui';
 import {
   ArrowLeftRight,
@@ -26,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { customValueToInput, formatDate, formatMonthHeading, shortcutLabel } from '../../format';
+import { ListSkeleton } from '../../shell/ListSkeleton';
 import { useToast } from '../../shell/useToast';
 import { ColumnsSection } from '../settings/ColumnsSection';
 import { FirstUse } from './FirstUse';
@@ -88,6 +90,7 @@ export function TransactionsDesktop({
 
   const [initialDate, setInitialDate] = useState<IsoDate | null>(null);
   const list = useTransactionList(anchor ?? initialDate, query, categoryId, today);
+  const slow = useDelayedFlag(list.loading);
   const opened =
     initialEditingId && !initialDate
       ? list.all.find((transaction) => transaction.id === initialEditingId)
@@ -486,7 +489,9 @@ export function TransactionsDesktop({
           tabIndex={0}
           onKeyDown={onListKeyDown}
         >
-          {rows.length === 0 && !list.loading ? (
+          {slow ? (
+            <ListSkeleton />
+          ) : rows.length === 0 && !list.loading ? (
             <div className="tx-nothing">
               {searching ? (
                 <>

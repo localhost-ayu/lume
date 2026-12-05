@@ -8,9 +8,11 @@ import {
   useSplitCandidates,
   useTransferPairs,
   type TransferPairView,
+  useDelayedFlag,
 } from '@lume/ui';
 import { useState } from 'react';
 import { formatDate, formatMonthName } from '../../format';
+import { ListSkeleton } from '../../shell/ListSkeleton';
 import { SplitPanel } from './SplitPanel';
 
 type Props = { onBack: () => void };
@@ -25,6 +27,7 @@ export function TransfersDesktop({ onBack }: Props) {
   const { t, settings } = useSettings();
   const preset = useActivePreset();
   const transfers = useTransferPairs();
+  const slow = useDelayedFlag(transfers.loading);
   const split = useSplitCandidates();
   const { data: accounts = [] } = useAccounts(true);
   const [resolved, setResolved] = useState<Resolved[]>([]);
@@ -206,6 +209,8 @@ export function TransfersDesktop({ onBack }: Props) {
           </div>
           {transfers.error ? (
             <p className="muted">{t('transfers.error')}</p>
+          ) : slow ? (
+            <ListSkeleton rows={3} height={64} />
           ) : pending.length === 0 && resolved.length === 0 && !transfers.loading ? (
             <p className="panel empty">{t('transfers.empty')}</p>
           ) : (

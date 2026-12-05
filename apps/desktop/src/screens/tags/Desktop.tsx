@@ -6,10 +6,12 @@ import {
   useStore,
   useTagStories,
   type TagView,
+  useDelayedFlag,
 } from '@lume/ui';
 import { Sparkles } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { formatDate } from '../../format';
+import { ListSkeleton } from '../../shell/ListSkeleton';
 import { useToast } from '../../shell/useToast';
 
 type Props = {
@@ -45,6 +47,7 @@ export function TagsDesktop({ onBack, onSeeTransactions }: Props) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const stories = useTagStories();
+  const slow = useDelayedFlag(stories.loading);
   const { byId: categories } = useCategoryLookup();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [merging, setMerging] = useState(false);
@@ -161,6 +164,8 @@ export function TagsDesktop({ onBack, onSeeTransactions }: Props) {
 
       {stories.error ? (
         <p className="muted">{t('tags.error')}</p>
+      ) : slow ? (
+        <ListSkeleton rows={4} height={72} />
       ) : stories.views.length === 0 && !stories.loading ? (
         <div className="panel empty">
           <p>{t('tags.empty')}</p>
