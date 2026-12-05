@@ -2,6 +2,13 @@
 
 All notable changes to Lume are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.1] - 2026-12-05
+
+### Fixed
+
+- CSV statements that start with account details above the table (holder, branch, period) now open the screen to teach their columns instead of being refused.
+- Descriptions split over two lines are joined, and debit card, Pix and card bill lines from these statements group the same shop across days.
+
 ## [0.6.0] - 2026-12-05
 
 Encrypted local data, profiles, sync between devices and a new face for Lume.
