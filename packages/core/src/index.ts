@@ -15,6 +15,7 @@ export * from './monthOutlook';
 export * from './monthStart';
 export * from './recurrenceMonth';
 export * from './monthReview';
+export * from './monthMap';
 export * from './monthSummary';
 export * from './quickAdd';
 export * from './splits';

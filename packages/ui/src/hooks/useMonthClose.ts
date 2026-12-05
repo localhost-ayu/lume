@@ -1,6 +1,8 @@
 import {
   financialMonth,
+  frequentPlace,
   isInRange,
+  monthMap,
   isMonthPendingClose,
   reviewMonth,
   shiftFinancialMonth,
@@ -11,6 +13,7 @@ import type { Transaction } from '@lume/db';
 import { useCallback, useMemo } from 'react';
 import { useRecurrences, useTransactions } from './data';
 import { useSettings } from './settings';
+import { useLiveQuery, useStore } from './store';
 
 export function previousFinancialMonth(today: string, startDay: number): DateRange {
   return shiftFinancialMonth(financialMonth(today, startDay), -1, startDay);
@@ -50,6 +53,45 @@ export function useMonthClose(range: DateRange) {
     [recurrences, range],
   );
 
+  const today = toIsoDate(new Date());
+  const map = useMemo(
+    () => monthMap(current.data ?? [], range, settings.weekStart, today),
+    [current.data, range, settings.weekStart, today],
+  );
+  const place = useMemo(
+    () => frequentPlace(current.data ?? [], range, previous.data ?? [], previousRange),
+    [current.data, range, previous.data, previousRange],
+  );
+
+  const store = useStore();
+  const { data: checks } = useLiveQuery(`close:checks:${range.start}:${today}`, async (s) => {
+    const [batches, overdue, uncategorized, candidates] = await Promise.all([
+      s.imports.listBatches('staged'),
+      s.recurrences.overdue(today),
+      s.transactions.listUncategorized(),
+      s.recurrences.candidates(today),
+    ]);
+    return {
+      stagedBatches: batches.length,
+      missingRecurrences: overdue.filter((recurrence) => recurrence.nextExpectedOn < range.end)
+        .length,
+      uncategorized: uncategorized.filter((transaction) => isInRange(transaction.occurredOn, range))
+        .length,
+      candidate: candidates[0] ?? null,
+    };
+  });
+  const candidate = checks?.candidate ?? null;
+  const trackCandidate = useCallback(async () => {
+    if (candidate) {
+      await store.recurrences.accept(candidate);
+    }
+  }, [candidate, store]);
+  const dismissCandidate = useCallback(async () => {
+    if (candidate) {
+      await store.recurrences.dismiss(candidate);
+    }
+  }, [candidate, store]);
+
   const closedMonths = settings.closedMonths;
   const isClosed = closedMonths.includes(range.start);
   const close = useCallback(
@@ -69,6 +111,17 @@ export function useMonthClose(range: DateRange) {
     review,
     previousRange,
     newRecurrences,
+    map,
+    place,
+    netDeltaCents: review.current.netCents - review.previous.netCents,
+    checks: {
+      stagedBatches: checks?.stagedBatches ?? 0,
+      missingRecurrences: checks?.missingRecurrences ?? 0,
+      uncategorized: checks?.uncategorized ?? 0,
+    },
+    candidate,
+    trackCandidate,
+    dismissCandidate,
     isClosed,
     close,
     reopen,
