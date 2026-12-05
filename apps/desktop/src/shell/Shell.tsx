@@ -22,9 +22,11 @@ import {
 } from '../screens';
 import { CommandPalette } from './CommandPalette';
 import { ImportDialog, type PickedFile } from './ImportDialog';
+import { ProfileSwitcher } from './ProfileSwitcher';
 import { QuickAdd } from './QuickAdd';
 import { Rail } from './Rail';
 import type { Screen } from './screen';
+import { useProfileIndexSync } from '../data/profiles';
 import { useUpdateCheck } from '../data/useUpdateCheck';
 
 const acceptedFiles = '.csv,.ofx,.txt';
@@ -49,6 +51,7 @@ function hasFiles(event: DragEvent): boolean {
 export function Shell({ firstReview = null }: { firstReview?: string | null }) {
   const { t, settings } = useSettings();
   useUpdateCheck();
+  useProfileIndexSync();
   const [screen, setScreenState] = useState<Screen>(firstReview ? 'review' : 'home');
   const [openTransactionId, setOpenTransactionId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -71,6 +74,7 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
   const [closeRange, setCloseRange] = useState<DateRange | null>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [profilesOpen, setProfilesOpen] = useState(false);
   const [pickedFile, setPickedFile] = useState<PickedFile | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -119,6 +123,11 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
       } else if (action === 'import') {
         event.preventDefault();
         openImport();
+      } else if (action === 'switchProfile') {
+        event.preventDefault();
+        setPaletteOpen(false);
+        setQuickAddOpen(false);
+        setProfilesOpen(true);
       } else if (screen === 'home' && mod && event.key === 'Enter' && !isTyping(event.target)) {
         event.preventDefault();
         setScreen('inbox');
@@ -312,8 +321,10 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
         onQuickAdd={() => setQuickAddOpen(true)}
         onImport={openImport}
         onCloseMonth={() => openMonthClose()}
+        onSwitchProfile={() => setProfilesOpen(true)}
         month={month}
       />
+      <ProfileSwitcher open={profilesOpen} onClose={() => setProfilesOpen(false)} />
     </div>
   );
 }
