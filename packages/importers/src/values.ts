@@ -64,3 +64,55 @@ export function parseStatementDate(raw: string): IsoDate | null {
   }
   return null;
 }
+
+export function closestStatementAmount(raw: string): Cents | null {
+  const text = raw.trim();
+  if (!/\d/.test(text)) {
+    return null;
+  }
+  const debit = /\s?D$/i.test(text);
+  const cleaned = text
+    .replace(/\s?[DC]$/i, '')
+    .replace(/(?<=\d)[oO]|[oO](?=\d)/g, '0')
+    .replace(/[^\d.,()+-]/g, '');
+  const value = parseStatementAmount(cleaned);
+  if (value === null) {
+    return null;
+  }
+  return debit && value > 0 ? -value : value;
+}
+
+const brokenText = /[ÂÃ][\u0080-¿ŒœŠšŸŽžƒˆ˜–—‘-‚“-„†-•…‰‹›€™]|â€/;
+
+let windows1252Bytes: Map<string, number> | null = null;
+
+function windows1252Byte(character: string): number | null {
+  if (!windows1252Bytes) {
+    const decoder = new TextDecoder('windows-1252');
+    windows1252Bytes = new Map();
+    for (let byte = 0; byte < 256; byte += 1) {
+      windows1252Bytes.set(decoder.decode(new Uint8Array([byte])), byte);
+    }
+  }
+  return windows1252Bytes.get(character) ?? null;
+}
+
+export function repairBrokenText(text: string): string | null {
+  if (!brokenText.test(text)) {
+    return null;
+  }
+  const bytes: number[] = [];
+  for (const character of text) {
+    const byte = windows1252Byte(character);
+    if (byte === null) {
+      return null;
+    }
+    bytes.push(byte);
+  }
+  try {
+    const repaired = new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(bytes));
+    return repaired === text ? null : repaired;
+  } catch {
+    return null;
+  }
+}

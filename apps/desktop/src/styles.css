@@ -6592,6 +6592,10 @@ p {
   background: var(--color-warning);
 }
 
+.import-fix-all {
+  align-self: flex-start;
+}
+
 .import-issues ul {
   display: flex;
   flex-direction: column;

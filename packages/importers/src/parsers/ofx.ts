@@ -1,4 +1,9 @@
-import { parseStatementAmount, parseStatementDate } from '../values';
+import {
+  closestStatementAmount,
+  parseStatementAmount,
+  parseStatementDate,
+  repairBrokenText,
+} from '../values';
 import type { ParseIssue, RawTransaction, StatementParser } from '../types';
 
 function lineAt(text: string, index: number): number {
@@ -44,25 +49,33 @@ export const ofx: StatementParser = {
         issues.push({ line, reason: 'invalid-date', content });
         continue;
       }
-      const amountCents = parseStatementAmount(field(block, 'TRNAMT'));
-      if (amountCents === null) {
-        issues.push({ line, reason: 'invalid-amount', content });
-        continue;
-      }
       const rawDescription = decodeEntities(field(block, 'MEMO') || field(block, 'NAME'))
         .replace(/\s+/g, ' ')
         .trim();
+      const externalId = field(block, 'FITID') || null;
+      const build = (amountCents: number, description = rawDescription): RawTransaction => ({
+        line,
+        occurredOn,
+        amountCents,
+        rawDescription: description,
+        externalId,
+      });
+      const amountCents = parseStatementAmount(field(block, 'TRNAMT'));
+      if (amountCents === null) {
+        const closest = closestStatementAmount(field(block, 'TRNAMT'));
+        const fix = closest !== null && rawDescription ? build(closest) : undefined;
+        issues.push({ line, reason: 'invalid-amount', content, ...(fix ? { fix } : {}) });
+        continue;
+      }
       if (!rawDescription) {
         issues.push({ line, reason: 'missing-description', content });
         continue;
       }
-      transactions.push({
-        line,
-        occurredOn,
-        amountCents,
-        rawDescription,
-        externalId: field(block, 'FITID') || null,
-      });
+      transactions.push(build(amountCents));
+      const repaired = repairBrokenText(rawDescription);
+      if (repaired) {
+        issues.push({ line, reason: 'broken-text', content, fix: build(amountCents, repaired) });
+      }
     }
     return { transactions, issues };
   },

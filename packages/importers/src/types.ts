@@ -15,7 +15,12 @@ export type RawTransaction = {
 };
 
 export type ParseIssueReason =
-  'invalid-date' | 'invalid-amount' | 'missing-description' | 'missing-columns' | 'empty-file';
+  | 'invalid-date'
+  | 'invalid-amount'
+  | 'broken-text'
+  | 'missing-description'
+  | 'missing-columns'
+  | 'empty-file';
 
 export type ParseIssue = {
   line: number;

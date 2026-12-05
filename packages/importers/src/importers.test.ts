@@ -7,8 +7,10 @@ import {
   nubankAccountCsv,
   nubankCardCsv,
   ofx,
+  closestStatementAmount,
   parseCsv,
   parseStatementAmount,
+  repairBrokenText,
   parseStatementDate,
   toFileInput,
 } from './index';
@@ -36,6 +38,58 @@ describe('parseStatementAmount', () => {
 
   it.each(['', 'abc', '1,2345', '12.', '--'])('rejects %j', (raw) => {
     expect(parseStatementAmount(raw)).toBeNull();
+  });
+});
+
+describe('closestStatementAmount', () => {
+  it.each([
+    ['R$ 12,90 BRL', 1290],
+    ['45,9O', 4590],
+    ['32,90 D', -3290],
+    ['32,90 C', 3290],
+    ['US$ -7.50', -750],
+    ['abc', null],
+    ['', null],
+  ])('reads %s as %s', (raw, expected) => {
+    expect(closestStatementAmount(raw)).toBe(expected);
+  });
+});
+
+describe('repairBrokenText', () => {
+  it('repairs utf-8 text that was read as windows-1252', () => {
+    expect(repairBrokenText('PADARIA SÃƒO JOÃƒO')).toBe('PADARIA SÃO JOÃO');
+    expect(repairBrokenText('Compra no dÃ©bito')).toBe('Compra no débito');
+    expect(repairBrokenText('CAFÃ‰ â€“ CENTRO')).toBe('CAFÉ – CENTRO');
+  });
+
+  it('leaves clean text alone', () => {
+    expect(repairBrokenText('PADARIA SÃO JOÃO')).toBeNull();
+    expect(repairBrokenText('Compra no débito')).toBeNull();
+  });
+});
+
+describe('suggested fixes', () => {
+  const csv = (text: string) => toFileInput('x.csv', new TextEncoder().encode(text));
+  const header = 'Data,Valor,Identificador,Descrição\n';
+
+  it('suggests a readable amount for a messy one', () => {
+    const result = nubankAccountCsv.parse(csv(`${header}06/11/2026,R$ 12.9O,id-1,LOJA`));
+    expect(result.transactions).toEqual([]);
+    expect(result.issues[0]).toMatchObject({
+      reason: 'invalid-amount',
+      fix: { occurredOn: '2026-11-06', amountCents: 1290, rawDescription: 'LOJA' },
+    });
+  });
+
+  it('keeps a line with broken accents and suggests the repaired text', () => {
+    const clean = nubankAccountCsv.parse(csv(`${header}06/11/2026,-6.50,id-1,PADARIA SÃO`));
+    expect(clean.issues).toEqual([]);
+    const broken = nubankAccountCsv.parse(csv(`${header}06/11/2026,-6.50,id-1,CAFÃ‰ CENTRO`));
+    expect(broken.transactions).toHaveLength(1);
+    expect(broken.issues[0]).toMatchObject({
+      reason: 'broken-text',
+      fix: { rawDescription: 'CAFÉ CENTRO', amountCents: -650 },
+    });
   });
 });
 

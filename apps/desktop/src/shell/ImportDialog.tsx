@@ -1,8 +1,9 @@
-import { createUlid } from '@lume/core';
+import { createUlid, formatMoney } from '@lume/core';
 import type { AccountKind } from '@lume/db';
 import {
   acceptedFormats,
   applyIssueFixes,
+  fixableLines,
   nextRole,
   rolesComplete,
   type ColumnRole,
@@ -331,6 +332,27 @@ function IssueRow({
   onFix: () => void;
 }) {
   const { t, settings } = useSettings();
+  const fix = issue.fix;
+  const fixWords = fix
+    ? issue.reason === 'invalid-amount'
+      ? {
+          use: t('import.issue.useAmount', {
+            amount: formatMoney(fix.amountCents, { locale: settings.locale }),
+          }),
+          done: t('import.issue.fixedAmount', {
+            amount: formatMoney(fix.amountCents, { locale: settings.locale }),
+          }),
+        }
+      : issue.reason === 'broken-text'
+        ? {
+            use: t('import.issue.useText', { text: fix.rawDescription }),
+            done: t('import.issue.fixedText', { text: fix.rawDescription }),
+          }
+        : {
+            use: t('import.issue.useDate', { date: formatDate(fix.occurredOn, settings.locale) }),
+            done: t('import.issue.fixed', { date: formatDate(fix.occurredOn, settings.locale) }),
+          }
+    : null;
   return (
     <li className="import-issue" data-fixed={fixed || undefined}>
       <span className="muted tabular">{t('review.issueLine', { line: issue.line })}</span>
@@ -338,16 +360,14 @@ function IssueRow({
         <p>{t(`review.issue.${issue.reason}`)}</p>
         <p className="muted tabular">{issue.content}</p>
       </div>
-      {fixed ? (
+      {fixed && fixWords ? (
         <span className="import-issue-done">
           <Check size={16} aria-hidden="true" />
-          {t('import.issue.fixed', {
-            date: formatDate(issue.fix?.occurredOn ?? '', settings.locale),
-          })}
+          {fixWords.done}
         </span>
-      ) : issue.fix ? (
+      ) : fixWords ? (
         <button className="button" data-variant="primary" type="button" onClick={onFix}>
-          {t('import.issue.useDate', { date: formatDate(issue.fix.occurredOn, settings.locale) })}
+          {fixWords.use}
         </button>
       ) : (
         <span className="muted">{t('import.issue.skipped')}</span>
@@ -393,7 +413,8 @@ function ImportForm({
 
   const result = applyIssueFixes(prepared.result, fixedLines);
   const { issues } = prepared.result;
-  const pending = result.issues.length;
+  const pending = result.issues.filter((issue) => issue.reason !== 'broken-text').length;
+  const unfixed = fixableLines(prepared.result).filter((line) => !fixedLines.has(line));
 
   async function submit() {
     if (!accountId || busy) {
@@ -439,6 +460,15 @@ function ImportForm({
             <span style={{ flex: result.transactions.length }} />
             <span style={{ flex: pending }} />
           </div>
+          {unfixed.length > 1 && (
+            <button
+              className="button import-fix-all"
+              type="button"
+              onClick={() => setFixedLines(new Set([...fixedLines, ...unfixed]))}
+            >
+              {t('import.issue.fixAll', { count: unfixed.length })}
+            </button>
+          )}
           <ul>
             {issues.map((issue) => (
               <IssueRow

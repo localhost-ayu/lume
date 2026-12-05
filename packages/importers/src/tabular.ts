@@ -1,5 +1,11 @@
 import type { CsvRow } from './csv';
-import { closestStatementDate, parseStatementAmount, parseStatementDate } from './values';
+import {
+  closestStatementAmount,
+  closestStatementDate,
+  parseStatementAmount,
+  parseStatementDate,
+  repairBrokenText,
+} from './values';
 import type { ParseIssue, ParseResult, RawTransaction } from './types';
 
 export type ColumnMap = {
@@ -20,11 +26,11 @@ export function rowsToTransactions(rows: readonly CsvRow[], columns: ColumnMap):
     const rawDescription = (cells[columns.description] ?? '').replace(/\s+/g, ' ').trim();
     const externalId =
       columns.externalId === undefined ? '' : (cells[columns.externalId] ?? '').trim();
-    const build = (occurredOn: string, cents: number): RawTransaction => ({
+    const build = (occurredOn: string, cents: number, description = rawDescription) => ({
       line,
       occurredOn,
       amountCents: columns.invertSign && cents !== 0 ? -cents : cents,
-      rawDescription,
+      rawDescription: description,
       externalId: externalId || null,
     });
     const occurredOn = parseStatementDate(rawDate);
@@ -35,14 +41,26 @@ export function rowsToTransactions(rows: readonly CsvRow[], columns: ColumnMap):
       continue;
     }
     if (amount === null) {
-      issues.push({ line, reason: 'invalid-amount', content });
+      const closest = closestStatementAmount(cells[columns.amount] ?? '');
+      const fix = closest !== null && rawDescription ? build(occurredOn, closest) : undefined;
+      issues.push({ line, reason: 'invalid-amount', content, ...(fix ? { fix } : {}) });
       continue;
     }
     if (!rawDescription) {
       issues.push({ line, reason: 'missing-description', content });
       continue;
     }
-    transactions.push(build(occurredOn, amount));
+    const transaction: RawTransaction = build(occurredOn, amount);
+    transactions.push(transaction);
+    const repaired = repairBrokenText(rawDescription);
+    if (repaired) {
+      issues.push({
+        line,
+        reason: 'broken-text',
+        content,
+        fix: build(occurredOn, amount, repaired),
+      });
+    }
   }
   return { transactions, issues };
 }

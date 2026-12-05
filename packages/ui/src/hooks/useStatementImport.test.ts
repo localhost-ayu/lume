@@ -64,6 +64,17 @@ describe('applyIssueFixes', () => {
     expect(applied.issues.map((issue) => issue.line)).toEqual([4]);
   });
 
+  it('replaces a kept line when its text was repaired', () => {
+    const repaired = { ...fix, line: 5, rawDescription: 'Café' };
+    const withText = {
+      ...result,
+      issues: [{ line: 5, reason: 'broken-text' as const, content: '', fix: repaired }],
+    };
+    const applied = applyIssueFixes(withText, new Set([5]));
+    expect(applied.transactions.map((row) => row.rawDescription)).toEqual(['x', 'Café']);
+    expect(applied.issues).toEqual([]);
+  });
+
   it('keeps everything when nothing was fixed', () => {
     expect(applyIssueFixes(result, new Set())).toEqual(result);
   });
