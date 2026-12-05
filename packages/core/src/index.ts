@@ -6,6 +6,7 @@ export * from './categorize';
 export * from './ruleHealth';
 export * from './csvExport';
 export * from './customFields';
+export * from './crop';
 export * from './dates';
 export * from './dedupe';
 export * from './greeting';
