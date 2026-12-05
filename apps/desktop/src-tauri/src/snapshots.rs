@@ -1,8 +1,21 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, State};
+
+use crate::database::UNAVAILABLE;
+use crate::vault::{SecretKey, is_sealed, seal, unseal};
 
 const INDEX_FILE: &str = "timeline.json";
+
+pub struct SnapshotKey(pub Option<SecretKey>);
+
+impl SnapshotKey {
+    fn get(&self) -> Result<&SecretKey, String> {
+        self.0
+            .as_ref()
+            .ok_or_else(|| format!("{UNAVAILABLE}: no snapshot key"))
+    }
+}
 
 fn is_snapshot_name(name: &str) -> bool {
     let shaped = name == INDEX_FILE || (name.starts_with("snapshot-") && name.ends_with(".json"));
@@ -21,22 +34,46 @@ fn checked(dir: &Path, name: &str) -> Result<PathBuf, String> {
     }
 }
 
-fn read(dir: &Path, name: &str) -> Result<Option<String>, String> {
+fn read(dir: &Path, key: &SecretKey, name: &str) -> Result<Option<String>, String> {
     let path = checked(dir, name)?;
     if !path.exists() {
         return Ok(None);
     }
-    fs::read_to_string(path)
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    let plain = if is_sealed(&bytes) {
+        unseal(key, &bytes)?
+    } else {
+        bytes
+    };
+    String::from_utf8(plain)
         .map(Some)
         .map_err(|e| e.to_string())
 }
 
-fn write(dir: &Path, name: &str, contents: &str) -> Result<(), String> {
+fn write(dir: &Path, key: &SecretKey, name: &str, contents: &str) -> Result<(), String> {
     let path = checked(dir, name)?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let partial = dir.join(format!("{name}.partial"));
-    fs::write(&partial, contents).map_err(|e| e.to_string())?;
+    fs::write(&partial, seal(key, contents.as_bytes())?).map_err(|e| e.to_string())?;
     fs::rename(&partial, path).map_err(|e| e.to_string())
+}
+
+pub fn seal_plain_snapshots(dir: &Path, key: &SecretKey) -> Result<(), String> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Ok(());
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !is_snapshot_name(&name) {
+            continue;
+        }
+        let bytes = fs::read(entry.path()).map_err(|e| e.to_string())?;
+        if !is_sealed(&bytes) {
+            let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
+            write(dir, key, &name, &text)?;
+        }
+    }
+    Ok(())
 }
 
 fn remove(dir: &Path, name: &str) -> Result<(), String> {
@@ -55,13 +92,22 @@ pub fn snapshots_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-pub fn snapshot_read(app: AppHandle, name: String) -> Result<Option<String>, String> {
-    read(&snapshots_dir(&app)?, &name)
+pub fn snapshot_read(
+    app: AppHandle,
+    key: State<'_, SnapshotKey>,
+    name: String,
+) -> Result<Option<String>, String> {
+    read(&snapshots_dir(&app)?, key.get()?, &name)
 }
 
 #[tauri::command]
-pub fn snapshot_write(app: AppHandle, name: String, contents: String) -> Result<(), String> {
-    write(&snapshots_dir(&app)?, &name, &contents)
+pub fn snapshot_write(
+    app: AppHandle,
+    key: State<'_, SnapshotKey>,
+    name: String,
+    contents: String,
+) -> Result<(), String> {
+    write(&snapshots_dir(&app)?, key.get()?, &name, &contents)
 }
 
 #[tauri::command]
@@ -98,13 +144,40 @@ mod tests {
     fn writes_reads_and_removes() {
         let dir = std::env::temp_dir().join(format!("lume-snapshots-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        assert_eq!(read(&dir, "timeline.json").unwrap(), None);
-        write(&dir, "timeline.json", "[]").unwrap();
-        write(&dir, "timeline.json", "[1]").unwrap();
-        assert_eq!(read(&dir, "timeline.json").unwrap().as_deref(), Some("[1]"));
+        let key = crate::vault::new_key();
+        assert_eq!(read(&dir, &key, "timeline.json").unwrap(), None);
+        write(&dir, &key, "timeline.json", "[]").unwrap();
+        write(&dir, &key, "timeline.json", "[1]").unwrap();
+        assert_eq!(
+            read(&dir, &key, "timeline.json").unwrap().as_deref(),
+            Some("[1]")
+        );
+        assert!(is_sealed(&fs::read(dir.join("timeline.json")).unwrap()));
         remove(&dir, "timeline.json").unwrap();
         remove(&dir, "timeline.json").unwrap();
-        assert_eq!(read(&dir, "timeline.json").unwrap(), None);
+        assert_eq!(read(&dir, &key, "timeline.json").unwrap(), None);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn seals_snapshots_that_were_saved_plain() {
+        let dir = std::env::temp_dir().join(format!("lume-plain-snapshots-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("snapshot-1.json"), "{\"tables\":{}}").unwrap();
+        fs::write(dir.join("notes.txt"), "keep").unwrap();
+        let key = crate::vault::new_key();
+        assert_eq!(
+            read(&dir, &key, "snapshot-1.json").unwrap().as_deref(),
+            Some("{\"tables\":{}}")
+        );
+        seal_plain_snapshots(&dir, &key).unwrap();
+        assert!(is_sealed(&fs::read(dir.join("snapshot-1.json")).unwrap()));
+        assert_eq!(fs::read(dir.join("notes.txt")).unwrap(), b"keep");
+        assert_eq!(
+            read(&dir, &key, "snapshot-1.json").unwrap().as_deref(),
+            Some("{\"tables\":{}}")
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 }
