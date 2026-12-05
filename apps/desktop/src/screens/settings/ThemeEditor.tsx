@@ -1,9 +1,13 @@
-import { formatMoney } from '@lume/core';
+import { formatMoney, toIsoDate } from '@lume/core';
 import {
   colorKeys,
+  densities,
   resolvePreset,
   defaultThemeFont,
   themeFonts,
+  themeFontVariables,
+  themeGrounds,
+  themePresets,
   themeRadii,
   themeVariables,
   useSettings,
@@ -16,10 +20,16 @@ import {
 import { Download, Palette, Pencil, Trash2, Upload } from 'lucide-react';
 import { useRef, useState, type CSSProperties } from 'react';
 import { useSaveExport } from '../../data/useSaveExport';
+import { formatMonthName } from '../../format';
 import { useToast } from '../../shell/useToast';
 
 const fonts = Object.keys(themeFonts) as ThemeFont[];
 const radii = Object.keys(themeRadii) as ThemeRadius[];
+
+function swatchOf(preset: ThemePreset): string {
+  const { accent, background } = preset.colors;
+  return `radial-gradient(circle at 75% 25%, ${accent}, ${preset.accent2 ?? accent} 45%, transparent 70%), ${background}`;
+}
 
 function Preview({ preset }: { preset: ThemePreset }) {
   const { t, settings } = useSettings();
@@ -28,9 +38,13 @@ function Preview({ preset }: { preset: ThemePreset }) {
       ([name]) => name.startsWith('--'),
     ),
   );
+  const month = formatMonthName(toIsoDate(new Date()), settings.locale);
+  const amount = formatMoney(218430, { locale: settings.locale });
+  const cut = amount.lastIndexOf(settings.locale === 'en' ? '.' : ',');
   return (
     <div
-      className="theme-preview"
+      className="studio-preview"
+      data-glass={settings.theme.glass || undefined}
       style={
         {
           ...style,
@@ -44,39 +58,55 @@ function Preview({ preset }: { preset: ThemePreset }) {
       }
       aria-label={t('themeEditor.preview')}
     >
-      <span className="muted">{t('onboarding.preview.month')}</span>
-      <span className="theme-preview-amount money">
-        {formatMoney(374410, { locale: settings.locale })}
-      </span>
-      <div className="theme-preview-panel">
-        {preset.categoryColors.slice(0, 4).map((color, index) => (
-          <span key={color} className="theme-preview-bar">
-            <span className="category-dot" style={{ background: color }} />
-            <span className="theme-preview-track">
-              <span style={{ width: `${90 - index * 20}%`, background: color }} />
-            </span>
-          </span>
-        ))}
+      <div className="studio-preview-top">
+        <span className="studio-brand">lume</span>
+        <span className="studio-muted">{month}</span>
       </div>
-      <span className="theme-preview-actions">
-        <span className="button" data-variant="primary">
-          {t('themeEditor.save')}
-        </span>
-        <span className="theme-preview-positive">+ R$ 4.800,00</span>
+      <span className="studio-muted">{t('themeEditor.preview.left', { month })}</span>
+      <span className="studio-amount">
+        {amount.slice(0, cut)}
+        <span className="studio-muted">{amount.slice(cut)}</span>
       </span>
+      <div className="studio-panels">
+        <div className="studio-panel" data-wide>
+          <span className="studio-muted">{t('dashboard.byCategory')}</span>
+          <span className="studio-bar" aria-hidden="true">
+            {preset.categoryColors.slice(0, 4).map((color, index) => (
+              <span key={color} style={{ flex: [36, 25, 12, 27][index], background: color }} />
+            ))}
+          </span>
+          <span className="studio-row">
+            <span>{t('category.housing')}</span>
+            <span className="money">{formatMoney(189000, { locale: settings.locale })}</span>
+          </span>
+          <span className="studio-row">
+            <span>{t('category.food')}</span>
+            <span className="money">{formatMoney(131240, { locale: settings.locale })}</span>
+          </span>
+        </div>
+        <div className="studio-panel">
+          <span className="studio-muted">{t('nav.inbox')}</span>
+          <span className="studio-count">7</span>
+          <span className="studio-button">{t('themeEditor.preview.review')}</span>
+        </div>
+      </div>
     </div>
   );
 }
 
 function Draft({ editor }: { editor: ReturnType<typeof useThemeEditor> }) {
-  const { t } = useSettings();
+  const { t, settings, update } = useSettings();
+  const theme = settings.theme;
   const draft = editor.draft;
-  if (!draft) {
+  const lights = editor.lights;
+  if (!draft || !lights) {
     return null;
   }
+  const densityIndex = densities.indexOf(theme.density);
+  const radiusIndex = radii.indexOf(draft.radius ?? 'soft');
   return (
     <form
-      className="theme-editor"
+      className="theme-studio"
       aria-label={t('themeEditor.edit')}
       onSubmit={(event) => {
         event.preventDefault();
@@ -88,11 +118,9 @@ function Draft({ editor }: { editor: ReturnType<typeof useThemeEditor> }) {
         }
       }}
     >
-      <div className="theme-editor-fields">
-        <label className="field">
-          <span>
-            {t('themeEditor.name')} · {t(`themeEditor.scheme.${draft.scheme}`)}
-          </span>
+      <div className="studio-controls" role="group" aria-label={t('themeEditor.controls')}>
+        <label className="studio-field">
+          <span>{t('themeEditor.name')}</span>
           <input
             className="input"
             autoFocus
@@ -102,67 +130,190 @@ function Draft({ editor }: { editor: ReturnType<typeof useThemeEditor> }) {
             onChange={(event) => editor.setName(event.target.value)}
           />
         </label>
-        <fieldset className="field theme-colors">
-          <legend>{t('themeEditor.colors')}</legend>
-          {colorKeys.map((key) => (
-            <label key={key} className="color-field">
-              <input
-                type="color"
-                value={draft.colors[key]}
-                onChange={(event) => editor.setColor(key, event.target.value.toUpperCase())}
-              />
-              <span>{t(`color.${key}`)}</span>
-              <code>{draft.colors[key]}</code>
-            </label>
-          ))}
-        </fieldset>
-        <label className="field">
-          <span>{t('themeEditor.font')}</span>
-          <select
-            className="select"
-            value={draft.font ?? defaultThemeFont}
-            onChange={(event) => editor.setFont(event.target.value as ThemeFont)}
-          >
-            {fonts.map((font) => (
-              <option key={font} value={font} style={{ fontFamily: themeFonts[font] }}>
-                {t(`font.${font}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="field">
-          <span>{t('themeEditor.radius')}</span>
-          <div className="segmented" role="group" aria-label={t('themeEditor.radius')}>
-            {radii.map((radius) => (
+
+        <div className="studio-field">
+          <span>{t('themeEditor.startFrom')}</span>
+          <div className="studio-presets">
+            {themePresets.map((preset) => (
               <button
-                key={radius}
+                key={preset.id}
                 type="button"
-                aria-pressed={(draft.radius ?? 'soft') === radius}
-                onClick={() => editor.setRadius(radius)}
+                aria-label={preset.name}
+                title={preset.name}
+                style={{ background: swatchOf(preset) }}
+                onClick={() => editor.restartFrom(preset)}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="studio-field">
+          <span>{t('themeEditor.ground')}</span>
+          <div className="studio-grounds">
+            {themeGrounds.map((ground) => (
+              <button
+                key={ground.id}
+                type="button"
+                aria-label={t(`themeEditor.ground.${ground.id}`)}
+                title={t(`themeEditor.ground.${ground.id}`)}
+                aria-pressed={lights.ground.toUpperCase() === ground.hex}
+                style={{ background: ground.hex }}
+                onClick={() => editor.setLights({ ground: ground.hex })}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="studio-field">
+          <label className="studio-label" htmlFor="studio-hue">
+            <span>{t('themeEditor.light')}</span>
+            <span className="money">{lights.hue}°</span>
+          </label>
+          <span className="studio-hues" aria-hidden="true" />
+          <input
+            id="studio-hue"
+            className="studio-range"
+            type="range"
+            min={0}
+            max={359}
+            value={lights.hue}
+            onChange={(event) => editor.setLights({ hue: Number(event.target.value) })}
+          />
+          <label className="studio-label" htmlFor="studio-hue2">
+            <span>{t('themeEditor.light2')}</span>
+            <span className="money">{lights.hue2}°</span>
+          </label>
+          <input
+            id="studio-hue2"
+            className="studio-range"
+            type="range"
+            min={0}
+            max={359}
+            value={lights.hue2}
+            onChange={(event) => editor.setLights({ hue2: Number(event.target.value) })}
+          />
+        </div>
+
+        <div className="studio-field">
+          <span>{t('themeEditor.surface')}</span>
+          <div className="studio-choices" role="radiogroup" aria-label={t('themeEditor.surface')}>
+            {[true, false].map((gradient) => (
+              <button
+                key={String(gradient)}
+                type="button"
+                role="radio"
+                aria-checked={lights.gradient === gradient}
+                onClick={() => editor.setLights({ gradient })}
               >
-                {t(`radius.${radius}`)}
+                {t(gradient ? 'themeEditor.surface.gradient' : 'themeEditor.surface.flat')}
+              </button>
+            ))}
+          </div>
+          <label className="setting-row studio-switch">
+            <span>{t('settings.glass')}</span>
+            <span className="switch">
+              <input
+                type="checkbox"
+                checked={theme.glass}
+                onChange={(event) =>
+                  void update('theme', { ...theme, glass: event.target.checked })
+                }
+              />
+            </span>
+          </label>
+        </div>
+
+        <div className="studio-field">
+          <span>{t('themeEditor.font')}</span>
+          <div className="studio-fonts" role="radiogroup" aria-label={t('themeEditor.font')}>
+            {fonts.map((font) => (
+              <button
+                key={font}
+                type="button"
+                role="radio"
+                aria-checked={(draft.font ?? defaultThemeFont) === font}
+                onClick={() => editor.setFont(font)}
+              >
+                <span
+                  className="studio-font-sample"
+                  style={{ fontFamily: themeFontVariables(font)['--font-display'] }}
+                >
+                  Aa 1.234
+                </span>
+                <span className="studio-muted">{t(`font.${font}`)}</span>
               </button>
             ))}
           </div>
         </div>
-        {editor.canHaveGradient && (
-          <label className="setting-row">
-            <span>{t('themeEditor.gradient')}</span>
-            <span className="switch">
-              <input
-                type="checkbox"
-                checked={editor.hasGradient}
-                onChange={(event) => editor.setGradient(event.target.checked)}
-              />
-            </span>
+
+        <div className="studio-field">
+          <label className="studio-label" htmlFor="studio-radius">
+            <span>{t('themeEditor.radius')}</span>
+            <span>{t(`radius.${radii[radiusIndex] ?? 'soft'}`)}</span>
           </label>
-        )}
+          <input
+            id="studio-radius"
+            className="studio-range"
+            type="range"
+            min={0}
+            max={radii.length - 1}
+            step={1}
+            value={radiusIndex}
+            onChange={(event) => editor.setRadius(radii[Number(event.target.value)] ?? 'soft')}
+          />
+          <label className="studio-label" htmlFor="studio-density">
+            <span>{t('settings.density')}</span>
+            <span>{t(`settings.density.${theme.density}`)}</span>
+          </label>
+          <input
+            id="studio-density"
+            className="studio-range"
+            type="range"
+            min={0}
+            max={densities.length - 1}
+            step={1}
+            value={densityIndex}
+            onChange={(event) =>
+              void update('theme', {
+                ...theme,
+                density: densities[Number(event.target.value)] ?? theme.density,
+              })
+            }
+          />
+        </div>
+
+        <details className="studio-fine">
+          <summary>{t('themeEditor.fineTune')}</summary>
+          <div className="theme-colors">
+            {colorKeys.map((key) => (
+              <label key={key} className="color-field">
+                <input
+                  type="color"
+                  value={draft.colors[key]}
+                  onChange={(event) => editor.setColor(key, event.target.value.toUpperCase())}
+                />
+                <span>{t(`color.${key}`)}</span>
+                <code>{draft.colors[key]}</code>
+              </label>
+            ))}
+          </div>
+        </details>
       </div>
-      <div className="theme-editor-side">
+
+      <div className="studio-main">
+        <div className="studio-checks">
+          <span className="studio-muted">{t('themeEditor.live')}</span>
+          {editor.checks.map((check) => (
+            <span key={check.id} className="studio-check" data-passes={check.passes || undefined}>
+              <span className="money">{check.ratio.toFixed(1)}:1</span>
+              {t(check.passes ? 'themeEditor.check.pass' : 'themeEditor.check.fail', {
+                label: t(`themeEditor.check.${check.id}`),
+              })}
+            </span>
+          ))}
+        </div>
         <Preview preset={draft} />
-        {editor.issues.length === 0 ? (
-          <p className="muted">{t('themeEditor.contrastOk')}</p>
-        ) : (
+        {editor.issues.length > 0 && (
           <div className="contrast-issues" role="status">
             <strong>{t('themeEditor.contrastTitle')}</strong>
             <ul>
@@ -179,12 +330,16 @@ function Draft({ editor }: { editor: ReturnType<typeof useThemeEditor> }) {
             </ul>
           </div>
         )}
+        <details className="studio-json">
+          <summary>{t('themeEditor.json')}</summary>
+          <pre className="money">{editor.json}</pre>
+        </details>
         <div className="data-actions">
+          <button className="button" data-variant="primary" type="submit">
+            {t('themeEditor.saveAs', { name: draft.name.trim() || t('themeEditor.untitled') })}
+          </button>
           <button className="button" data-variant="ghost" type="button" onClick={editor.cancel}>
             {t('themeEditor.cancel')}
-          </button>
-          <button className="button" data-variant="primary" type="submit">
-            {t('themeEditor.save')}
           </button>
         </div>
       </div>

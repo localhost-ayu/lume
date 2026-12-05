@@ -38,6 +38,7 @@ export * from './hooks/useMonthClose';
 export * from './hooks/useReports';
 export * from './hooks/useSplitDraft';
 export * from './theme/customTheme';
+export * from './theme/lights';
 export * from './hooks/useThemeEditor';
 export * from './layout/columns';
 export * from './layout/shortcuts';
