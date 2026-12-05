@@ -1,473 +1,317 @@
 import {
   Money,
-  useAccountLookup,
-  useCategoryLookup,
-  useInbox,
-  usePendingMonthClose,
+  useInboxQueue,
   useSettings,
-  type CategoryView,
-  type UncategorizedItem,
+  type InboxAction,
+  type InboxEntry,
+  type Undo,
 } from '@lume/ui';
-import type { BillPayment } from '@lume/db';
-import { useState } from 'react';
-import { friendlyDescription } from '@lume/core';
 import type { DateRange } from '@lume/core';
-import {
-  ArrowLeftRight,
-  CalendarCheck,
-  CalendarClock,
-  CalendarX,
-  CreditCard,
-  FileText,
-  Sparkles,
-  Upload,
-} from 'lucide-react';
-import { formatDate, formatMonth, shortcutLabel } from '../../format';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { formatDate, formatMonth } from '../../format';
 import { useToast } from '../../shell/useToast';
 
 type Props = {
   onReview: (batchId: string) => void;
   onImport: () => void;
   onCloseMonth: (range: DateRange) => void;
+  onHome: () => void;
 };
 
-export function InboxDesktop({ onReview, onImport, onCloseMonth }: Props) {
+const pipLimit = 14;
+const actionKeys = ['1', '2', '3'];
+
+function isTyping(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+  );
+}
+
+export function InboxDesktop({ onReview, onImport, onCloseMonth, onHome }: Props) {
   const { t, settings } = useSettings();
   const toast = useToast();
-  const inbox = useInbox();
-  const accounts = useAccountLookup();
-  const { categories, byId } = useCategoryLookup();
-  const pendingMonth = usePendingMonthClose();
-  const count = inbox.count + (pendingMonth ? 1 : 0);
-  const empty = !inbox.loading && count === 0;
+  const locale = settings.locale;
+  const queue = useInboxQueue({
+    formatDate: useCallback((iso: string) => formatDate(iso, locale), [locale]),
+    formatMonth: useCallback((iso: string) => formatMonth(iso, locale), [locale]),
+    onReview,
+    onCloseMonth,
+  });
+  const entries = queue.entries;
+  const [resolved, setResolved] = useState(0);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [lastIndex, setLastIndex] = useState(0);
+  const lastUndo = useRef<Undo | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const found = entries.findIndex((entry) => entry.id === selectedId);
+  const selectedIndex = found >= 0 ? found : Math.min(lastIndex, entries.length - 1);
+  const selected = entries[selectedIndex];
+  const left = entries.length;
+  const total = left + resolved;
+  const progress = total > 0 ? resolved / total : 0;
+  const empty = !queue.loading && left === 0;
+
+  const select = useCallback((index: number, list: InboxEntry[]) => {
+    const entry = list[index];
+    if (entry) {
+      setSelectedId(entry.id);
+      setLastIndex(index);
+    }
+  }, []);
+
+  const undo = useCallback(async () => {
+    const run = lastUndo.current;
+    if (!run) {
+      return;
+    }
+    lastUndo.current = null;
+    await run();
+    setResolved((count) => Math.max(0, count - 1));
+  }, []);
+
+  const act = useCallback(
+    async (entry: InboxEntry, action: InboxAction) => {
+      setLastIndex(entries.indexOf(entry));
+      const reverse = await action.run();
+      if (!action.done) {
+        return;
+      }
+      setResolved((count) => count + 1);
+      lastUndo.current = reverse;
+      toast(
+        reverse
+          ? { message: action.done, action: { label: t('toast.undo'), run: () => void undo() } }
+          : { message: action.done },
+      );
+    },
+    [entries, t, toast, undo],
+  );
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (isTyping(event.target) || event.altKey) {
+        return;
+      }
+      const mod = event.ctrlKey || event.metaKey;
+      if (mod && event.key.toLowerCase() === 'z') {
+        if (lastUndo.current) {
+          event.preventDefault();
+          void undo();
+        }
+        return;
+      }
+      if (mod) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === 'j' || key === 'arrowdown') {
+        event.preventDefault();
+        select(Math.min(selectedIndex + 1, entries.length - 1), entries);
+      } else if (key === 'k' || key === 'arrowup') {
+        event.preventDefault();
+        select(Math.max(selectedIndex - 1, 0), entries);
+      } else if (selected && actionKeys.includes(key)) {
+        const action = selected.actions[actionKeys.indexOf(key)];
+        if (action) {
+          event.preventDefault();
+          void act(selected, action);
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [act, entries, select, selected, selectedIndex, undo]);
+
+  useEffect(() => {
+    if (selected) {
+      listRef.current
+        ?.querySelector(`[data-entry="${CSS.escape(selected.id)}"]`)
+        ?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [selected]);
+
+  const pipCount = Math.min(total, pipLimit);
+  const filledPips = Math.round(progress * pipCount);
 
   return (
-    <div className="page inbox">
-      <header className="page-header">
-        <h1 className="page-title">{t('inbox.title')}</h1>
-        {count > 0 && <span className="count-badge">{count}</span>}
-        <button className="button push" type="button" onClick={onImport}>
-          <Upload size={16} aria-hidden="true" />
-          {t('import.button')}
-          <span className="kbd">{shortcutLabel(settings.shortcuts.import)}</span>
-        </button>
-      </header>
-
-      {inbox.error ? <p className="error-text">{t('app.loadError')}</p> : null}
-
-      {empty && (
-        <div className="panel empty inbox-empty">
-          <span className="inbox-glow" aria-hidden="true" />
-          <h2>{t('inbox.empty.title')}</h2>
-          <p className="muted">{t('inbox.empty.body')}</p>
-        </div>
-      )}
-
-      {pendingMonth && (
-        <section className="inbox-section" aria-labelledby="inbox-month-close">
-          <ul className="inbox-list">
-            <li className="inbox-item inbox-month-close">
-              <CalendarCheck size={18} strokeWidth={1.75} aria-hidden="true" />
-              <div className="inbox-item-text">
-                <strong id="inbox-month-close">
-                  {t('inbox.monthClose', {
-                    month: formatMonth(pendingMonth.start, settings.locale),
-                  })}
-                </strong>
-                <span className="muted">{t('inbox.monthCloseMeta')}</span>
+    <div
+      className="page inbox"
+      data-empty={empty || undefined}
+      style={{ '--inbox-progress': empty ? 1 : progress } as CSSProperties}
+    >
+      <span className="inbox-light" aria-hidden="true" />
+      <section className="inbox-summary" aria-label={t('inbox.summary')}>
+        <p className="crumbs muted">
+          <button className="link-button" type="button" onClick={onHome}>
+            {t('nav.home')}
+          </button>{' '}
+          / {t('inbox.title')}
+        </p>
+        {queue.error ? <p className="error-text">{t('app.loadError')}</p> : null}
+        {!empty && left > 0 && (
+          <>
+            <p className="inbox-count" key={left}>
+              {left}
+            </p>
+            <p className="inbox-left">{t(left === 1 ? 'inbox.leftOne' : 'inbox.leftMany')}</p>
+            <p className="muted">{t('inbox.minutes', { count: queue.minutes })}</p>
+            {pipCount > 1 && (
+              <div className="inbox-pips" aria-hidden="true">
+                {Array.from({ length: pipCount }, (_, index) => (
+                  <span key={index} data-done={index < filledPips || undefined} />
+                ))}
               </div>
-              <button
-                className="button"
-                data-variant="primary"
-                type="button"
-                onClick={() => onCloseMonth(pendingMonth)}
-              >
-                {t('inbox.monthCloseOpen')}
+            )}
+          </>
+        )}
+        {empty && (
+          <>
+            <div className="inbox-zero" aria-hidden="true">
+              <span className="inbox-ring" />
+              <span className="inbox-ring" />
+              <span className="inbox-count">0</span>
+            </div>
+            <h1 className="inbox-zero-title">{t('inbox.zero.title')}</h1>
+            <p className="inbox-zero-body">{t('inbox.zero.body')}</p>
+            <div className="inbox-zero-actions">
+              <button className="button" data-variant="primary" type="button" onClick={onHome}>
+                {t('inbox.zero.back')}
               </button>
-            </li>
-          </ul>
-        </section>
-      )}
+              <button className="button" type="button" onClick={onImport}>
+                {t('import.button')}
+              </button>
+            </div>
+          </>
+        )}
+        <dl className="inbox-keys">
+          <dt>
+            <kbd className="kbd">J</kbd> <kbd className="kbd">K</kbd>
+          </dt>
+          <dd>{t('inbox.keys.move')}</dd>
+          <dt>
+            <kbd className="kbd">1</kbd> <kbd className="kbd">2</kbd> <kbd className="kbd">3</kbd>
+          </dt>
+          <dd>{t('inbox.keys.act')}</dd>
+          <dt>
+            <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">Z</kbd>
+          </dt>
+          <dd>{t('inbox.keys.undo')}</dd>
+        </dl>
+      </section>
 
-      {inbox.batches.length > 0 && (
-        <section className="inbox-section" aria-labelledby="inbox-batches">
-          <h2 id="inbox-batches" className="panel-title">
-            {t('inbox.batches')}
-          </h2>
-          <ul className="inbox-list">
-            {inbox.batches.map((batch) => (
-              <li key={batch.id} className="inbox-item">
-                <FileText size={18} strokeWidth={1.75} aria-hidden="true" />
-                <div className="inbox-item-text">
-                  <strong>{batch.fileName}</strong>
-                  <span className="muted">
-                    {t('inbox.batchMeta', {
-                      account: accounts.get(batch.accountId)?.name ?? '',
-                      count: batch.rowCount,
-                      date: formatDate(batch.createdAt.slice(0, 10), settings.locale),
-                    })}
-                  </span>
-                </div>
-                <button
-                  className="button"
-                  type="button"
-                  onClick={() => void inbox.discardBatch(batch.id)}
-                >
-                  {t('inbox.discard')}
-                </button>
-                <button
-                  className="button"
-                  data-variant="primary"
-                  type="button"
-                  onClick={() => onReview(batch.id)}
-                >
-                  {t('inbox.review')}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {inbox.transfers.length > 0 && (
-        <section className="inbox-section" aria-labelledby="inbox-transfers">
-          <h2 id="inbox-transfers" className="panel-title">
-            {t('inbox.transfers')}
-          </h2>
-          <ul className="inbox-list">
-            {inbox.transfers.map((pair) => (
-              <li key={`${pair.outgoingId}|${pair.incomingId}`} className="inbox-item">
-                <ArrowLeftRight size={18} strokeWidth={1.75} aria-hidden="true" />
-                <div className="inbox-item-text">
-                  <strong>
-                    {pair.outgoing.description} · {pair.incoming.description}
-                  </strong>
-                  <span className="muted">
-                    {t('inbox.transferMeta', {
-                      from: accounts.get(pair.outgoing.accountId)?.name ?? '',
-                      to: accounts.get(pair.incoming.accountId)?.name ?? '',
-                      date: formatDate(pair.outgoing.occurredOn, settings.locale),
-                    })}
-                  </span>
-                </div>
-                <Money cents={pair.amountCents} />
-                <button
-                  className="button"
-                  data-variant="ghost"
-                  type="button"
-                  onClick={() => void inbox.dismissTransfer(pair)}
-                >
-                  {t('inbox.notTransfer')}
-                </button>
-                <button
-                  className="button"
-                  data-variant="primary"
-                  type="button"
-                  onClick={async () => {
-                    await inbox.pairTransfer(pair);
-                    toast({ message: t('inbox.paired') });
-                  }}
-                >
-                  {t('inbox.pair')}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {inbox.overdue.length > 0 && (
-        <section className="inbox-section" aria-labelledby="inbox-overdue">
-          <h2 id="inbox-overdue" className="panel-title">
-            {t('inbox.overdue')}
-          </h2>
-          <ul className="inbox-list">
-            {inbox.overdue.map((recurrence) => (
-              <li key={recurrence.id} className="inbox-item">
-                <CalendarX size={18} strokeWidth={1.75} aria-hidden="true" />
-                <div className="inbox-item-text">
-                  <strong>{recurrence.description}</strong>
-                  <span className="muted">
-                    {t('inbox.overdueMeta', {
-                      date: formatDate(recurrence.nextExpectedOn, settings.locale),
-                    })}
-                  </span>
-                </div>
-                <Money cents={recurrence.expectedAmountCents} signed />
-                <button
-                  className="button"
-                  data-variant="ghost"
-                  type="button"
-                  onClick={() => void inbox.endRecurrence(recurrence.id)}
-                >
-                  {t('inbox.end')}
-                </button>
-                <button
-                  className="button"
-                  type="button"
-                  onClick={() => void inbox.skipRecurrence(recurrence.id)}
-                >
-                  {t('inbox.skip')}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {inbox.candidates.length > 0 && (
-        <section className="inbox-section" aria-labelledby="inbox-recurrences">
-          <h2 id="inbox-recurrences" className="panel-title">
-            {t('inbox.recurrences')}
-          </h2>
-          <ul className="inbox-list">
-            {inbox.candidates.map((candidate) => (
-              <li key={candidate.key} className="inbox-item">
-                <CalendarClock size={18} strokeWidth={1.75} aria-hidden="true" />
-                <div className="inbox-item-text">
-                  <strong>
-                    {candidate.description}
-                    {candidate.subscription && (
-                      <span className="chip chip-static">{t('inbox.subscription')}</span>
-                    )}
-                  </strong>
-                  <span className="muted">
-                    {candidate.subscription && candidate.transactionIds.length === 1
-                      ? t('inbox.subscriptionMeta', {
-                          cadence: t(`cadence.${candidate.cadence}`),
-                          date: formatDate(candidate.nextExpectedOn, settings.locale),
-                        })
-                      : t('inbox.recurrenceMeta', {
-                          cadence: t(`cadence.${candidate.cadence}`),
-                          count: candidate.transactionIds.length,
-                          date: formatDate(candidate.nextExpectedOn, settings.locale),
-                        })}
-                  </span>
-                </div>
-                <Money cents={candidate.expectedAmountCents} signed />
-                <button
-                  className="button"
-                  data-variant="ghost"
-                  type="button"
-                  onClick={() => void inbox.dismissRecurrence(candidate)}
-                >
-                  {t('inbox.notNow')}
-                </button>
-                <button
-                  className="button"
-                  data-variant="primary"
-                  type="button"
-                  onClick={async () => {
-                    await inbox.trackRecurrence(candidate);
-                    toast({ message: t('inbox.tracked') });
-                  }}
-                >
-                  {t('inbox.track')}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {inbox.proposals.length > 0 && (
-        <section className="inbox-section" aria-labelledby="inbox-proposals">
-          <h2 id="inbox-proposals" className="panel-title">
-            {t('inbox.proposals')}
-          </h2>
-          <ul className="inbox-list">
-            {inbox.proposals.map((proposal) => (
-              <li key={`${proposal.merchantKey}|${proposal.categoryId}`} className="inbox-item">
-                <Sparkles size={18} strokeWidth={1.75} aria-hidden="true" />
-                <div className="inbox-item-text">
-                  <strong>
-                    {t('inbox.proposal', {
-                      category: byId.get(proposal.categoryId)?.name ?? '',
-                      merchant: friendlyDescription(proposal.merchantKey),
-                    })}
-                  </strong>
-                  <span className="muted">
-                    {t('inbox.proposalBody', { count: proposal.corrections })}
-                  </span>
-                </div>
-                <button
-                  className="button"
-                  data-variant="ghost"
-                  type="button"
-                  onClick={() => void inbox.dismissProposal(proposal)}
-                >
-                  {t('inbox.notNow')}
-                </button>
-                <button
-                  className="button"
-                  data-variant="primary"
-                  type="button"
-                  onClick={async () => {
-                    await inbox.acceptProposal(proposal);
-                    toast({ message: t('inbox.ruleCreated') });
-                  }}
-                >
-                  {t('inbox.createRule')}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {inbox.bills.length > 0 && (
-        <section className="inbox-section" aria-labelledby="inbox-bills">
-          <h2 id="inbox-bills" className="panel-title">
-            {t('inbox.bills')}
-          </h2>
-          <ul className="inbox-list">
-            {inbox.bills.map((bill) => (
-              <BillPaymentRow
-                key={bill.transactionId}
-                bill={bill}
-                accountName={(id) => accounts.get(id)?.name ?? ''}
-                locale={settings.locale}
-                onDismiss={() => void inbox.dismissBill(bill.transactionId)}
-                onPay={async (accountId) => {
-                  const counterpartId = await inbox.payBill(bill.transactionId, accountId);
-                  toast({
-                    message: t('inbox.billPaired'),
-                    action: {
-                      label: t('toast.undo'),
-                      run: () => inbox.undoBill(bill.transactionId, counterpartId),
-                    },
-                  });
-                }}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {inbox.uncategorized.length > 0 && (
-        <section className="inbox-section" aria-labelledby="inbox-uncategorized">
-          <h2 id="inbox-uncategorized" className="panel-title">
-            {t('inbox.uncategorized')}
-            <span className="muted"> · {inbox.uncategorized.length}</span>
-          </h2>
-          <ul className="inbox-list">
-            {inbox.uncategorized.map((item) => (
-              <UncategorizedRow
-                key={item.transaction.id}
-                item={item}
-                categories={categories}
-                suggested={item.suggestion ? byId.get(item.suggestion.categoryId) : undefined}
-                locale={settings.locale}
-                onPick={(categoryId) => void inbox.categorize(item.transaction, categoryId)}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
+      <section className="inbox-items" aria-label={t('inbox.items')} ref={listRef}>
+        {!empty && <h1 className="visually-hidden">{t('inbox.title')}</h1>}
+        {queue.groups.map((group) => (
+          <div key={group.id} className="inbox-group" data-group={group.id}>
+            <h2 className="inbox-group-title">
+              <span className="inbox-group-dot" aria-hidden="true" />
+              {t(`inbox.group.${group.id}`)}
+              <span className="money">{group.entries.length}</span>
+            </h2>
+            <ul className="inbox-entries">
+              {group.entries.map((entry) => (
+                <Entry
+                  key={entry.id}
+                  entry={entry}
+                  selected={entry === selected}
+                  onSelect={() => select(entries.indexOf(entry), entries)}
+                  onAct={(action) => void act(entry, action)}
+                />
+              ))}
+            </ul>
+          </div>
+        ))}
+        {empty && <p className="inbox-zero-hint">{t('inbox.zero.hint')}</p>}
+      </section>
     </div>
   );
 }
 
-function BillPaymentRow({
-  bill,
-  accountName,
-  locale,
-  onDismiss,
-  onPay,
+function Entry({
+  entry,
+  selected,
+  onSelect,
+  onAct,
 }: {
-  bill: BillPayment;
-  accountName: (id: string) => string;
-  locale: string;
-  onDismiss: () => void;
-  onPay: (accountId: string) => Promise<void>;
+  entry: InboxEntry;
+  selected: boolean;
+  onSelect: () => void;
+  onAct: (action: InboxAction) => void;
 }) {
   const { t } = useSettings();
-  const [target, setTarget] = useState(bill.targetAccountIds[0] ?? '');
-  const toCard = bill.amountCents < 0;
+  const pick = entry.pick;
   return (
-    <li className="inbox-item">
-      <CreditCard size={18} strokeWidth={1.75} aria-hidden="true" />
-      <div className="inbox-item-text">
-        <strong>{bill.description}</strong>
-        <span className="muted">
-          {t('inbox.billMeta', {
-            account: accountName(bill.accountId),
-            date: formatDate(bill.occurredOn, locale),
-          })}
-        </span>
+    <li
+      className="inbox-entry"
+      data-entry={entry.id}
+      data-selected={selected || undefined}
+      aria-current={selected || undefined}
+      onPointerDown={onSelect}
+      onFocus={onSelect}
+    >
+      <div className="inbox-entry-text">
+        <p className="inbox-entry-head">
+          <strong>{entry.title}</strong>
+          {entry.amountCents !== null && (
+            <span className="inbox-entry-amount">
+              {entry.approximate && '≈ '}
+              <Money cents={entry.amountCents} signed />
+            </span>
+          )}
+          {entry.amountText && <span className="inbox-entry-amount money">{entry.amountText}</span>}
+        </p>
+        <p className="inbox-entry-sub">{entry.sub}</p>
       </div>
-      <Money cents={bill.amountCents} signed />
-      {bill.targetAccountIds.length > 1 ? (
-        <select
-          className="input"
-          aria-label={t(toCard ? 'inbox.billCard' : 'inbox.billSource')}
-          value={target}
-          onChange={(event) => setTarget(event.target.value)}
-        >
-          {bill.targetAccountIds.map((id) => (
-            <option key={id} value={id}>
-              {accountName(id)}
-            </option>
-          ))}
-        </select>
-      ) : null}
-      <button className="button" data-variant="ghost" type="button" onClick={onDismiss}>
-        {t('inbox.notBill')}
-      </button>
-      <button
-        className="button"
-        data-variant="primary"
-        type="button"
-        onClick={() => void onPay(target)}
-      >
-        {t(toCard ? 'inbox.payCard' : 'inbox.paidFrom', { account: accountName(target) })}
-      </button>
-    </li>
-  );
-}
-
-function UncategorizedRow({
-  item,
-  categories,
-  suggested,
-  locale,
-  onPick,
-}: {
-  item: UncategorizedItem;
-  categories: CategoryView[];
-  suggested: CategoryView | undefined;
-  locale: string;
-  onPick: (categoryId: string) => void;
-}) {
-  const { t } = useSettings();
-  const { transaction } = item;
-  const kind = transaction.amountCents < 0 ? 'expense' : 'income';
-  return (
-    <li className="inbox-item inbox-tx">
-      <span className="tx-date">{formatDate(transaction.occurredOn, locale)}</span>
-      <strong className="inbox-item-text">{transaction.description}</strong>
-      <Money cents={transaction.amountCents} signed />
-      {suggested && (
-        <button className="chip" type="button" onClick={() => onPick(suggested.id)}>
-          <span className="category-dot" style={{ background: suggested.color }} />
-          {t('inbox.useSuggestion', { category: suggested.name })}
-        </button>
-      )}
-      <select
-        className="input"
-        value=""
-        aria-label={t('inbox.chooseCategory', { description: transaction.description })}
-        onChange={(event) => event.target.value && onPick(event.target.value)}
-      >
-        <option value="">{t('category.none')}</option>
-        {categories
-          .filter((category) => category.kind === kind)
-          .map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-      </select>
+      <div className="inbox-entry-actions">
+        {entry.actions.map((action, index) => (
+          <button
+            key={action.label}
+            className="inbox-action"
+            data-tone={action.tone}
+            type="button"
+            onClick={() => onAct(action)}
+          >
+            {selected && (
+              <span className="inbox-action-key" aria-hidden="true">
+                {index + 1}
+              </span>
+            )}
+            {action.color && <span className="category-dot" style={{ background: action.color }} />}
+            {action.label}
+          </button>
+        ))}
+        {pick && (
+          <select
+            className="inbox-action inbox-pick"
+            data-tone="ghost"
+            value=""
+            aria-label={t('inbox.chooseCategory', { description: entry.title })}
+            onChange={(event) => {
+              const category = pick.categories.find((item) => item.id === event.target.value);
+              if (category) {
+                onAct({
+                  label: category.name,
+                  tone: 'chip',
+                  done: t('inbox.done.categorized', {
+                    description: entry.title,
+                    category: category.name,
+                  }),
+                  run: () => pick.run(category.id),
+                });
+              }
+            }}
+          >
+            <option value="">{t('inbox.other')}</option>
+            {pick.categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
     </li>
   );
 }
