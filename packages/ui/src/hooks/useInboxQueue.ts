@@ -1,0 +1,363 @@
+import { friendlyDescription, merchantKey, reviewMinutes, type DateRange } from '@lume/core';
+import type { Recurrence, Transaction } from '@lume/db';
+import { useMemo } from 'react';
+import { useAccountLookup, useCategoryLookup, useTransactions, type CategoryView } from './data';
+import { useInbox } from './useInbox';
+import { usePendingMonthClose } from './useMonthClose';
+import type { Undo } from './useRecurrenceMonth';
+import { useSettings } from './settings';
+import { useStore } from './store';
+
+export const inboxGroups = [
+  'imports',
+  'uncategorized',
+  'recurrences',
+  'transfers',
+  'suggestions',
+] as const;
+
+export type InboxGroupId = (typeof inboxGroups)[number];
+
+export type InboxAction = {
+  label: string;
+  tone: 'primary' | 'chip' | 'ghost';
+  color?: string;
+  done?: string;
+  run: () => Promise<Undo | null>;
+};
+
+export type InboxEntry = {
+  id: string;
+  group: InboxGroupId;
+  title: string;
+  amountCents: number | null;
+  approximate?: boolean;
+  amountText?: string;
+  sub: string;
+  actions: InboxAction[];
+  pick?: { categories: CategoryView[]; run: (categoryId: string) => Promise<Undo | null> };
+};
+
+type Options = {
+  formatDate: (isoDate: string) => string;
+  formatMonth: (isoDate: string) => string;
+  onReview: (batchId: string) => void;
+  onCloseMonth: (range: DateRange) => void;
+};
+
+const chipCategories = 2;
+const billTargets = 3;
+
+function opened(open: () => void) {
+  return async () => {
+    open();
+    return null;
+  };
+}
+
+export function useInboxQueue({ formatDate, formatMonth, onReview, onCloseMonth }: Options) {
+  const { t } = useSettings();
+  const store = useStore();
+  const inbox = useInbox();
+  const pendingMonth = usePendingMonthClose();
+  const accounts = useAccountLookup();
+  const { categories, byId } = useCategoryLookup();
+  const { data: transactions = [] } = useTransactions();
+
+  const usage = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const transaction of transactions) {
+      if (transaction.categoryId) {
+        counts.set(transaction.categoryId, (counts.get(transaction.categoryId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [transactions]);
+
+  const entries = useMemo(() => {
+    const accountName = (id: string) => accounts.get(id)?.name ?? '';
+    const list: InboxEntry[] = [];
+
+    const categorize = (transaction: Transaction) => async (categoryId: string) => {
+      const key = transaction.merchantKey ?? merchantKey(transaction.description);
+      await inbox.categorize(transaction, categoryId);
+      return async () => {
+        await store.transactions.update(transaction.id, { categoryId: null });
+        await store.rules.forget(key, categoryId);
+      };
+    };
+
+    const restoring = (recurrence: Recurrence, change: () => Promise<void>) => async () => {
+      await change();
+      return () => store.recurrences.restore(recurrence);
+    };
+
+    for (const batch of inbox.batches) {
+      list.push({
+        id: `batch:${batch.id}`,
+        group: 'imports',
+        title: batch.fileName,
+        amountCents: null,
+        amountText: t('inbox.rows', { count: batch.rowCount }),
+        sub: t('inbox.batchMeta', {
+          account: accountName(batch.accountId),
+          date: formatDate(batch.createdAt.slice(0, 10)),
+        }),
+        actions: [
+          { label: t('inbox.reviewNow'), tone: 'primary', run: opened(() => onReview(batch.id)) },
+          {
+            label: t('inbox.discard'),
+            tone: 'ghost',
+            done: t('inbox.done.discarded'),
+            run: async () => {
+              await inbox.discardBatch(batch.id);
+              return null;
+            },
+          },
+        ],
+      });
+    }
+
+    for (const { transaction, suggestion } of inbox.uncategorized) {
+      const kind = transaction.amountCents < 0 ? 'expense' : 'income';
+      const choices = categories.filter((category) => category.kind === kind);
+      const suggested = suggestion ? byId.get(suggestion.categoryId) : undefined;
+      const popular = choices
+        .filter((category) => category.id !== suggested?.id)
+        .sort((a, b) => (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0))
+        .slice(0, suggested ? chipCategories : chipCategories + 1);
+      const run = categorize(transaction);
+      list.push({
+        id: `tx:${transaction.id}`,
+        group: 'uncategorized',
+        title: transaction.description,
+        amountCents: transaction.amountCents,
+        sub: `${formatDate(transaction.occurredOn)} · ${accountName(transaction.accountId)}`,
+        actions: [...(suggested ? [suggested] : []), ...popular].map((category) => ({
+          label: category.name,
+          tone: 'chip' as const,
+          color: category.color,
+          done: t('inbox.done.categorized', {
+            description: transaction.description,
+            category: category.name,
+          }),
+          run: () => run(category.id),
+        })),
+        pick: { categories: choices, run },
+      });
+    }
+
+    for (const recurrence of inbox.overdue) {
+      list.push({
+        id: `overdue:${recurrence.id}`,
+        group: 'recurrences',
+        title: recurrence.description,
+        amountCents: recurrence.expectedAmountCents,
+        approximate: true,
+        sub: t('inbox.overdueMeta', { date: formatDate(recurrence.nextExpectedOn) }),
+        actions: [
+          {
+            label: t('inbox.paidElsewhere'),
+            tone: 'ghost',
+            done: t('inbox.done.skipped', { name: recurrence.description }),
+            run: restoring(recurrence, () => inbox.skipRecurrence(recurrence.id)),
+          },
+          {
+            label: t('inbox.stopWaiting'),
+            tone: 'ghost',
+            done: t('inbox.done.ended', { name: recurrence.description }),
+            run: restoring(recurrence, () => inbox.endRecurrence(recurrence.id)),
+          },
+        ],
+      });
+    }
+
+    for (const pair of inbox.transfers) {
+      list.push({
+        id: `transfer:${pair.outgoingId}|${pair.incomingId}`,
+        group: 'transfers',
+        title: `${pair.outgoing.description} · ${pair.incoming.description}`,
+        amountCents: pair.amountCents,
+        sub: t('inbox.transferMeta', {
+          from: accountName(pair.outgoing.accountId),
+          to: accountName(pair.incoming.accountId),
+          date: formatDate(pair.outgoing.occurredOn),
+        }),
+        actions: [
+          {
+            label: t('inbox.pair'),
+            tone: 'primary',
+            done: t('inbox.paired'),
+            run: async () => {
+              await inbox.pairTransfer(pair);
+              return () => store.transfers.unpair(pair.outgoingId);
+            },
+          },
+          {
+            label: t('inbox.notTransfer'),
+            tone: 'ghost',
+            done: t('inbox.done.dismissed'),
+            run: async () => {
+              await inbox.dismissTransfer(pair);
+              return () => store.transfers.undismiss(pair);
+            },
+          },
+        ],
+      });
+    }
+
+    for (const bill of inbox.bills) {
+      const toCard = bill.amountCents < 0;
+      list.push({
+        id: `bill:${bill.transactionId}`,
+        group: 'transfers',
+        title: bill.description,
+        amountCents: bill.amountCents,
+        sub: t('inbox.billMeta', {
+          account: accountName(bill.accountId),
+          date: formatDate(bill.occurredOn),
+        }),
+        actions: [
+          ...bill.targetAccountIds.slice(0, billTargets - 1).map((accountId) => ({
+            label: t(toCard ? 'inbox.payCard' : 'inbox.paidFrom', {
+              account: accountName(accountId),
+            }),
+            tone: 'chip' as const,
+            done: t('inbox.billPaired'),
+            run: async () => {
+              const counterpartId = await inbox.payBill(bill.transactionId, accountId);
+              return () => inbox.undoBill(bill.transactionId, counterpartId);
+            },
+          })),
+          {
+            label: t('inbox.notBill'),
+            tone: 'ghost',
+            done: t('inbox.done.dismissed'),
+            run: async () => {
+              await inbox.dismissBill(bill.transactionId);
+              return null;
+            },
+          },
+        ],
+      });
+    }
+
+    if (pendingMonth) {
+      list.push({
+        id: `close:${pendingMonth.start}`,
+        group: 'suggestions',
+        title: t('inbox.monthClose', { month: formatMonth(pendingMonth.start) }),
+        amountCents: null,
+        sub: t('inbox.monthCloseMeta'),
+        actions: [
+          {
+            label: t('inbox.monthCloseOpen'),
+            tone: 'primary',
+            run: opened(() => onCloseMonth(pendingMonth)),
+          },
+        ],
+      });
+    }
+
+    for (const proposal of inbox.proposals) {
+      const category = byId.get(proposal.categoryId)?.name ?? '';
+      list.push({
+        id: `proposal:${proposal.merchantKey}|${proposal.categoryId}`,
+        group: 'suggestions',
+        title: t('inbox.proposal', {
+          category,
+          merchant: friendlyDescription(proposal.merchantKey),
+        }),
+        amountCents: null,
+        sub: t('inbox.proposalBody', { count: proposal.corrections }),
+        actions: [
+          {
+            label: t('inbox.createRule'),
+            tone: 'primary',
+            done: t('inbox.ruleCreated'),
+            run: async () => {
+              const ruleId = await inbox.acceptProposal(proposal);
+              return () => store.rules.remove(ruleId);
+            },
+          },
+          {
+            label: t('inbox.notNow'),
+            tone: 'ghost',
+            done: t('inbox.done.dismissed'),
+            run: async () => {
+              await inbox.dismissProposal(proposal);
+              return null;
+            },
+          },
+        ],
+      });
+    }
+
+    for (const candidate of inbox.candidates) {
+      const meta = {
+        cadence: t(`cadence.${candidate.cadence}`),
+        count: candidate.transactionIds.length,
+        date: formatDate(candidate.nextExpectedOn),
+      };
+      list.push({
+        id: `candidate:${candidate.key}`,
+        group: 'suggestions',
+        title: t(candidate.subscription ? 'inbox.looksSubscription' : 'inbox.looksRecurring', {
+          name: candidate.description,
+        }),
+        amountCents: candidate.expectedAmountCents,
+        sub:
+          candidate.subscription && candidate.transactionIds.length === 1
+            ? t('inbox.subscriptionMeta', meta)
+            : t('inbox.recurrenceMeta', meta),
+        actions: [
+          {
+            label: t('inbox.track'),
+            tone: 'primary',
+            done: t('inbox.tracked'),
+            run: async () => {
+              await inbox.trackRecurrence(candidate);
+              return null;
+            },
+          },
+          {
+            label: t('inbox.notIt'),
+            tone: 'ghost',
+            done: t('inbox.done.dismissed'),
+            run: async () => {
+              await inbox.dismissRecurrence(candidate);
+              return null;
+            },
+          },
+        ],
+      });
+    }
+
+    return list;
+  }, [
+    accounts,
+    byId,
+    categories,
+    formatDate,
+    formatMonth,
+    inbox,
+    onCloseMonth,
+    onReview,
+    pendingMonth,
+    store,
+    t,
+    usage,
+  ]);
+
+  const batchRows = inbox.batches.reduce((total, batch) => total + batch.rowCount, 0);
+
+  return {
+    loading: inbox.loading,
+    error: inbox.error,
+    entries,
+    groups: inboxGroups
+      .map((id) => ({ id, entries: entries.filter((entry) => entry.group === id) }))
+      .filter((group) => group.entries.length > 0),
+    minutes: reviewMinutes(entries.length - inbox.batches.length + batchRows),
+  };
+}
