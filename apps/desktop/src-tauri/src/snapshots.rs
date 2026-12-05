@@ -1,21 +1,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager, State};
+use tauri::State;
 
-use crate::database::UNAVAILABLE;
+use crate::database::Database;
 use crate::vault::{SecretKey, is_sealed, seal, unseal};
 
 const INDEX_FILE: &str = "timeline.json";
-
-pub struct SnapshotKey(pub Option<SecretKey>);
-
-impl SnapshotKey {
-    fn get(&self) -> Result<&SecretKey, String> {
-        self.0
-            .as_ref()
-            .ok_or_else(|| format!("{UNAVAILABLE}: no snapshot key"))
-    }
-}
 
 fn is_snapshot_name(name: &str) -> bool {
     let shaped = name == INDEX_FILE || (name.starts_with("snapshot-") && name.ends_with(".json"));
@@ -84,40 +74,38 @@ fn remove(dir: &Path, name: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn snapshots_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_data_dir()
-        .map(|dir| dir.join("backups"))
-        .map_err(|e| e.to_string())
-}
-
 #[tauri::command]
 pub fn snapshot_read(
-    app: AppHandle,
-    key: State<'_, SnapshotKey>,
+    database: State<'_, Database>,
     name: String,
 ) -> Result<Option<String>, String> {
-    read(&snapshots_dir(&app)?, key.get()?, &name)
+    database.with_session(|session| read(&session.backups_dir(), session.snapshot_key(), &name))
 }
 
 #[tauri::command]
 pub fn snapshot_write(
-    app: AppHandle,
-    key: State<'_, SnapshotKey>,
+    database: State<'_, Database>,
     name: String,
     contents: String,
 ) -> Result<(), String> {
-    write(&snapshots_dir(&app)?, key.get()?, &name, &contents)
+    database.with_session(|session| {
+        write(
+            &session.backups_dir(),
+            session.snapshot_key(),
+            &name,
+            &contents,
+        )
+    })
 }
 
 #[tauri::command]
-pub fn snapshot_remove(app: AppHandle, name: String) -> Result<(), String> {
-    remove(&snapshots_dir(&app)?, &name)
+pub fn snapshot_remove(database: State<'_, Database>, name: String) -> Result<(), String> {
+    database.with_session(|session| remove(&session.backups_dir(), &name))
 }
 
 #[tauri::command]
-pub fn snapshot_folder(app: AppHandle) -> Result<String, String> {
-    snapshots_dir(&app).map(|dir| dir.to_string_lossy().into_owned())
+pub fn snapshot_folder(database: State<'_, Database>) -> Result<String, String> {
+    database.with_session(|session| Ok(session.backups_dir().to_string_lossy().into_owned()))
 }
 
 #[cfg(test)]

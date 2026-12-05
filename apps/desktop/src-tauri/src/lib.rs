@@ -1,5 +1,6 @@
 mod database;
 mod exports;
+mod profiles;
 mod snapshots;
 mod vault;
 
@@ -11,22 +12,11 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
-            let dir = app.path().app_data_dir()?;
-            match vault::load_keys() {
-                Ok(keys) => {
-                    let database = database::Database::open(&dir, &keys.database)
-                        .unwrap_or_else(database::Database::unavailable);
-                    snapshots::seal_plain_snapshots(&dir.join("backups"), &keys.snapshots)?;
-                    app.manage(database);
-                    app.manage(snapshots::SnapshotKey(Some(keys.snapshots)));
-                }
-                Err(reason) => {
-                    app.manage(database::Database::unavailable(format!(
-                        "the system vault did not give the keys: {reason}"
-                    )));
-                    app.manage(snapshots::SnapshotKey(None));
-                }
-            }
+            let root = app.path().app_data_dir()?;
+            let profiles = profiles::Profiles::load(&root);
+            let database = database::Database::new(&profiles.active_dir(), profiles.open_active());
+            app.manage(database);
+            app.manage(profiles);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -40,7 +30,11 @@ pub fn run() {
             snapshots::snapshot_read,
             snapshots::snapshot_write,
             snapshots::snapshot_remove,
-            snapshots::snapshot_folder
+            snapshots::snapshot_folder,
+            profiles::profiles_list,
+            profiles::profile_create,
+            profiles::profile_update,
+            profiles::profile_switch
         ])
         .run(tauri::generate_context!())
         .expect("error while running Lume");

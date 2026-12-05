@@ -15,10 +15,17 @@ pub struct Keys {
     pub snapshots: SecretKey,
 }
 
-pub fn load_keys() -> Result<Keys, String> {
+pub fn load_keys(profile: &str, is_main: bool) -> Result<Keys, String> {
+    let name = |base: &str| {
+        if is_main {
+            base.to_string()
+        } else {
+            format!("{base}:{profile}")
+        }
+    };
     Ok(Keys {
-        database: stored_key(SERVICE, DATABASE_KEY)?,
-        snapshots: stored_key(SERVICE, SNAPSHOT_KEY)?,
+        database: stored_key(SERVICE, &name(DATABASE_KEY))?,
+        snapshots: stored_key(SERVICE, &name(SNAPSHOT_KEY))?,
     })
 }
 
