@@ -16,6 +16,7 @@ import {
   Rules,
   Transfers,
   Backup,
+  Sync,
   TransactionDetail,
   SearchScreen,
   Transactions,
@@ -245,6 +246,7 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
         {screen === 'rules' && <Rules onBack={() => setScreen('home')} />}
         {screen === 'transfers' && <Transfers onBack={() => setScreen('transactions')} />}
         {screen === 'backup' && <Backup onBack={() => setScreen('settings')} />}
+        {screen === 'sync' && <Sync onBack={() => setScreen('settings')} />}
         {screen === 'search' && (
           <SearchScreen
             key={searchQuery ?? ''}
@@ -273,6 +275,7 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
             onOpenTags={() => setScreen('tags')}
             onOpenRules={() => setScreen('rules')}
             onOpenBackup={() => setScreen('backup')}
+            onOpenSync={() => setScreen('sync')}
           />
         )}
       </main>

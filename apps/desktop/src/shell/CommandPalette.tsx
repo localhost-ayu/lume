@@ -32,6 +32,7 @@ import {
   Inbox,
   List,
   Plus,
+  RefreshCw,
   Repeat,
   Rows3,
   Search,
@@ -312,6 +313,7 @@ function PaletteBody({
       place('tags', Tag, t('palette.place.tags'), t('command.goTags')),
       place('transfers', ArrowLeftRight, t('palette.place.transfers'), t('command.goTransfers')),
       place('backup', Archive, t('palette.place.backup'), t('command.goBackup')),
+      place('sync', RefreshCw, t('palette.place.sync'), t('command.goSync')),
       place('profile', User, t('palette.place.profile'), t('command.goProfile')),
       place('settings', Settings, t('nav.settings'), t('command.goSettings')),
       ...presets.map((preset): Command => ({

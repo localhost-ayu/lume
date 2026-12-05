@@ -48,6 +48,7 @@ type Props = {
   onOpenTags: () => void;
   onOpenRules: () => void;
   onOpenBackup: () => void;
+  onOpenSync: () => void;
   onOpenRecurrences: () => void;
   onOpenProfile: () => void;
 };
@@ -355,6 +356,7 @@ function OrganizeSection({
   onOpenTags,
   onOpenRules,
   onOpenBackup,
+  onOpenSync,
   onOpenRecurrences,
   onOpenProfile,
 }: Omit<Props, 'onBack'>) {
@@ -406,6 +408,11 @@ function OrganizeSection({
             : t('settings.organize.noBackup')
         }
         onClick={onOpenBackup}
+      />
+      <LinkRow
+        label={t('settings.organize.sync')}
+        hint={t('settings.organize.syncHint')}
+        onClick={onOpenSync}
       />
       <details className="settings-more">
         <summary>{t('settings.organize.more')}</summary>

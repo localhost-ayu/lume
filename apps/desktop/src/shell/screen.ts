@@ -14,7 +14,8 @@ export type Screen =
   | 'detail'
   | 'search'
   | 'reports'
-  | 'profile';
+  | 'profile'
+  | 'sync';
 
 export type MonthNavigation = {
   range: { start: string; end: string };
