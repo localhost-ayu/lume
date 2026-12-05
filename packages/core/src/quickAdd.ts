@@ -3,15 +3,25 @@ import { addDays, isValidIsoDate, type IsoDate } from './dates';
 import { parseMoney, type Cents } from './money';
 import { normalizeText } from './text';
 
-export type QuickAddResult =
+export type QuickAddTokenKind = 'amount' | 'date' | 'account' | 'tag' | 'text' | 'space';
+
+export type QuickAddToken = { text: string; kind: QuickAddTokenKind };
+
+export type QuickAddAccount = { id: string; name: string };
+
+export type QuickAddResult = { tokens: QuickAddToken[] } & (
   | {
       ok: true;
       amountCents: Cents;
       kind: Exclude<CategoryKind, 'transfer'>;
       description: string;
       occurredOn: IsoDate;
+      dateWritten: boolean;
+      accountId: string | null;
+      tags: string[];
     }
-  | { ok: false; reason: 'empty' | 'missing-amount' };
+  | { ok: false; reason: 'empty' | 'missing-amount' }
+);
 
 const relativeDays: Record<string, number> = {
   hoje: 0,
@@ -20,6 +30,10 @@ const relativeDays: Record<string, number> = {
   yesterday: -1,
   anteontem: -2,
 };
+
+const incomeWords = new Set(['recebi', 'reembolso', 'salario', 'freela', 'received', 'refund']);
+const silentWords = new Set(['recebi', 'received']);
+const accountWordMinimum = 3;
 
 function parseDayMonth(token: string, today: IsoDate): IsoDate | null {
   const match = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(token);
@@ -44,58 +58,110 @@ function parseDateToken(token: string, today: IsoDate): IsoDate | null {
   return parseDayMonth(token, today);
 }
 
-function parseAmountToken(token: string): { cents: Cents; income: boolean } | null {
-  const sign = token[0];
-  const income = sign === '+';
-  const unsigned = sign === '+' || sign === '-' ? token.slice(1) : token;
+function parseAmountToken(token: string): { cents: Cents; sign: '+' | '-' | '' } | null {
+  const first = token[0];
+  const sign = first === '+' || first === '-' ? first : '';
+  const unsigned = sign ? token.slice(1) : token;
   const cents = parseMoney(unsigned.replace(/^R\$/i, ''));
-  return cents === null || cents === 0 ? null : { cents, income };
+  return cents === null || cents === 0 ? null : { cents, sign };
 }
 
-export function parseQuickAdd(input: string, today: IsoDate): QuickAddResult {
-  const tokens = input.trim().split(/\s+/).filter(Boolean);
-  if (tokens.length === 0) {
-    return { ok: false, reason: 'empty' };
+function accountMatcher(accounts: readonly QuickAddAccount[]) {
+  const byWord = new Map<string, string | null>();
+  for (const account of accounts) {
+    const name = normalizeText(account.name);
+    byWord.set(name, account.id);
+    const first = name.split(' ')[0] ?? '';
+    if (first.length >= accountWordMinimum && first !== name) {
+      byWord.set(first, byWord.has(first) ? null : account.id);
+    }
+  }
+  return (token: string) => byWord.get(normalizeText(token)) ?? null;
+}
+
+export function parseQuickAdd(
+  input: string,
+  today: IsoDate,
+  accounts: readonly QuickAddAccount[] = [],
+): QuickAddResult {
+  const tokens: QuickAddToken[] = input
+    .split(/(\s+)/)
+    .filter(Boolean)
+    .map((text) => ({ text, kind: /^\s+$/.test(text) ? 'space' : 'text' }));
+  const words = tokens.filter((token) => token.kind !== 'space');
+  if (words.length === 0) {
+    return { ok: false, reason: 'empty', tokens };
   }
 
-  let amount: { cents: Cents; income: boolean } | null = null;
+  const findAccount = accountMatcher(accounts);
+  let amount: { cents: Cents; sign: '+' | '-' | '' } | null = null;
   let occurredOn: IsoDate | null = null;
+  let accountId: string | null = null;
+  let incomeWord = false;
+  const tags: string[] = [];
   const descriptionTokens: string[] = [];
 
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i] ?? '';
-    const withCurrency = /^R\$$/i.test(token) && tokens[i + 1] ? `R$${tokens[i + 1]}` : null;
-    if (!amount && withCurrency) {
-      amount = parseAmountToken(withCurrency);
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i]!;
+    const next = words[i + 1];
+    if (!amount && /^R\$$/i.test(word.text) && next) {
+      amount = parseAmountToken(`R$${next.text}`);
       if (amount) {
+        word.kind = 'amount';
+        next.kind = 'amount';
         i++;
         continue;
       }
     }
     if (!amount) {
-      amount = parseAmountToken(token);
+      amount = parseAmountToken(word.text);
       if (amount) {
+        word.kind = 'amount';
         continue;
       }
     }
     if (!occurredOn) {
-      occurredOn = parseDateToken(token, today);
+      occurredOn = parseDateToken(word.text, today);
       if (occurredOn) {
+        word.kind = 'date';
         continue;
       }
     }
-    descriptionTokens.push(token);
+    if (word.text.length > 1 && word.text.startsWith('#')) {
+      word.kind = 'tag';
+      tags.push(word.text.slice(1));
+      continue;
+    }
+    if (!accountId) {
+      accountId = findAccount(word.text);
+      if (accountId) {
+        word.kind = 'account';
+        continue;
+      }
+    }
+    const normalized = normalizeText(word.text);
+    if (incomeWords.has(normalized)) {
+      incomeWord = true;
+    }
+    if (!silentWords.has(normalized)) {
+      descriptionTokens.push(word.text);
+    }
   }
 
   if (!amount) {
-    return { ok: false, reason: 'missing-amount' };
+    return { ok: false, reason: 'missing-amount', tokens };
   }
 
+  const income = amount.sign === '+' || (amount.sign === '' && incomeWord);
   return {
     ok: true,
-    amountCents: amount.income ? amount.cents : -amount.cents,
-    kind: amount.income ? 'income' : 'expense',
+    tokens,
+    amountCents: income ? amount.cents : -amount.cents,
+    kind: income ? 'income' : 'expense',
     description: descriptionTokens.join(' '),
     occurredOn: occurredOn ?? today,
+    dateWritten: occurredOn !== null,
+    accountId,
+    tags,
   };
 }
