@@ -20,6 +20,7 @@ export * from './components/MonthRiver';
 export * from './hooks/importReview';
 export * from './hooks/useImportReview';
 export * from './hooks/useInbox';
+export * from './hooks/useInboxQueue';
 export * from './hooks/useAccountsOverview';
 export * from './hooks/useTagStories';
 export * from './hooks/useCategoryRules';

@@ -188,7 +188,12 @@ export function Shell() {
           />
         )}
         {screen === 'inbox' && (
-          <Inbox onReview={openReview} onImport={openImport} onCloseMonth={openMonthClose} />
+          <Inbox
+            onReview={openReview}
+            onImport={openImport}
+            onCloseMonth={openMonthClose}
+            onHome={() => setScreen('home')}
+          />
         )}
         {screen === 'close' && closeRange && (
           <MonthClose

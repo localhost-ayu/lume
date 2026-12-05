@@ -158,6 +158,12 @@ export function rulesRepository(deps: RepositoryDeps) {
       }
     },
 
+    async forget(merchantKey: string, categoryId: string): Promise<void> {
+      if (merchantKey) {
+        await write(merchantMemoryStatements(merchantKey, categoryId, -1, context));
+      }
+    },
+
     async memory(): Promise<MerchantMemoryEntry[]> {
       const rows = await driver.select<{
         merchant_key: string;

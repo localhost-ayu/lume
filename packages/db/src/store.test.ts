@@ -293,3 +293,15 @@ describe('subscribe', () => {
     expect(calls).toBe(1);
   });
 });
+
+describe('merchant memory', () => {
+  it('forgets one use of a category and drops the entry at zero', async () => {
+    const categoryId = createUlid(1);
+    await store.rules.remember('padaria', categoryId);
+    await store.rules.remember('padaria', categoryId);
+    await store.rules.forget('padaria', categoryId);
+    expect((await store.rules.memory()).map((entry) => entry.count)).toEqual([1]);
+    await store.rules.forget('padaria', categoryId);
+    expect(await store.rules.memory()).toEqual([]);
+  });
+});
