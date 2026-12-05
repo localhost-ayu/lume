@@ -928,6 +928,7 @@ export const ptBR = {
   'home.inbox.overdueMeta': 'esperada no dia {day}, em torno de {amount}',
   'home.inbox.candidate': 'Nova recorrência?',
   'home.inbox.candidateMeta': '{name}, {count} vezes seguidas, {amount}',
+  'home.inbox.subscriptionMeta': '{name}, assinatura conhecida, {amount}',
   'home.inbox.transfers': '{count} transferências entre suas contas',
   'home.inbox.transfersMeta': 'confirme o par de cada uma',
   'home.inbox.bills': '{count} pagamentos de fatura',

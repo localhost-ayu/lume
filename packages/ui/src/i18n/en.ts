@@ -929,6 +929,7 @@ export const en: Record<MessageKey, string> = {
   'home.inbox.overdueMeta': 'expected on the {day}, around {amount}',
   'home.inbox.candidate': 'New recurrence?',
   'home.inbox.candidateMeta': '{name}, {count} times in a row, {amount}',
+  'home.inbox.subscriptionMeta': '{name}, known subscription, {amount}',
   'home.inbox.transfers': '{count} transfers between your accounts',
   'home.inbox.transfersMeta': 'confirm each pair',
   'home.inbox.bills': '{count} card bill payments',
