@@ -63,13 +63,14 @@ export function App() {
 function Root() {
   const { settings } = useSettings();
   const [unlocked, setUnlocked] = useState(() => !settings.pinLock);
+  const [firstReview, setFirstReview] = useState<string | null>(null);
   if (!settings.onboardedAt) {
-    return <Onboarding />;
+    return <Onboarding onFinish={setFirstReview} />;
   }
   if (settings.pinLock && !unlocked) {
     return <LockScreen lock={settings.pinLock} onUnlock={() => setUnlocked(true)} />;
   }
-  return <Shell />;
+  return <Shell firstReview={firstReview} />;
 }
 
 function BootMessage({ text }: { text: string }) {

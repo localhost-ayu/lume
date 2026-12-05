@@ -6,8 +6,9 @@ const fixture = (name: string) =>
 
 async function finishOnboarding(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Continuar' }).click();
-  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Gostei deste' }).click();
+  await page.getByRole('button', { name: 'Criar conta' }).click();
+  await page.getByRole('button', { name: 'Pular e adicionar à mão' }).click();
   await page.getByRole('button', { name: 'Abrir o Lume' }).click();
   await expect(page.getByRole('navigation', { name: 'Navegação principal' })).toBeVisible();
 }
@@ -84,4 +85,17 @@ test('marks lines of a file imported twice as duplicates', async ({ page }) => {
   await expect(page.getByText('Nada novo neste arquivo')).toBeVisible();
   await expect(page.getByText('3 duplicadas')).toBeVisible();
   await expect(page.getByRole('button', { name: /Confirmar \d+ transações/ })).toBeDisabled();
+});
+
+test('imports a statement during onboarding and opens its review', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Gostei deste' }).click();
+  await page.getByRole('button', { name: 'Criar conta' }).click();
+  await page.locator('input[type="file"]').setInputFiles(fixture('nubank-account.csv'));
+  await expect(page.getByRole('status').filter({ hasText: 'já com categoria' })).toContainText(
+    'Nubank — Conta (CSV)',
+  );
+  await page.getByRole('button', { name: /Continuar/ }).click();
+  await page.getByRole('button', { name: 'Começar a revisão' }).click();
+  await expect(page.getByRole('heading', { name: 'Revise antes de virar dado' })).toBeVisible();
 });
