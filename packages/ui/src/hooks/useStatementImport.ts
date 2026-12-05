@@ -39,12 +39,20 @@ export type PrepareResult =
 
 export const customFormatsKey = 'import.customFormats';
 
+export function fixableLines(result: ParseResult): number[] {
+  return result.issues.flatMap((issue) => (issue.fix ? [issue.line] : []));
+}
+
 export function applyIssueFixes(result: ParseResult, fixedLines: ReadonlySet<number>): ParseResult {
   const fixes = result.issues.flatMap((issue) =>
     issue.fix && fixedLines.has(issue.line) ? [issue.fix] : [],
   );
+  const replaced = new Set(fixes.map((fix) => fix.line));
   return {
-    transactions: [...result.transactions, ...fixes].sort((a, b) => a.line - b.line),
+    transactions: [
+      ...result.transactions.filter((transaction) => !replaced.has(transaction.line)),
+      ...fixes,
+    ].sort((a, b) => a.line - b.line),
     issues: result.issues.filter((issue) => !(issue.fix && fixedLines.has(issue.line))),
   };
 }
@@ -122,7 +130,7 @@ export function useStatementImport() {
         fileName: prepared.fileName,
         fileHash: prepared.fileHash,
         lines: prepared.result.transactions,
-        issues: prepared.result.issues,
+        issues: prepared.result.issues.filter((issue) => issue.reason !== 'broken-text'),
       });
       await store.settings.set(lastAccountKey(prepared.parser.id), accountId);
       return batchId;
