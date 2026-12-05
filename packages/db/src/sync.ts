@@ -18,9 +18,22 @@ export type SyncedEntity =
   | 'tags'
   | 'transaction_tags';
 
+export const syncedEntities: readonly SyncedEntity[] = [
+  'accounts',
+  'categories',
+  'recurrences',
+  'transactions',
+  'transaction_splits',
+  'custom_fields',
+  'custom_field_values',
+  'tags',
+  'transaction_tags',
+  'category_rules',
+];
+
 type Values = Record<string, SqlValue>;
 
-function changeStatement(
+export function changeStatement(
   entity: string,
   entityId: string,
   op: 'insert' | 'update' | 'delete',

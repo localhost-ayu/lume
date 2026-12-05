@@ -255,6 +255,17 @@ export const migrations: readonly Migration[] = [
     name: 'import row account',
     statements: [`ALTER TABLE import_rows ADD COLUMN final_account_id TEXT NULL`],
   },
+  {
+    version: 13,
+    name: 'sync peers',
+    statements: [
+      `CREATE TABLE sync_peers (
+        device_id TEXT PRIMARY KEY,
+        last_seq INTEGER NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+    ],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (

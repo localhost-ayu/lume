@@ -35,6 +35,7 @@ export * from './hooks/useSearch';
 export * from './hooks/useRecurrenceMonth';
 export * from './hooks/useStatementImport';
 export * from './hooks/useDataExport';
+export * from './hooks/useSyncFiles';
 export * from './hooks/useMonthClose';
 export * from './hooks/useReports';
 export * from './hooks/useSplitDraft';
