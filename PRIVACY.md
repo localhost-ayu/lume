@@ -15,7 +15,7 @@ Lume is built so that your financial data never has to leave your device. This p
 
 ## What is stored on your device
 
-Transactions, accounts, categories, rules, recurring bills, settings, profile name and photo, themes, imported statement staging and automatic backups. The database is encrypted with SQLCipher, and its keys are kept in the operating system's credential store (Windows Credential Manager; the kernel keyring on Linux).
+Transactions, accounts, categories, rules, recurring bills, settings, profile name and photo, themes, imported statement staging and automatic backups. The database is encrypted with SQLCipher, and its keys are kept in the operating system's credential store (Windows Credential Manager, or the Secret Service keyring on Linux, such as GNOME Keyring or KWallet).
 
 You control this data completely: you can export everything, restore backups or delete it by removing the app's data folder.
 
@@ -74,7 +74,7 @@ O Lume foi feito para que os seus dados financeiros nunca precisem sair do seu d
 
 ## O que fica no seu dispositivo
 
-Transações, contas, categorias, regras, recorrências, ajustes, nome e foto do perfil, temas, importações em revisão e backups automáticos. O banco é criptografado com SQLCipher, e as chaves ficam no cofre de credenciais do sistema operacional (Gerenciador de Credenciais no Windows; keyring do kernel no Linux).
+Transações, contas, categorias, regras, recorrências, ajustes, nome e foto do perfil, temas, importações em revisão e backups automáticos. O banco é criptografado com SQLCipher, e as chaves ficam no cofre de credenciais do sistema operacional (Gerenciador de Credenciais no Windows, ou o chaveiro Secret Service no Linux, como o GNOME Keyring ou o KWallet).
 
 Você tem controle total sobre esses dados: pode exportar tudo, restaurar backups ou apagar tudo removendo a pasta de dados do app.
 

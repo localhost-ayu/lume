@@ -34,6 +34,11 @@ fn stored_key(service: &str, name: &str) -> Result<SecretKey, String> {
     match entry.get_password() {
         Ok(hex) => from_hex(&hex).ok_or_else(|| format!("{name} in the system vault is not a key")),
         Err(keyring::Error::NoEntry) => {
+            if let Some(hex) = session_only_key(service, name) {
+                entry.set_password(&hex).map_err(|e| e.to_string())?;
+                return from_hex(&hex)
+                    .ok_or_else(|| format!("{name} in the session keyring is not a key"));
+            }
             let key = new_key();
             entry
                 .set_password(&to_hex(&key))
@@ -42,6 +47,20 @@ fn stored_key(service: &str, name: &str) -> Result<SecretKey, String> {
         }
         Err(error) => Err(error.to_string()),
     }
+}
+
+#[cfg(target_os = "linux")]
+fn session_only_key(service: &str, name: &str) -> Option<String> {
+    let credential =
+        keyring::keyutils::KeyutilsCredential::new_with_target(None, service, name).ok()?;
+    Entry::new_with_credential(Box::new(credential))
+        .get_password()
+        .ok()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn session_only_key(_service: &str, _name: &str) -> Option<String> {
+    None
 }
 
 pub fn new_key() -> SecretKey {
