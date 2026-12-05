@@ -6,6 +6,7 @@ export type ProfileEntry = {
   id: string;
   name: string;
   color: string | null;
+  photo?: string | null;
   createdAt: number;
 };
 
@@ -17,14 +18,19 @@ export type ProfileIndex = {
 type ProfileHost = {
   list: () => Promise<ProfileIndex>;
   create: (name: string, color: string | null) => Promise<ProfileEntry>;
-  update: (id: string, name: string, color: string | null) => Promise<ProfileEntry>;
+  update: (
+    id: string,
+    name: string,
+    color: string | null,
+    photo: string | null,
+  ) => Promise<ProfileEntry>;
   switchTo: (id: string) => Promise<void>;
 };
 
 const tauriHost: ProfileHost = {
   list: () => invoke('profiles_list'),
   create: (name, color) => invoke('profile_create', { name, color }),
-  update: (id, name, color) => invoke('profile_update', { id, name, color }),
+  update: (id, name, color, photo) => invoke('profile_update', { id, name, color, photo }),
   switchTo: (id) => invoke('profile_switch', { id }),
 };
 
@@ -61,10 +67,10 @@ const devHost: ProfileHost = {
     writeDevIndex({ ...index, profiles: [...index.profiles, profile] });
     return profile;
   },
-  update: async (id, name, color) => {
+  update: async (id, name, color, photo) => {
     const index = readDevIndex();
     const profiles = index.profiles.map((profile) =>
-      profile.id === id ? { ...profile, name: name.trim().slice(0, 40), color } : profile,
+      profile.id === id ? { ...profile, name: name.trim().slice(0, 40), color, photo } : profile,
     );
     writeDevIndex({ ...index, profiles });
     const updated = profiles.find((profile) => profile.id === id);
@@ -115,7 +121,7 @@ export function useProfiles() {
 
 export function useProfileIndexSync() {
   const { settings, update } = useSettings();
-  const { name, avatarColor } = settings.profile;
+  const { name, avatarColor, photo } = settings.profile;
 
   useEffect(() => {
     let cancelled = false;
@@ -133,12 +139,17 @@ export function useProfileIndexSync() {
         });
         return;
       }
-      if (trimmed && (trimmed !== entry.name || String(avatarColor) !== entry.color)) {
-        void host.update(entry.id, trimmed, String(avatarColor));
+      if (
+        trimmed &&
+        (trimmed !== entry.name ||
+          String(avatarColor) !== entry.color ||
+          (photo ?? null) !== (entry.photo ?? null))
+      ) {
+        void host.update(entry.id, trimmed, String(avatarColor), photo ?? null);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [name, avatarColor, settings.profile, update]);
+  }, [name, avatarColor, photo, settings.profile, update]);
 }

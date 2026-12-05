@@ -14,7 +14,9 @@ export function ProfileBadge({ entry, size = 32 }: { entry: ProfileEntry; size?:
       style={{ width: size, height: size, background: avatarGradient(profileColor(entry)) }}
       aria-hidden="true"
     >
-      {initials ? (
+      {entry.photo ? (
+        <img src={entry.photo} alt="" />
+      ) : initials ? (
         <span className="avatar-initials">{initials}</span>
       ) : (
         <LumeMark size={size * 0.6} plain />
@@ -24,7 +26,8 @@ export function ProfileBadge({ entry, size = 32 }: { entry: ProfileEntry; size?:
 }
 
 export function ProfileList({ onDone }: { onDone?: () => void }) {
-  const { t } = useSettings();
+  const { t, settings } = useSettings();
+  const live = settings.profile;
   const { index, switching, switchTo, create } = useProfiles();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
@@ -51,6 +54,14 @@ export function ProfileList({ onDone }: { onDone?: () => void }) {
       <ul className="profile-switch-list">
         {index.profiles.map((entry) => {
           const current = entry.id === index.active;
+          const shown = current
+            ? {
+                ...entry,
+                name: live.name.trim() || entry.name,
+                color: String(live.avatarColor),
+                photo: live.photo,
+              }
+            : entry;
           return (
             <li key={entry.id}>
               <button
@@ -66,8 +77,8 @@ export function ProfileList({ onDone }: { onDone?: () => void }) {
                   }
                 }}
               >
-                <ProfileBadge entry={entry} />
-                <span className="profile-switch-name">{entry.name || t('profiles.unnamed')}</span>
+                <ProfileBadge entry={shown} />
+                <span className="profile-switch-name">{shown.name || t('profiles.unnamed')}</span>
                 {current ? (
                   <span className="profile-switch-current">
                     <Check size={14} aria-hidden="true" />

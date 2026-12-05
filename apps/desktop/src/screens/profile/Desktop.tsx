@@ -1,4 +1,4 @@
-import { financialMonth, formatMoney, toIsoDate } from '@lume/core';
+import { financialMonth, formatMoney, toIsoDate, type CropRect } from '@lume/core';
 import {
   avatarColors,
   avatarGradient,
@@ -20,11 +20,17 @@ import {
 } from '@lume/ui';
 import { X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { blurPhoto, shrinkPhoto, squarePhoto } from '../../data/blurPhoto';
+import { blurPhoto } from '../../data/blurPhoto';
+import { loadPicture, renderCrop } from '../../data/cropImage';
+import { CropDialog, type CropRequest } from '../../shell/CropDialog';
 import { LumeMark } from '../../shell/LumeMark';
 import { ProfileList } from '../../shell/ProfileSwitcher';
 import { formatMonthName } from '../../format';
 import { Avatar } from '../Avatar';
+
+const pictureSize = 160;
+const markSize = 256;
+const backdropMaxWidth = 1600;
 
 const avatarLabels = [
   'profile.avatar.0',
@@ -85,9 +91,12 @@ export function ProfileDesktop({
   const [name, setName] = useState(profile.name);
   const [photoFailed, setPhotoFailed] = useState(false);
   const [markFailed, setMarkFailed] = useState(false);
+  const [pictureFailed, setPictureFailed] = useState(false);
+  const [cropping, setCropping] = useState<CropRequest | null>(null);
   const [focus, setFocus] = useState(theme.backdropFocus);
   const fileRef = useRef<HTMLInputElement>(null);
   const markRef = useRef<HTMLInputElement>(null);
+  const pictureRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const source = theme.backdropPhotoSource;
@@ -119,37 +128,77 @@ export function ProfileDesktop({
     month: 'long',
   }).format(new Date());
 
-  async function pickBackdropPhoto(file: File | undefined) {
+  async function cropThen(
+    file: File | undefined,
+    shape: { aspect: number; round: boolean; title: string },
+    setFailed: (failed: boolean) => void,
+    apply: (image: ImageBitmap, rect: CropRect) => Promise<void>,
+  ) {
     if (!file) {
       return;
     }
     try {
-      const source = await shrinkPhoto(file);
-      const photo = await blurPhoto(source, photoBlurPixels(theme.backdropFocus));
-      setPhotoFailed(false);
-      await update('theme', {
-        ...withBackdrop(theme, 'photo'),
-        backdropPhoto: photo,
-        backdropPhotoSource: source,
+      const image = await loadPicture(file);
+      setFailed(false);
+      setCropping({
+        ...shape,
+        image,
+        onConfirm: (rect) => {
+          apply(image, rect)
+            .catch((error: unknown) => {
+              console.error(error);
+              setFailed(true);
+            })
+            .finally(() => image.close());
+        },
       });
     } catch (error) {
       console.error(error);
-      setPhotoFailed(true);
+      setFailed(true);
     }
   }
 
-  async function pickMark(file: File | undefined) {
-    if (!file) {
-      return;
-    }
-    try {
-      const mark = await squarePhoto(file, 256);
-      setMarkFailed(false);
-      await update('profile', { ...profile, mark });
-    } catch (error) {
-      console.error(error);
-      setMarkFailed(true);
-    }
+  function pickBackdropPhoto(file: File | undefined) {
+    const aspect = window.innerWidth / window.innerHeight;
+    void cropThen(
+      file,
+      { aspect, round: false, title: t('crop.title.backdrop') },
+      setPhotoFailed,
+      async (image, rect) => {
+        const width = Math.min(backdropMaxWidth, rect.width);
+        const source = renderCrop(image, rect, width, width / aspect);
+        const photo = await blurPhoto(source, photoBlurPixels(theme.backdropFocus));
+        await update('theme', {
+          ...withBackdrop(theme, 'photo'),
+          backdropPhoto: photo,
+          backdropPhotoSource: source,
+        });
+      },
+    );
+  }
+
+  function pickPicture(file: File | undefined) {
+    void cropThen(
+      file,
+      { aspect: 1, round: true, title: t('crop.title.picture') },
+      setPictureFailed,
+      async (image, rect) => {
+        const photo = renderCrop(image, rect, pictureSize, pictureSize);
+        await update('profile', { ...profile, photo });
+      },
+    );
+  }
+
+  function pickMark(file: File | undefined) {
+    void cropThen(
+      file,
+      { aspect: 1, round: false, title: t('crop.title.mark') },
+      setMarkFailed,
+      async (image, rect) => {
+        const mark = renderCrop(image, rect, markSize, markSize, 'image/png');
+        await update('profile', { ...profile, mark });
+      },
+    );
   }
 
   function pickBackdrop(backdrop: Backdrop) {
@@ -253,6 +302,43 @@ export function ProfileDesktop({
               ))}
             </div>
             <div className="profile-mark">
+              <span className="profile-row-title">{t('profile.picture')}</span>
+              <div className="profile-mark-options">
+                <button
+                  className="button"
+                  data-variant="ghost-border"
+                  type="button"
+                  onClick={() => pictureRef.current?.click()}
+                >
+                  {profile.photo
+                    ? t('settings.profile.changePhoto')
+                    : t('settings.profile.addPhoto')}
+                </button>
+                {profile.photo && (
+                  <button
+                    className="icon-button"
+                    type="button"
+                    aria-label={t('settings.profile.removePhoto')}
+                    title={t('settings.profile.removePhoto')}
+                    onClick={() => void update('profile', { ...profile, photo: null })}
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                )}
+                <input
+                  ref={pictureRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  hidden
+                  onChange={(event) => {
+                    pickPicture(event.target.files?.[0]);
+                    event.target.value = '';
+                  }}
+                />
+              </div>
+              {pictureFailed && <p className="error-text">{t('settings.profile.photoFailed')}</p>}
+            </div>
+            <div className="profile-mark">
               <span className="profile-row-title">{t('profile.mark')}</span>
               <div
                 className="profile-mark-options"
@@ -292,7 +378,7 @@ export function ProfileDesktop({
                   accept="image/png,image/jpeg,image/webp"
                   hidden
                   onChange={(event) => {
-                    void pickMark(event.target.files?.[0]);
+                    pickMark(event.target.files?.[0]);
                     event.target.value = '';
                   }}
                 />
@@ -383,7 +469,7 @@ export function ProfileDesktop({
                 accept="image/png,image/jpeg,image/webp"
                 hidden
                 onChange={(event) => {
-                  void pickBackdropPhoto(event.target.files?.[0]);
+                  pickBackdropPhoto(event.target.files?.[0]);
                   event.target.value = '';
                 }}
               />
@@ -457,6 +543,7 @@ export function ProfileDesktop({
           <p className="muted profile-local">{t('profile.local')}</p>
         </div>
       </div>
+      <CropDialog request={cropping} onClose={() => setCropping(null)} />
     </div>
   );
 }
