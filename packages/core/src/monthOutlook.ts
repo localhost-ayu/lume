@@ -99,6 +99,16 @@ export function notableMoves<T extends SummaryTransaction>(
     .slice(0, limit);
 }
 
+export function biggestExpenses<T extends SummaryTransaction>(
+  transactions: readonly T[],
+  limit = 3,
+): T[] {
+  return transactions
+    .filter((transaction) => countsInTotals(transaction) && transaction.amountCents < 0)
+    .sort((a, b) => a.amountCents - b.amountCents)
+    .slice(0, limit);
+}
+
 export function changeRatio(current: Cents, previous: Cents): number | null {
   if (previous === 0) {
     return null;
