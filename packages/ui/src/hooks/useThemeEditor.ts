@@ -8,6 +8,8 @@ import {
   type ThemeFont,
   type ThemeRadius,
 } from '../theme/customTheme';
+import { contrastRatio } from '../theme/contrast';
+import { lightsOf, themeFromLights, type ThemeLights } from '../theme/lights';
 import { themePresets, type ThemeColors, type ThemePreset } from '../theme/presets';
 import { defaultThemeSettings, selectPreset, type ThemeSettings } from '../theme/theme';
 import { useSettings } from './settings';
@@ -31,21 +33,31 @@ export function withCustomTheme(settings: ThemeSettings, theme: ThemePreset): Th
   return selectPreset({ ...settings, customThemes }, theme);
 }
 
+export type ContrastCheck = { id: 'text' | 'muted' | 'button'; ratio: number; passes: boolean };
+
+export function contrastChecks(colors: ThemeColors): ContrastCheck[] {
+  const check = (id: ContrastCheck['id'], foreground: string, background: string) => {
+    const ratio = contrastRatio(foreground, background);
+    return { id, ratio, passes: ratio >= 4.5 };
+  };
+  return [
+    check('text', colors.text, colors.background),
+    check('muted', colors.textMuted, colors.background),
+    check('button', colors.onAccent, colors.accent),
+  ];
+}
+
 export function useThemeEditor() {
   const { settings, update, t } = useSettings();
   const theme = settings.theme;
   const [draft, setDraft] = useState<ThemePreset | null>(null);
-  const [baseGlow, setBaseGlow] = useState('none');
+  const [lights, setLightsState] = useState<ThemeLights | null>(null);
 
   const presets = useMemo(() => [...themePresets, ...theme.customThemes], [theme.customThemes]);
 
   const startFrom = useCallback(
     (preset: ThemePreset) => {
-      setBaseGlow(
-        preset.glow !== 'none'
-          ? preset.glow
-          : (themePresets.find((builtin) => builtin.scheme === preset.scheme)?.glow ?? 'none'),
-      );
+      setLightsState(lightsOf(preset));
       setDraft(
         preset.custom
           ? { ...preset, colors: { ...preset.colors } }
@@ -57,6 +69,34 @@ export function useThemeEditor() {
       );
     },
     [t],
+  );
+
+  const restartFrom = useCallback((preset: ThemePreset) => {
+    setLightsState(lightsOf(preset));
+    setDraft((current) =>
+      current
+        ? {
+            ...preset,
+            id: current.id,
+            name: current.name,
+            custom: true,
+            colors: { ...preset.colors },
+            categoryColors: [...preset.categoryColors],
+          }
+        : current,
+    );
+  }, []);
+
+  const setLights = useCallback(
+    (patch: Partial<ThemeLights>) => {
+      if (!lights) {
+        return;
+      }
+      const next = { ...lights, ...patch };
+      setLightsState(next);
+      setDraft((current) => (current ? themeFromLights(current, next) : current));
+    },
+    [lights],
   );
 
   const change = useCallback(
@@ -71,11 +111,6 @@ export function useThemeEditor() {
         current ? { ...current, colors: { ...current.colors, [key]: value } } : current,
       ),
     [],
-  );
-
-  const setGradient = useCallback(
-    (enabled: boolean) => change({ glow: enabled ? baseGlow : 'none' }),
-    [change, baseGlow],
   );
 
   const save = useCallback(async () => {
@@ -106,17 +141,19 @@ export function useThemeEditor() {
     presets,
     customThemes: theme.customThemes,
     draft,
+    lights,
     issues: draft ? contrastIssues(draft.colors) : [],
+    checks: draft ? contrastChecks(draft.colors) : [],
+    json: draft ? serializeTheme(draft) : '',
     startFrom,
+    restartFrom,
     edit: startFrom,
     cancel: () => setDraft(null),
     setName: (name: string) => change({ name }),
     setFont: (font: ThemeFont) => change({ font }),
     setRadius: (radius: ThemeRadius) => change({ radius }),
     setColor,
-    setGradient,
-    hasGradient: draft ? draft.glow !== 'none' : false,
-    canHaveGradient: baseGlow !== 'none',
+    setLights,
     save,
     remove,
     importFile,
