@@ -58,8 +58,9 @@ export function Rail({ screen, onNavigate }: { screen: Screen; onNavigate: (s: S
       <button
         type="button"
         className="rail-avatar"
-        aria-label={t('settings.profile')}
-        onClick={() => onNavigate('settings')}
+        aria-label={t('profile.title')}
+        aria-current={screen === 'profile' ? 'page' : undefined}
+        onClick={() => onNavigate('profile')}
       >
         <Avatar profile={settings.profile} size={36} />
       </button>

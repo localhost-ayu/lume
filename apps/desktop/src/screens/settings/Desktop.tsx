@@ -4,7 +4,9 @@ import {
   locales,
   themePresets,
   useSettings,
-  type Density,
+  densities,
+  motionPreferences,
+  withGlow,
   type ThemeMode,
 } from '@lume/ui';
 import type { ReactNode } from 'react';
@@ -18,7 +20,6 @@ import { SubscriptionsSection } from './SubscriptionsSection';
 import { ThemeEditorSection } from './ThemeEditor';
 
 const modes: ThemeMode[] = ['system', 'light', 'dark'];
-const densities: Density[] = ['dense', 'comfortable'];
 const localeNames = { 'pt-BR': 'Português (Brasil)', en: 'English' } as const;
 
 function Segmented<T extends string>({
@@ -114,7 +115,7 @@ export function SettingsDesktop({
                 type="checkbox"
                 aria-label={t('settings.glow')}
                 checked={theme.glow}
-                onChange={(event) => void update('theme', { ...theme, glow: event.target.checked })}
+                onChange={(event) => void update('theme', withGlow(theme, event.target.checked))}
               />
             </label>
           </Row>
@@ -171,17 +172,16 @@ export function SettingsDesktop({
               onChange={(density) => void update('theme', { ...theme, density })}
             />
           </Row>
-          <Row label={t('settings.reduceMotion')}>
-            <label className="switch">
-              <input
-                type="checkbox"
-                aria-label={t('settings.reduceMotion')}
-                checked={theme.reduceMotion}
-                onChange={(event) =>
-                  void update('theme', { ...theme, reduceMotion: event.target.checked })
-                }
-              />
-            </label>
+          <Row label={t('settings.motion')}>
+            <Segmented
+              label={t('settings.motion')}
+              value={theme.motion}
+              options={motionPreferences.map((motion) => ({
+                value: motion,
+                label: t(`settings.motion.${motion}`),
+              }))}
+              onChange={(motion) => void update('theme', { ...theme, motion })}
+            />
           </Row>
         </section>
 

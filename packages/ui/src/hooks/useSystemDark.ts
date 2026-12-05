@@ -1,17 +1,21 @@
 import { useSyncExternalStore } from 'react';
 
-const query = '(prefers-color-scheme: dark)';
-
-function subscribe(onChange: () => void) {
-  const media = window.matchMedia(query);
-  media.addEventListener('change', onChange);
-  return () => media.removeEventListener('change', onChange);
-}
-
-export function useSystemDark(): boolean {
+function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
-    subscribe,
+    (onChange) => {
+      const media = window.matchMedia(query);
+      media.addEventListener('change', onChange);
+      return () => media.removeEventListener('change', onChange);
+    },
     () => window.matchMedia(query).matches,
     () => false,
   );
+}
+
+export function useSystemDark(): boolean {
+  return useMediaQuery('(prefers-color-scheme: dark)');
+}
+
+export function useSystemReducedMotion(): boolean {
+  return useMediaQuery('(prefers-reduced-motion: reduce)');
 }

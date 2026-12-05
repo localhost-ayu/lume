@@ -1,4 +1,4 @@
-import { resolvePreset, themeVariables, type ThemeSettings } from '@lume/ui';
+import { isMotionReduced, resolvePreset, themeVariables, type ThemeSettings } from '@lume/ui';
 
 const cacheKey = 'lume:theme-vars';
 
@@ -9,12 +9,25 @@ function writeVariables(variables: Record<string, string>) {
   }
 }
 
-export function applyTheme(settings: ThemeSettings, systemPrefersDark: boolean) {
+export function applyTheme(
+  settings: ThemeSettings,
+  systemPrefersDark: boolean,
+  systemPrefersReducedMotion: boolean,
+) {
   const preset = resolvePreset(settings, systemPrefersDark);
   const variables = themeVariables(preset, settings);
   writeVariables(variables);
-  document.documentElement.dataset.reduceMotion = String(settings.reduceMotion);
-  document.documentElement.dataset.glass = String(settings.glass);
+  const root = document.documentElement;
+  root.dataset.motion = isMotionReduced(settings.motion, systemPrefersReducedMotion)
+    ? 'reduced'
+    : 'full';
+  root.dataset.glass = String(settings.glass);
+  root.dataset.backdrop = settings.backdrop;
+  if (settings.backdrop === 'photo' && settings.backdropPhoto) {
+    root.style.setProperty('--backdrop-photo', `url("${settings.backdropPhoto}")`);
+  } else {
+    root.style.removeProperty('--backdrop-photo');
+  }
   try {
     localStorage.setItem(cacheKey, JSON.stringify(variables));
   } catch {

@@ -1,5 +1,6 @@
 import { normalizeText } from '@lume/core';
 import {
+  densities,
   Money,
   selectPreset,
   themePresets,
@@ -7,6 +8,7 @@ import {
   useSavedSearches,
   useSettings,
   useTransactions,
+  withGlow,
 } from '@lume/ui';
 import { useMemo, useState, type ReactNode } from 'react';
 import { formatDate, shortcutLabel } from '../format';
@@ -97,6 +99,7 @@ function PaletteBody({
         run: () => onNavigate('recurrences'),
       },
       { id: 'reports', label: t('command.goReports'), run: () => onNavigate('reports') },
+      { id: 'profile', label: t('command.goProfile'), run: () => onNavigate('profile') },
       { id: 'accounts', label: t('command.goAccounts'), run: () => onNavigate('accounts') },
       { id: 'search', label: t('command.goSearch'), run: () => onSearch('') },
       ...savedSearches.map((view) => ({
@@ -139,7 +142,7 @@ function PaletteBody({
       {
         id: 'glow',
         label: t('command.toggleGlow'),
-        run: () => void update('theme', { ...theme, glow: !theme.glow }),
+        run: () => void update('theme', withGlow(theme, !theme.glow)),
       },
       {
         id: 'density',
@@ -147,7 +150,8 @@ function PaletteBody({
         run: () =>
           void update('theme', {
             ...theme,
-            density: theme.density === 'dense' ? 'comfortable' : 'dense',
+            density:
+              densities[(densities.indexOf(theme.density) + 1) % densities.length] ?? 'dense',
           }),
       },
     ];

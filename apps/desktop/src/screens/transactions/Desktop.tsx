@@ -25,7 +25,7 @@ import { TransactionEditor } from './TransactionEditor';
 import { CategoryLabel } from '../CategoryLabel';
 import { FirstUse } from './FirstUse';
 
-const rowHeights = { dense: 32, comfortable: 44 } as const;
+const rowHeights = { dense: 32, comfortable: 44, spacious: 52 } as const;
 
 export function TransactionsDesktop({
   initialEditingId = null,

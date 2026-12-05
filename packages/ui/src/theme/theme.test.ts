@@ -4,10 +4,13 @@ import { findPreset, themePresets, type ThemePreset } from './presets';
 import {
   categoryColor,
   defaultThemeSettings,
+  isMotionReduced,
   resolvePreset,
   selectPreset,
   themeVariables,
   warningColors,
+  withBackdrop,
+  withGlow,
 } from './theme';
 
 describe('presets', () => {
@@ -127,5 +130,30 @@ describe('glass variables', () => {
     });
     expect(vars['--glass-opacity']).toBe('30%');
     expect(vars['--glass-blur']).toBe('40px');
+  });
+});
+
+describe('motion and backdrop', () => {
+  it('reduces motion when asked, or when the system asks and nothing overrides it', () => {
+    expect(isMotionReduced('reduced', false)).toBe(true);
+    expect(isMotionReduced('system', true)).toBe(true);
+    expect(isMotionReduced('system', false)).toBe(false);
+    expect(isMotionReduced('full', true)).toBe(false);
+  });
+
+  it('keeps the glow in step with the background', () => {
+    expect(withBackdrop(defaultThemeSettings, 'flat')).toMatchObject({
+      backdrop: 'flat',
+      glow: false,
+    });
+    expect(withBackdrop(defaultThemeSettings, 'aurora')).toMatchObject({ glow: true });
+    expect(withGlow(defaultThemeSettings, false).backdrop).toBe('flat');
+    expect(withGlow(defaultThemeSettings, true).backdrop).toBe('orb');
+  });
+
+  it('gives the spacious density more room than the dense one', () => {
+    expect(
+      themeVariables(findPreset('algodao'), { glow: false, density: 'spacious' })['--row-height'],
+    ).toBe('52px');
   });
 });

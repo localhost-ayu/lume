@@ -9,7 +9,26 @@ describe('mergeSettings', () => {
 
   it('merges partial theme settings', () => {
     const merged = mergeSettings({ theme: { glow: false }, monthStartDay: 5 });
-    expect(merged.theme).toEqual({ ...defaultThemeSettings, glow: false });
+    expect(merged.theme).toEqual({ ...defaultThemeSettings, glow: false, backdrop: 'flat' });
     expect(merged.monthStartDay).toBe(5);
+  });
+
+  it('carries the old motion switch and keeps unknown densities out', () => {
+    const merged = mergeSettings({ theme: { reduceMotion: true, density: 'roomy' } });
+    expect(merged.theme.motion).toBe('reduced');
+    expect(merged.theme.density).toBe('dense');
+    expect(merged.theme).not.toHaveProperty('reduceMotion');
+  });
+
+  it('falls back to the orb when the background photo is gone', () => {
+    expect(mergeSettings({ theme: { backdrop: 'photo' } }).theme.backdrop).toBe('orb');
+  });
+
+  it('gives old profiles the first avatar color', () => {
+    expect(mergeSettings({ profile: { name: 'Bia' } }).profile).toEqual({
+      name: 'Bia',
+      photo: null,
+      avatarColor: 0,
+    });
   });
 });

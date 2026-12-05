@@ -8,10 +8,15 @@ import {
 import type { Account, Category, Transaction } from '@lume/db';
 import { useMemo, useState } from 'react';
 import { findPreset } from '../theme/presets';
-import { activeScheme, categoryColor } from '../theme/theme';
+import { activeScheme, categoryColor, isMotionReduced } from '../theme/theme';
 import { useSettings } from './settings';
 import { useLiveQuery } from './store';
-import { useSystemDark } from './useSystemDark';
+import { useSystemDark, useSystemReducedMotion } from './useSystemDark';
+
+export function useReducedMotion(): boolean {
+  const { settings } = useSettings();
+  return isMotionReduced(settings.theme.motion, useSystemReducedMotion());
+}
 
 export function useAccounts(includeArchived = false) {
   return useLiveQuery(`accounts:${includeArchived}`, (store) =>

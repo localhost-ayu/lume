@@ -1,5 +1,6 @@
 import { formatMoney, moneyParts } from '@lume/core';
 import { useAnimatedNumber } from '../hooks/useAnimatedNumber';
+import { useReducedMotion } from '../hooks/data';
 import { useSettings } from '../hooks/settings';
 
 type MoneyProps = {
@@ -12,7 +13,8 @@ type MoneyProps = {
 
 export function Money({ cents, className, animate = false, signed = false, currency }: MoneyProps) {
   const { settings } = useSettings();
-  const shown = useAnimatedNumber(cents, animate && !settings.theme.reduceMotion);
+  const reduced = useReducedMotion();
+  const shown = useAnimatedNumber(cents, animate && !reduced);
   const formatted = formatMoney(shown, {
     locale: settings.locale,
     ...(currency ? { currency } : {}),
@@ -27,7 +29,8 @@ export function Money({ cents, className, animate = false, signed = false, curre
 
 export function HeroMoney({ cents, className }: { cents: number; className?: string }) {
   const { settings } = useSettings();
-  const shown = useAnimatedNumber(cents, !settings.theme.reduceMotion);
+  const reduced = useReducedMotion();
+  const shown = useAnimatedNumber(cents, !reduced);
   const parts = moneyParts(shown, { locale: settings.locale });
   return (
     <span
