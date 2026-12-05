@@ -7,7 +7,14 @@ import {
   type TransactionColumn,
 } from '../layout/columns';
 import { defaultShortcuts, normalizeShortcuts, type Shortcuts } from '../layout/shortcuts';
-import { defaultDashboardWidgets, normalizeWidgets, type DashboardWidget } from '../layout/widgets';
+import {
+  defaultDashboardWidgets,
+  defaultWidgetSizes,
+  normalizeWidgets,
+  normalizeWidgetSizes,
+  type DashboardWidget,
+  type WidgetSizes,
+} from '../layout/widgets';
 import type { PinLock } from '../security/pin';
 import { defaultThemeSettings, normalizeThemeSettings, type ThemeSettings } from '../theme/theme';
 import { useLiveQuery, useStore } from './store';
@@ -43,6 +50,7 @@ export type AppSettings = {
   closedMonths: string[];
   transactionColumns: TransactionColumn[];
   dashboardWidgets: DashboardWidget[];
+  dashboardSizes: WidgetSizes;
   shortcuts: Shortcuts;
   checkForUpdates: boolean;
   profile: Profile;
@@ -58,6 +66,7 @@ export const defaultAppSettings: AppSettings = {
   closedMonths: [],
   transactionColumns: defaultTransactionColumns,
   dashboardWidgets: defaultDashboardWidgets,
+  dashboardSizes: defaultWidgetSizes,
   shortcuts: defaultShortcuts,
   checkForUpdates: true,
   profile: { name: '', photo: null, avatarColor: 0, mark: null },
@@ -71,6 +80,7 @@ export function mergeSettings(stored: Record<string, unknown>): AppSettings {
     theme: normalizeThemeSettings(stored.theme as Record<string, unknown> | undefined),
     transactionColumns: normalizeColumns(stored.transactionColumns),
     dashboardWidgets: normalizeWidgets(stored.dashboardWidgets),
+    dashboardSizes: normalizeWidgetSizes(stored.dashboardSizes),
     shortcuts: normalizeShortcuts(stored.shortcuts),
     profile: { ...defaultAppSettings.profile, ...(stored.profile as Partial<Profile> | undefined) },
   };
