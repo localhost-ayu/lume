@@ -3,6 +3,7 @@ import {
   daysBetween,
   formatCompactMoney,
   formatMoney,
+  orbScale,
   type DateRange,
 } from '@lume/core';
 import {
@@ -13,6 +14,7 @@ import {
   type RiverMarker,
   type useHome,
 } from '@lume/ui';
+import type { CSSProperties } from 'react';
 import { dayOfMonth, formatMonthName, shortcutLabel } from '../../format';
 
 type HomeHeroProps = {
@@ -83,7 +85,20 @@ export function HomeHero({ home, range }: HomeHeroProps) {
       <p className="hero-caption">
         <span className="hero-greeting">{greeting}.</span> {caption}
       </p>
-      <HeroMoney cents={home.summary.netCents} className="rise" />
+      <span className="hero-orb-place">
+        <span
+          className="hero-orb"
+          aria-hidden="true"
+          style={
+            {
+              '--orb-scale': orbScale(home.summary.netCents, home.summary.incomeCents),
+            } as CSSProperties
+          }
+        >
+          <span />
+        </span>
+        <HeroMoney cents={home.summary.netCents} className="rise" />
+      </span>
       <div className="hero-flow">
         <span>
           {t('home.in')} <Money cents={home.summary.incomeCents} />

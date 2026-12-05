@@ -109,6 +109,17 @@ export function biggestExpenses<T extends SummaryTransaction>(
     .slice(0, limit);
 }
 
+const orbSmallest = 0.55;
+const orbLargest = 1.25;
+
+export function orbScale(netCents: Cents, incomeCents: Cents): number {
+  if (netCents <= 0 || incomeCents <= 0) {
+    return orbSmallest;
+  }
+  const share = Math.min(1, netCents / incomeCents);
+  return orbSmallest + (orbLargest - orbSmallest) * share;
+}
+
 export function changeRatio(current: Cents, previous: Cents): number | null {
   if (previous === 0) {
     return null;
