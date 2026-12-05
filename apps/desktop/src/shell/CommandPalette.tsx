@@ -39,6 +39,7 @@ import {
   Sparkles,
   Tag,
   User,
+  Users,
   Wallet,
   Wand2,
   type LucideIcon,
@@ -88,6 +89,7 @@ type PaletteProps = {
   onQuickAdd: () => void;
   onImport: () => void;
   onCloseMonth: () => void;
+  onSwitchProfile: () => void;
   month: MonthNavigation;
 };
 
@@ -113,6 +115,7 @@ function PaletteBody({
   onQuickAdd,
   onImport,
   onCloseMonth,
+  onSwitchProfile,
   month,
 }: PaletteProps) {
   const { t, settings, update } = useSettings();
@@ -258,6 +261,14 @@ function PaletteBody({
         {},
         ']',
       ),
+      action(
+        'switch-profile',
+        Users,
+        t('command.switchProfile'),
+        onSwitchProfile,
+        { text: t('palette.preview.switchProfile.text') },
+        shortcutLabel(settings.shortcuts.switchProfile),
+      ),
       action('export', Download, t('command.exportAll'), () => void saveExport(exportBackup)),
       action(
         'glow',
@@ -337,6 +348,7 @@ function PaletteBody({
     onQuickAdd,
     onImport,
     onCloseMonth,
+    onSwitchProfile,
     month,
     saveExport,
     exportBackup,

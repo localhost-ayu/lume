@@ -1,0 +1,144 @@
+import { useSettings } from '@lume/ui';
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { useCallback, useEffect, useState } from 'react';
+
+export type ProfileEntry = {
+  id: string;
+  name: string;
+  color: string | null;
+  createdAt: number;
+};
+
+export type ProfileIndex = {
+  active: string;
+  profiles: ProfileEntry[];
+};
+
+type ProfileHost = {
+  list: () => Promise<ProfileIndex>;
+  create: (name: string, color: string | null) => Promise<ProfileEntry>;
+  update: (id: string, name: string, color: string | null) => Promise<ProfileEntry>;
+  switchTo: (id: string) => Promise<void>;
+};
+
+const tauriHost: ProfileHost = {
+  list: () => invoke('profiles_list'),
+  create: (name, color) => invoke('profile_create', { name, color }),
+  update: (id, name, color) => invoke('profile_update', { id, name, color }),
+  switchTo: (id) => invoke('profile_switch', { id }),
+};
+
+const devKey = 'lume:dev-profiles';
+
+const freshIndex: ProfileIndex = {
+  active: 'main',
+  profiles: [{ id: 'main', name: '', color: null, createdAt: 0 }],
+};
+
+function readDevIndex(): ProfileIndex {
+  try {
+    const stored = JSON.parse(localStorage.getItem(devKey) ?? 'null') as ProfileIndex | null;
+    return stored?.profiles.some((profile) => profile.id === 'main') ? stored : freshIndex;
+  } catch {
+    return freshIndex;
+  }
+}
+
+function writeDevIndex(index: ProfileIndex): void {
+  localStorage.setItem(devKey, JSON.stringify(index));
+}
+
+const devHost: ProfileHost = {
+  list: async () => readDevIndex(),
+  create: async (name, color) => {
+    const index = readDevIndex();
+    const profile = {
+      id: crypto.randomUUID().replaceAll('-', '').slice(0, 16),
+      name: name.trim().slice(0, 40),
+      color,
+      createdAt: Date.now(),
+    };
+    writeDevIndex({ ...index, profiles: [...index.profiles, profile] });
+    return profile;
+  },
+  update: async (id, name, color) => {
+    const index = readDevIndex();
+    const profiles = index.profiles.map((profile) =>
+      profile.id === id ? { ...profile, name: name.trim().slice(0, 40), color } : profile,
+    );
+    writeDevIndex({ ...index, profiles });
+    const updated = profiles.find((profile) => profile.id === id);
+    if (!updated) {
+      throw new Error(`no profile ${id}`);
+    }
+    return updated;
+  },
+  switchTo: async (id) => writeDevIndex({ ...readDevIndex(), active: id }),
+};
+
+const host: ProfileHost = isTauri() ? tauriHost : devHost;
+
+export function profileColor(entry: ProfileEntry): number {
+  const index = Number(entry.color);
+  return Number.isInteger(index) && index >= 0 ? index : 0;
+}
+
+export function useProfiles() {
+  const [index, setIndex] = useState<ProfileIndex | null>(null);
+  const [switching, setSwitching] = useState(false);
+
+  const refresh = useCallback(() => host.list().then(setIndex), []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const switchTo = useCallback(async (id: string) => {
+    setSwitching(true);
+    try {
+      await host.switchTo(id);
+    } finally {
+      window.location.reload();
+    }
+  }, []);
+
+  const create = useCallback(
+    async (name: string, color: number) => {
+      const profile = await host.create(name, String(color));
+      await switchTo(profile.id);
+    },
+    [switchTo],
+  );
+
+  return { index, switching, switchTo, create, refresh };
+}
+
+export function useProfileIndexSync() {
+  const { settings, update } = useSettings();
+  const { name, avatarColor } = settings.profile;
+
+  useEffect(() => {
+    let cancelled = false;
+    void host.list().then((index) => {
+      const entry = index.profiles.find((profile) => profile.id === index.active);
+      if (cancelled || !entry) {
+        return;
+      }
+      const trimmed = name.trim();
+      if (!trimmed && entry.name) {
+        void update('profile', {
+          ...settings.profile,
+          name: entry.name,
+          avatarColor: profileColor(entry),
+        });
+        return;
+      }
+      if (trimmed && (trimmed !== entry.name || String(avatarColor) !== entry.color)) {
+        void host.update(entry.id, trimmed, String(avatarColor));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [name, avatarColor, settings.profile, update]);
+}

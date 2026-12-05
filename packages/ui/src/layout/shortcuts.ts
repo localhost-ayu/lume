@@ -1,4 +1,4 @@
-export type ShortcutAction = 'quickAdd' | 'palette' | 'import';
+export type ShortcutAction = 'quickAdd' | 'palette' | 'import' | 'switchProfile';
 
 export type Shortcuts = Record<ShortcutAction, string>;
 
@@ -10,12 +10,18 @@ export type KeyPress = {
   shiftKey: boolean;
 };
 
-export const shortcutActions: readonly ShortcutAction[] = ['quickAdd', 'palette', 'import'];
+export const shortcutActions: readonly ShortcutAction[] = [
+  'quickAdd',
+  'palette',
+  'import',
+  'switchProfile',
+];
 
 export const defaultShortcuts: Shortcuts = {
   quickAdd: 'mod+n',
   palette: 'mod+k',
   import: 'mod+o',
+  switchProfile: 'mod+shift+p',
 };
 
 const reserved = new Set([

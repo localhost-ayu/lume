@@ -45,6 +45,13 @@ describe('matchShortcut', () => {
     );
   });
 
+  it('opens the profile switcher with mod+shift+p', () => {
+    expect(matchShortcut(defaultShortcuts, press('KeyP', { ctrlKey: true, shiftKey: true }))).toBe(
+      'switchProfile',
+    );
+    expect(matchShortcut(defaultShortcuts, press('KeyP', { ctrlKey: true }))).toBeNull();
+  });
+
   it('follows rebinding', () => {
     const shortcuts = { ...defaultShortcuts, palette: 'mod+p' };
     expect(matchShortcut(shortcuts, press('KeyP', { ctrlKey: true }))).toBe('palette');

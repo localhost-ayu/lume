@@ -22,6 +22,7 @@ import { X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { blurPhoto, shrinkPhoto, squarePhoto } from '../../data/blurPhoto';
 import { MoonMark } from '../../shell/MoonMark';
+import { ProfileList } from '../../shell/ProfileSwitcher';
 import { formatMonthName } from '../../format';
 import { Avatar } from '../Avatar';
 
@@ -450,6 +451,9 @@ export function ProfileDesktop({
               />
             </div>
           </section>
+          <Section title={t('profiles.title')}>
+            <ProfileList />
+          </Section>
           <p className="muted profile-local">{t('profile.local')}</p>
         </div>
       </div>
