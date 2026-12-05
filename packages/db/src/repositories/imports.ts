@@ -81,12 +81,14 @@ export type ImportRow = {
   splits: SplitPart[];
   tagIds: string[];
   description: string;
+  accountId: string | null;
   status: ImportRowStatus;
   transactionId: string | null;
 };
 
 export type ImportRowPatch = {
   categoryId?: string | null;
+  accountId?: string | null;
   description?: string;
   status?: ImportRowStatus;
 };
@@ -123,6 +125,7 @@ type RowRow = {
   final_splits_json: string | null;
   final_tag_ids_json: string | null;
   final_description: string;
+  final_account_id: string | null;
   status: ImportRowStatus;
   transaction_id: string | null;
 };
@@ -155,6 +158,32 @@ function readTagIds(json: string | null): string[] {
   return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : [];
 }
 
+type PlacedRow = RowRow & { accountId: string; dedupeHash: string };
+
+function placeRows(rows: readonly RowRow[], batchAccountId: string): PlacedRow[] {
+  const moved = rows.filter(
+    (row) => row.final_account_id && row.final_account_id !== batchAccountId,
+  );
+  const movedHashes = new Map<string, string>();
+  for (const accountId of new Set(moved.map((row) => row.final_account_id ?? ''))) {
+    const group = moved.filter((row) => row.final_account_id === accountId);
+    const hashes = dedupeHashes(
+      group.map((row) => ({
+        accountId,
+        occurredOn: row.occurred_on,
+        amountCents: row.amount_cents,
+        merchantKey: row.merchant_key,
+      })),
+    );
+    group.forEach((row, index) => movedHashes.set(row.id, hashes[index] ?? row.dedupe_hash));
+  }
+  return rows.map((row) => ({
+    ...row,
+    accountId: row.final_account_id ?? batchAccountId,
+    dedupeHash: movedHashes.get(row.id) ?? row.dedupe_hash,
+  }));
+}
+
 function toImportRow(row: RowRow): ImportRow {
   return {
     id: row.id,
@@ -178,6 +207,7 @@ function toImportRow(row: RowRow): ImportRow {
     splits: readSplits(row.final_splits_json),
     tagIds: readTagIds(row.final_tag_ids_json),
     description: row.final_description,
+    accountId: row.final_account_id,
     status: row.status,
     transactionId: row.transaction_id,
   };
@@ -449,6 +479,10 @@ export function importsRepository(deps: RepositoryDeps) {
         assignments.push('final_splits_json = NULL', 'final_category_id = ?');
         params.push(patch.categoryId);
       }
+      if (patch.accountId !== undefined) {
+        assignments.push('final_account_id = ?');
+        params.push(patch.accountId);
+      }
       if (patch.description !== undefined) {
         assignments.push('final_description = ?');
         params.push(patch.description.trim());
@@ -522,26 +556,36 @@ export function importsRepository(deps: RepositoryDeps) {
         throw new Error(`Batch ${batchId} is not staged`);
       }
       await deps.backup('import', batch.file_name);
+      const placed = placeRows(
+        (await rowsOf(batchId)).filter((row) => row.status === 'new'),
+        batch.account_id,
+      );
+      const accountIds = [...new Set(placed.map((row) => row.accountId))];
       const existing = await driver.select<{
+        account_id: string;
         external_id: string | null;
         dedupe_hash: string | null;
       }>(
-        `SELECT external_id, dedupe_hash FROM transactions
-         WHERE account_id = ? AND deleted_at IS NULL`,
-        [batch.account_id],
+        `SELECT account_id, external_id, dedupe_hash FROM transactions
+         WHERE account_id IN (${accountIds.map(() => '?').join(', ')}) AND deleted_at IS NULL`,
+        accountIds,
       );
-      const externalIds = new Set(existing.map((row) => row.external_id).filter(Boolean));
-      const hashes = new Set(existing.map((row) => row.dedupe_hash).filter(Boolean));
-      const rows = (await rowsOf(batchId)).filter(
-        (row) =>
-          row.status === 'new' &&
-          !(row.external_id ? externalIds.has(row.external_id) : hashes.has(row.dedupe_hash)),
+      const known = new Set(
+        existing.flatMap((row) => [
+          row.external_id ? `${row.account_id}|id|${row.external_id}` : '',
+          row.dedupe_hash ? `${row.account_id}|hash|${row.dedupe_hash}` : '',
+        ]),
+      );
+      const rows = placed.filter((row) =>
+        row.external_id
+          ? !known.has(`${row.accountId}|id|${row.external_id}`)
+          : !known.has(`${row.accountId}|hash|${row.dedupeHash}`),
       );
       const links = await linkToRecurrences(
         driver,
         context,
         rows.map((row) => ({
-          accountId: batch.account_id,
+          accountId: row.accountId,
           merchantKey: row.merchant_key,
           occurredOn: row.occurred_on,
           amountCents: row.amount_cents,
@@ -560,7 +604,7 @@ export function importsRepository(deps: RepositoryDeps) {
             'transactions',
             {
               id: transactionId,
-              account_id: batch.account_id,
+              account_id: row.accountId,
               category_id: row.final_category_id,
               occurred_on: row.occurred_on,
               amount_cents: row.amount_cents,
@@ -571,7 +615,7 @@ export function importsRepository(deps: RepositoryDeps) {
               source: 'import',
               import_batch_id: batchId,
               external_id: row.external_id,
-              dedupe_hash: row.dedupe_hash,
+              dedupe_hash: row.dedupeHash,
               recurrence_id: links.recurrenceIds[index] ?? null,
             },
             context,

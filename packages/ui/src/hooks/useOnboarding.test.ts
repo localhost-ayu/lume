@@ -19,6 +19,7 @@ function row(overrides: Partial<ImportRow>): ImportRow {
     tagIds: [],
     description: 'X',
     status: 'new',
+    accountId: null,
     transactionId: null,
     ...overrides,
   };
