@@ -4,6 +4,16 @@ export const en: Record<MessageKey, string> = {
   'app.loading': 'Opening your data',
   'app.loadError': 'Could not open the local database.',
   'app.retry': 'Try again',
+  'app.locked.title': 'Your data is locked on this computer',
+  'app.locked.body':
+    'Lume keeps your data encrypted, with the key in the Windows vault for this user account. Right now the key does not open the file: this happens after reinstalling Windows, switching accounts or copying the folder from another computer.',
+  'app.locked.startEmpty': 'Start with empty data',
+  'app.locked.confirm':
+    'The current file is not deleted: it stays in the Lume folder as lume-locked. Then, in Backup, you can open a JSON export to bring your data back.',
+  'app.locked.startEmptyConfirm': 'Keep the file and start',
+  'app.locked.failed': 'Could not keep the file aside. Close Lume and try again.',
+  'backup.encrypted':
+    'Your data and these backups are encrypted, with the key in the Windows vault. If Windows is reinstalled, only a JSON export brings everything back: keep one now and then.',
 
   'nav.home': 'Home',
   'nav.transactions': 'Transactions',

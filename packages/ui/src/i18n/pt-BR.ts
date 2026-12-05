@@ -2,6 +2,16 @@ export const ptBR = {
   'app.loading': 'Abrindo seus dados',
   'app.loadError': 'Não foi possível abrir o banco de dados local.',
   'app.retry': 'Tentar de novo',
+  'app.locked.title': 'Seus dados estão trancados neste computador',
+  'app.locked.body':
+    'O Lume guarda seus dados cifrados, e a chave fica no cofre do Windows desta conta de usuário. Agora a chave não abre o arquivo: isso acontece depois de reinstalar o Windows, trocar de conta ou copiar a pasta de outro computador.',
+  'app.locked.startEmpty': 'Começar com dados vazios',
+  'app.locked.confirm':
+    'O arquivo atual não é apagado: ele fica guardado na pasta do Lume como lume-locked. Depois, em Backup, você pode abrir uma exportação JSON para trazer seus dados de volta.',
+  'app.locked.startEmptyConfirm': 'Guardar o arquivo e começar',
+  'app.locked.failed': 'Não consegui guardar o arquivo. Feche o Lume e tente de novo.',
+  'backup.encrypted':
+    'Seus dados e estes backups ficam cifrados, com a chave no cofre do Windows. Se o Windows for reinstalado, só uma exportação JSON traz tudo de volta: guarde uma de vez em quando.',
 
   'nav.home': 'Início',
   'nav.transactions': 'Transações',

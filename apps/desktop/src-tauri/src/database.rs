@@ -6,39 +6,140 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::exports::{available_path, export_dir, is_safe_name};
+use crate::vault::{SecretKey, to_hex};
 
 const DATABASE_FILE: &str = "lume.sqlite";
 const BACKUPS_TO_KEEP: usize = 5;
+const PLAIN_HEADER: &[u8] = b"SQLite format 3\0";
+pub const UNAVAILABLE: &str = "database-unavailable";
 
 pub struct Database {
-    connection: Mutex<Connection>,
+    connection: Mutex<Option<Connection>>,
+    failure: Option<String>,
+    key: String,
     backups_dir: PathBuf,
 }
 
 impl Database {
-    pub fn open(dir: &Path) -> Result<Self, Box<dyn std::error::Error>> {
-        fs::create_dir_all(dir)?;
-        let connection = Connection::open(dir.join(DATABASE_FILE))?;
-        configure(&connection)?;
+    pub fn open(dir: &Path, key: &SecretKey) -> Result<Self, String> {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        let key = key_literal(key);
+        let path = dir.join(DATABASE_FILE);
+        let backups_dir = dir.join("backups");
+        if is_plain_database(&path) {
+            encrypt_in_place(&path, &key)?;
+        }
+        encrypt_plain_backups(&backups_dir, &key)?;
+        let connection = Connection::open(&path).map_err(|e| e.to_string())?;
+        unlock(&connection, &key).map_err(|_| {
+            format!("{UNAVAILABLE}: the key in the system vault does not open the database")
+        })?;
+        configure(&connection).map_err(|e| e.to_string())?;
         Ok(Self {
-            connection: Mutex::new(connection),
-            backups_dir: dir.join("backups"),
+            connection: Mutex::new(Some(connection)),
+            failure: None,
+            key,
+            backups_dir,
         })
+    }
+
+    pub fn unavailable(reason: String) -> Self {
+        Self {
+            connection: Mutex::new(None),
+            failure: Some(reason),
+            key: String::new(),
+            backups_dir: PathBuf::new(),
+        }
     }
 
     fn with_connection<T>(
         &self,
         action: impl FnOnce(&mut Connection) -> Result<T, String>,
     ) -> Result<T, String> {
-        let mut connection = self
+        let mut guard = self
             .connection
             .lock()
             .map_err(|_| "database lock poisoned".to_string())?;
-        action(&mut connection)
+        match guard.as_mut() {
+            Some(connection) => action(connection),
+            None => Err(format!(
+                "{UNAVAILABLE}: {}",
+                self.failure.as_deref().unwrap_or("not open")
+            )),
+        }
     }
+}
+
+fn key_literal(key: &SecretKey) -> String {
+    format!("x'{}'", to_hex(key))
+}
+
+fn unlock(connection: &Connection, key: &str) -> rusqlite::Result<()> {
+    connection.pragma_update(None, "key", key)?;
+    connection.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))
+}
+
+fn is_plain_database(path: &Path) -> bool {
+    let mut header = [0u8; 16];
+    fs::File::open(path)
+        .and_then(|mut file| std::io::Read::read_exact(&mut file, &mut header))
+        .is_ok_and(|()| header == PLAIN_HEADER)
+}
+
+fn copy_with_key(connection: &Connection, target: &Path, key: &str) -> Result<(), String> {
+    connection
+        .execute(
+            "ATTACH DATABASE ?1 AS target KEY ?2",
+            [target.to_string_lossy().into_owned(), key.to_string()],
+        )
+        .map_err(|e| e.to_string())?;
+    let exported = connection.query_row("SELECT sqlcipher_export('target')", [], |_| Ok(()));
+    let detached = connection.execute("DETACH DATABASE target", []);
+    exported.map_err(|e| e.to_string())?;
+    detached.map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn encrypt_in_place(path: &Path, key: &str) -> Result<(), String> {
+    let partial = path.with_extension("sqlite.encrypting");
+    let _ = fs::remove_file(&partial);
+    {
+        let plain = Connection::open(path).map_err(|e| e.to_string())?;
+        plain
+            .pragma_update(None, "journal_mode", "DELETE")
+            .map_err(|e| e.to_string())?;
+        copy_with_key(&plain, &partial, key)?;
+    }
+    {
+        let check = Connection::open(&partial).map_err(|e| e.to_string())?;
+        unlock(&check, key).map_err(|e| e.to_string())?;
+    }
+    fs::rename(&partial, path).map_err(|e| e.to_string())?;
+    for suffix in ["-wal", "-shm"] {
+        let _ = fs::remove_file(PathBuf::from(format!("{}{suffix}", path.display())));
+    }
+    Ok(())
+}
+
+fn encrypt_plain_backups(dir: &Path, key: &str) -> Result<(), String> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Ok(());
+    };
+    for path in entries.filter_map(|entry| entry.ok().map(|entry| entry.path())) {
+        if is_backup_file(&path) && is_plain_database(&path) {
+            encrypt_in_place(&path, key)?;
+        }
+    }
+    Ok(())
+}
+
+fn is_backup_file(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("lume-") && name.ends_with(".sqlite"))
 }
 
 #[derive(Deserialize)]
@@ -115,12 +216,10 @@ fn batch(connection: &mut Connection, statements: &[Statement]) -> Result<(), St
     transaction.commit().map_err(|e| e.to_string())
 }
 
-fn backup(connection: &Connection, dir: &Path, stamp: u128) -> Result<PathBuf, String> {
+fn backup(connection: &Connection, dir: &Path, key: &str, stamp: u128) -> Result<PathBuf, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let target = dir.join(format!("lume-{stamp:020}.sqlite"));
-    connection
-        .execute("VACUUM INTO ?1", [target.to_string_lossy().into_owned()])
-        .map_err(|e| e.to_string())?;
+    copy_with_key(connection, &target, key)?;
     rotate_backups(dir)?;
     Ok(target)
 }
@@ -129,11 +228,7 @@ fn rotate_backups(dir: &Path) -> Result<(), String> {
     let mut backups: Vec<PathBuf> = fs::read_dir(dir)
         .map_err(|e| e.to_string())?
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with("lume-") && name.ends_with(".sqlite"))
-        })
+        .filter(|path| is_backup_file(path))
         .collect();
     backups.sort();
     let excess = backups.len().saturating_sub(BACKUPS_TO_KEEP);
@@ -168,7 +263,8 @@ pub async fn db_backup(database: State<'_, Database>) -> Result<String, String> 
         .as_millis();
     let dir = database.backups_dir.clone();
     database.with_connection(|connection| {
-        backup(connection, &dir, stamp).map(|path| path.to_string_lossy().into_owned())
+        backup(connection, &dir, &database.key, stamp)
+            .map(|path| path.to_string_lossy().into_owned())
     })
 }
 
@@ -178,9 +274,7 @@ fn export_copy(connection: &Connection, dir: &Path, name: &str) -> Result<PathBu
     }
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let target = available_path(dir, name);
-    connection
-        .execute("VACUUM INTO ?1", [target.to_string_lossy().into_owned()])
-        .map_err(|e| e.to_string())?;
+    copy_with_key(connection, &target, "")?;
     Ok(target)
 }
 
@@ -194,6 +288,29 @@ pub async fn db_export(
     database.with_connection(|connection| {
         export_copy(connection, &dir, &file_name).map(|path| path.to_string_lossy().into_owned())
     })
+}
+
+fn set_aside(dir: &Path, stamp: u128) -> Result<PathBuf, String> {
+    let path = dir.join(DATABASE_FILE);
+    let target = dir.join(format!("lume-locked-{stamp:020}.sqlite"));
+    fs::rename(&path, &target).map_err(|e| e.to_string())?;
+    for suffix in ["-wal", "-shm"] {
+        let _ = fs::remove_file(PathBuf::from(format!("{}{suffix}", path.display())));
+    }
+    Ok(target)
+}
+
+#[tauri::command]
+pub fn db_set_aside(app: AppHandle, database: State<'_, Database>) -> Result<String, String> {
+    if database.failure.is_none() {
+        return Err("the database is open".to_string());
+    }
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_millis();
+    set_aside(&dir, stamp).map(|path| path.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
@@ -212,6 +329,100 @@ mod tests {
         let connection = Connection::open_in_memory().unwrap();
         configure(&connection).unwrap();
         connection
+    }
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("lume-{label}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn plain_database(path: &Path) {
+        let connection = Connection::open(path).unwrap();
+        connection
+            .execute_batch(
+                "PRAGMA journal_mode = WAL; CREATE TABLE t (a TEXT); INSERT INTO t VALUES ('padaria');",
+            )
+            .unwrap();
+    }
+
+    fn count(database: &Database) -> Value {
+        database
+            .with_connection(|connection| select(connection, "SELECT COUNT(*) AS n FROM t", &[]))
+            .unwrap()[0]["n"]
+            .clone()
+    }
+
+    #[test]
+    fn encrypts_a_plain_database_and_its_backups_on_open() {
+        let dir = temp_dir("encrypt");
+        plain_database(&dir.join(DATABASE_FILE));
+        fs::create_dir_all(dir.join("backups")).unwrap();
+        plain_database(&dir.join("backups").join("lume-00000000000000000001.sqlite"));
+        let key = crate::vault::new_key();
+        let database = Database::open(&dir, &key).unwrap();
+        assert_eq!(count(&database), json!(1));
+        assert!(!is_plain_database(&dir.join(DATABASE_FILE)));
+        assert!(!is_plain_database(
+            &dir.join("backups").join("lume-00000000000000000001.sqlite")
+        ));
+        let raw = fs::read(dir.join(DATABASE_FILE)).unwrap();
+        assert!(!raw.windows(7).any(|window| window == b"padaria"));
+        drop(database);
+        let reopened = Database::open(&dir, &key).unwrap();
+        assert_eq!(count(&reopened), json!(1));
+        drop(reopened);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn refuses_a_key_that_does_not_open_the_database() {
+        let dir = temp_dir("wrong-key");
+        drop(Database::open(&dir, &crate::vault::new_key()).unwrap());
+        let before = fs::read(dir.join(DATABASE_FILE)).unwrap();
+        let error = Database::open(&dir, &crate::vault::new_key())
+            .err()
+            .unwrap();
+        assert!(error.starts_with(UNAVAILABLE));
+        assert_eq!(fs::read(dir.join(DATABASE_FILE)).unwrap(), before);
+        let locked = Database::unavailable(error);
+        assert!(
+            locked
+                .with_connection(|_| Ok(()))
+                .unwrap_err()
+                .starts_with(UNAVAILABLE)
+        );
+        let aside = set_aside(&dir, 7).unwrap();
+        assert_eq!(fs::read(&aside).unwrap(), before);
+        assert!(!dir.join(DATABASE_FILE).exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn backs_up_encrypted_and_exports_readable() {
+        let dir = temp_dir("backup-export");
+        let key = crate::vault::new_key();
+        let database = Database::open(&dir, &key).unwrap();
+        database
+            .with_connection(|connection| {
+                batch(connection, &[statement("CREATE TABLE t (a)", vec![])])
+            })
+            .unwrap();
+        let (saved, exported) = database
+            .with_connection(|connection| {
+                Ok((
+                    backup(connection, &dir.join("backups"), &database.key, 1)?,
+                    export_copy(connection, &dir.join("exports"), "lume.lume")?,
+                ))
+            })
+            .unwrap();
+        assert!(!is_plain_database(&saved));
+        let restored = Connection::open(&saved).unwrap();
+        unlock(&restored, &key_literal(&key)).unwrap();
+        assert!(is_plain_database(&exported));
+        drop((database, restored));
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -280,7 +491,7 @@ mod tests {
         let mut connection = memory();
         batch(&mut connection, &[statement("CREATE TABLE t (a)", vec![])]).unwrap();
         for stamp in 1..=7 {
-            backup(&connection, &dir, stamp).unwrap();
+            backup(&connection, &dir, "", stamp).unwrap();
         }
         let mut names: Vec<String> = fs::read_dir(&dir)
             .unwrap()
