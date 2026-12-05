@@ -1,22 +1,18 @@
 import type { Row, SqlDriver, SqlValue, Statement } from './driver';
 import { migrations } from './migrations';
-import { settingStatements, softDeleteRow, type SyncedEntity, type WriteContext } from './sync';
+import {
+  changeStatement,
+  settingStatements,
+  softDeleteRow,
+  syncedEntities,
+  type SyncedEntity,
+  type WriteContext,
+} from './sync';
 
 export const backupFormat = 'lume-backup';
 export const backupFormatVersion = 1;
 
-const syncedTables: readonly SyncedEntity[] = [
-  'accounts',
-  'categories',
-  'recurrences',
-  'transactions',
-  'transaction_splits',
-  'custom_fields',
-  'custom_field_values',
-  'tags',
-  'transaction_tags',
-  'category_rules',
-];
+const syncedTables = syncedEntities;
 
 export type BackupFile = {
   format: typeof backupFormat;
@@ -144,12 +140,48 @@ function upsertStatements(table: SyncedEntity, row: Row, context: WriteContext, 
             ON CONFLICT (id) DO UPDATE SET ${updates.map((column) => `${column} = excluded.${column}`).join(', ')}`,
       params: Object.values(values),
     },
-    {
-      sql: `INSERT INTO changes (entity, entity_id, op, payload_json, changed_at, device_id)
-            VALUES (?, ?, 'update', ?, ?, ?)`,
-      params: [table, String(row.id), JSON.stringify(values), now, context.deviceId],
-    },
+    changeStatement(table, String(row.id), 'insert', values, context, now),
   ];
+}
+
+async function merchantMemoryDeltas(
+  driver: SqlDriver,
+  backup: BackupFile,
+  context: WriteContext,
+  now: string,
+): Promise<Statement[]> {
+  const counts = new Map<string, { merchantKey: string; categoryId: string; delta: number }>();
+  const add = (merchantKey: string, categoryId: string, delta: number) => {
+    const key = `${merchantKey}|${categoryId}`;
+    const entry = counts.get(key) ?? { merchantKey, categoryId, delta: 0 };
+    entry.delta += delta;
+    counts.set(key, entry);
+  };
+  const local = await driver.select<{ merchant_key: string; category_id: string; count: number }>(
+    'SELECT merchant_key, category_id, count FROM merchant_memory',
+  );
+  for (const row of local) {
+    add(row.merchant_key, row.category_id, -row.count);
+  }
+  for (const row of backup.tables.merchant_memory ?? []) {
+    add(
+      String(row.merchant_key ?? ''),
+      String(row.category_id ?? ''),
+      typeof row.count === 'number' ? row.count : 1,
+    );
+  }
+  return [...counts.values()]
+    .filter((entry) => entry.delta !== 0)
+    .map((entry) =>
+      changeStatement(
+        'merchant_memory',
+        `${entry.merchantKey}|${entry.categoryId}`,
+        'update',
+        { merchant_key: entry.merchantKey, category_id: entry.categoryId, delta: entry.delta },
+        context,
+        now,
+      ),
+    );
 }
 
 export async function restoreStatements(
@@ -177,6 +209,7 @@ export async function restoreStatements(
     }
   }
 
+  statements.push(...(await merchantMemoryDeltas(driver, backup, context, now)));
   statements.push({ sql: 'DELETE FROM merchant_memory' });
   for (const row of backup.tables.merchant_memory ?? []) {
     statements.push({

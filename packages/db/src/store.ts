@@ -13,6 +13,16 @@ import { tagsRepository } from './repositories/tags';
 import { transactionsRepository } from './repositories/transactions';
 import { backupKeepKey, type Snapshots } from './snapshots';
 import type { WriteContext } from './sync';
+import {
+  applyStatements,
+  baselineStatements,
+  buildChangePackage,
+  joinStatements,
+  ownChanges,
+  syncStatus,
+  type ApplyResult,
+  type ChangePackage,
+} from './syncEngine';
 
 export type RepositoryDeps = {
   driver: SqlDriver;
@@ -88,6 +98,30 @@ export function createStore(driver: SqlDriver, context: WriteContext, options: S
     data: dataRepository(deps),
     customFields: customFieldsRepository(deps),
     tags: tagsRepository(deps),
+    sync: {
+      status: () => syncStatus(driver),
+      async ownPackage(afterSeq = 0): Promise<ChangePackage> {
+        const baseline = await baselineStatements(driver, context);
+        if (baseline.length > 0) {
+          await write(baseline);
+        }
+        return buildChangePackage(
+          context.deviceId,
+          await ownChanges(driver, context.deviceId, afterSeq),
+        );
+      },
+      async apply(pkg: ChangePackage): Promise<ApplyResult> {
+        const { statements, result } = await applyStatements(driver, pkg, context.now());
+        if (statements.length > 1) {
+          await write(statements);
+        }
+        return result;
+      },
+      async join(): Promise<void> {
+        await deps.backup('sync');
+        await write(await joinStatements(driver));
+      },
+    },
   };
 }
 
