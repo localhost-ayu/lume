@@ -8,10 +8,12 @@ import {
   useStore,
   useTransactionDetail,
   type CategoryView,
+  useDelayedFlag,
 } from '@lume/ui';
 import { EyeOff, Info, Split, Trash2, X } from 'lucide-react';
 import { useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { formatDate, formatMonthName } from '../../format';
+import { ListSkeleton } from '../../shell/ListSkeleton';
 import { useToast } from '../../shell/useToast';
 
 type Detail = ReturnType<typeof useTransactionDetail>;
@@ -31,6 +33,7 @@ export function TransactionDetailDesktop({
 }) {
   const { t, settings } = useSettings();
   const detail = useTransactionDetail(transactionId);
+  const slow = useDelayedFlag(detail.loading);
   const { byId: categories } = useCategoryLookup();
   const { monthList, transaction } = detail;
   const index = monthList.findIndex((item) => item.id === transactionId);
@@ -50,7 +53,11 @@ export function TransactionDetailDesktop({
   if (!transaction) {
     return (
       <div className="page">
-        <p className="muted">{detail.loading ? t('app.loading') : t('detail.missing')}</p>
+        {slow ? (
+          <ListSkeleton rows={3} height={72} />
+        ) : detail.loading ? null : (
+          <p className="muted">{t('detail.missing')}</p>
+        )}
       </div>
     );
   }

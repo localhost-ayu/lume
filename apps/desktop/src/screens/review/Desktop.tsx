@@ -10,6 +10,7 @@ import {
   type CategoryView,
   type ImportRow,
   type ImportReview,
+  useDelayedFlag,
 } from '@lume/ui';
 import { formatMoney } from '@lume/core';
 import { Check, ChevronDown, FileText, Repeat2, Sparkles, Split, X } from 'lucide-react';
@@ -23,6 +24,7 @@ import {
 } from 'react';
 import { formatDate } from '../../format';
 import { Overlay } from '../../shell/Overlay';
+import { ListSkeleton } from '../../shell/ListSkeleton';
 import { useToast } from '../../shell/useToast';
 import { SplitDialog } from './SplitDialog';
 import { CommitFailure } from './CommitFailure';
@@ -51,6 +53,7 @@ export function ReviewDesktop({ batchId, onDone, onBack, onOpenBackups }: Props)
   const { t, settings } = useSettings();
   const toast = useToast();
   const review = useImportReview(batchId);
+  const slow = useDelayedFlag(review.loading);
   const accounts = useAccountLookup();
   const { categories, byId } = useCategoryLookup();
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -326,7 +329,9 @@ export function ReviewDesktop({ batchId, onDone, onBack, onOpenBackups }: Props)
                 {t('transactions.amount')}
               </span>
             </div>
-            {review.visible.length === 0 && !review.loading ? (
+            {slow ? (
+              <ListSkeleton />
+            ) : review.visible.length === 0 && !review.loading ? (
               <p className="empty muted">{t('review.noResults')}</p>
             ) : (
               <VirtualList

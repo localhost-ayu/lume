@@ -6745,6 +6745,13 @@ p {
   }
 }
 
+.list-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0;
+}
+
 .home-skeleton {
   display: flex;
   flex-direction: column;
