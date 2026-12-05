@@ -374,9 +374,7 @@ function OrganizeSection({
       />
       <LinkRow
         label={t('settings.accounts')}
-        hint={
-          accountNames.length > 0 ? accountNames.join(', ') : t('settings.organize.noAccounts')
-        }
+        hint={accountNames.length > 0 ? accountNames.join(', ') : t('settings.organize.noAccounts')}
         onClick={onOpenAccounts}
       />
       <LinkRow

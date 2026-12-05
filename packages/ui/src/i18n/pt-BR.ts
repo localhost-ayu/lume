@@ -1135,21 +1135,27 @@ export const ptBR = {
   'settings.section.month': 'Mês financeiro',
   'settings.section.month.words': 'mês financeiro dia início salário período começa',
   'settings.section.appearance': 'Aparência',
-  'settings.section.appearance.words': 'aparência tema modo escuro claro densidade vidro brilho animação movimento cores',
+  'settings.section.appearance.words':
+    'aparência tema modo escuro claro densidade vidro brilho animação movimento cores',
   'settings.section.language': 'Idioma e números',
-  'settings.section.language.words': 'idioma língua inglês português moeda real número semana formato valor',
+  'settings.section.language.words':
+    'idioma língua inglês português moeda real número semana formato valor',
   'settings.section.shortcuts': 'Atalhos',
   'settings.section.shortcuts.words': 'atalho atalhos teclado tecla paleta combinação',
   'settings.section.organize': 'Organização e dados',
-  'settings.section.organize.words': 'contas categorias regras tags recorrências backup exportar dados perfil campos colunas assinaturas',
+  'settings.section.organize.words':
+    'contas categorias regras tags recorrências backup exportar dados perfil campos colunas assinaturas',
   'settings.section.privacy': 'Privacidade',
-  'settings.section.privacy.words': 'privacidade segurança pin senha bloqueio atualizações versão internet',
+  'settings.section.privacy.words':
+    'privacidade segurança pin senha bloqueio atualizações versão internet',
   'settings.section.about': 'Sobre',
   'settings.section.about.words': 'sobre versão lume novidades mudou',
   'settings.month.calendar': 'Do dia 1 ao fim do mês',
   'settings.month.startsOn': 'Começa todo dia {day}',
-  'settings.month.calendarHint': 'Igual ao calendário. Se o salário cai em outro dia, o mês financeiro pode começar nele: assim o mês é o que você gasta com o salário daquele mês.',
-  'settings.month.customHint': 'Seu {month} vai de {from} a {to}. Fechamento, painel e comparativos usam esse período.',
+  'settings.month.calendarHint':
+    'Igual ao calendário. Se o salário cai em outro dia, o mês financeiro pode começar nele: assim o mês é o que você gasta com o salário daquele mês.',
+  'settings.month.customHint':
+    'Seu {month} vai de {from} a {to}. Fechamento, painel e comparativos usam esse período.',
   'settings.month.useSalary': 'Usar o dia do salário ({day})',
   'settings.month.day': 'Dia {day}',
   'settings.month.salaryDay': 'Dia {day}, quando o salário costuma cair',
@@ -1183,7 +1189,8 @@ export const ptBR = {
   'settings.shortcuts.press': 'pressione a nova combinação…',
   'settings.about.version': 'versão {version}',
   'settings.about.offline': 'Tudo fica neste computador. Nenhuma conexão com a internet.',
-  'settings.about.updates': 'Tudo fica neste computador. A internet só é usada para procurar nova versão.',
+  'settings.about.updates':
+    'Tudo fica neste computador. A internet só é usada para procurar nova versão.',
   'settings.about.changes': 'O que mudou',
   'settings.about.hideChanges': 'Esconder novidades',
   'settings.previewRent': 'Condomínio',

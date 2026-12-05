@@ -1137,21 +1137,26 @@ export const en: Record<MessageKey, string> = {
   'settings.section.month': 'Financial month',
   'settings.section.month.words': 'financial month day start salary payday period begins',
   'settings.section.appearance': 'Appearance',
-  'settings.section.appearance.words': 'appearance theme mode dark light density glass glow animation motion colors',
+  'settings.section.appearance.words':
+    'appearance theme mode dark light density glass glow animation motion colors',
   'settings.section.language': 'Language and numbers',
-  'settings.section.language.words': 'language english portuguese currency real number week format amount',
+  'settings.section.language.words':
+    'language english portuguese currency real number week format amount',
   'settings.section.shortcuts': 'Shortcuts',
   'settings.section.shortcuts.words': 'shortcut shortcuts keyboard key palette combination',
   'settings.section.organize': 'Organization and data',
-  'settings.section.organize.words': 'accounts categories rules tags recurrences backup export data profile fields columns subscriptions',
+  'settings.section.organize.words':
+    'accounts categories rules tags recurrences backup export data profile fields columns subscriptions',
   'settings.section.privacy': 'Privacy',
   'settings.section.privacy.words': 'privacy security pin password lock updates version internet',
   'settings.section.about': 'About',
   'settings.section.about.words': 'about version lume news changes',
   'settings.month.calendar': 'From day 1 to the end of the month',
   'settings.month.startsOn': 'Starts every day {day}',
-  'settings.month.calendarHint': 'Same as the calendar. If your salary lands on another day, the financial month can start on it: then the month is what you spend with that month’s salary.',
-  'settings.month.customHint': 'Your {month} runs from {from} to {to}. Month close, dashboard and comparisons use this period.',
+  'settings.month.calendarHint':
+    'Same as the calendar. If your salary lands on another day, the financial month can start on it: then the month is what you spend with that month’s salary.',
+  'settings.month.customHint':
+    'Your {month} runs from {from} to {to}. Month close, dashboard and comparisons use this period.',
   'settings.month.useSalary': 'Use payday ({day})',
   'settings.month.day': 'Day {day}',
   'settings.month.salaryDay': 'Day {day}, when your salary usually lands',
@@ -1185,7 +1190,8 @@ export const en: Record<MessageKey, string> = {
   'settings.shortcuts.press': 'press the new combination…',
   'settings.about.version': 'version {version}',
   'settings.about.offline': 'Everything stays on this computer. No internet connection.',
-  'settings.about.updates': 'Everything stays on this computer. The internet is only used to look for a new version.',
+  'settings.about.updates':
+    'Everything stays on this computer. The internet is only used to look for a new version.',
   'settings.about.changes': 'What changed',
   'settings.about.hideChanges': 'Hide changes',
   'settings.previewRent': 'Rent',
