@@ -466,6 +466,7 @@ export function BackupDesktop({ onBack }: Props) {
                 <span>{t('backup.always')}</span>
                 <span className="muted">{t('backup.alwaysOn')}</span>
               </div>
+              {folder && <p className="muted backup-encrypted">{t('backup.encrypted')}</p>}
               <button
                 className="button"
                 data-variant="ghost-border"
