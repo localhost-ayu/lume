@@ -1,6 +1,9 @@
 import type { DateRange } from '@lume/core';
 import {
+  applyPreset,
+  dashboardPresets,
   dashboardWidgets,
+  matchingPreset,
   moveItem,
   placeItem,
   toggleItem,
@@ -8,15 +11,19 @@ import {
   useDelayedFlag,
   useHome,
   useSettings,
+  type DashboardPreset,
   type DashboardWidget,
+  type WidgetSizes,
 } from '@lume/ui';
-import { ChevronLeft, ChevronRight, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LayoutGrid, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { formatMonthHeading, shortcutLabel } from '../../format';
-import type { MonthNavigation } from '../../shell/screen';
+import type { MonthNavigation, Screen } from '../../shell/screen';
+import { useToast } from '../../shell/useToast';
 import { HomeHero } from './HomeHero';
 import { InboxPanel } from './InboxPanel';
 import { Widget } from './Widgets';
+import { widgetTitle } from './widgetTitle';
 
 function widgetAt(x: number, y: number): DashboardWidget | null {
   const element = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-widget]');
@@ -30,6 +37,7 @@ type DashboardProps = {
   onOpenPalette: () => void;
   onCloseMonth: (range: DateRange) => void;
   onOpenInbox: () => void;
+  onNavigate: (screen: Screen) => void;
 };
 
 export function DashboardDesktop({
@@ -39,6 +47,7 @@ export function DashboardDesktop({
   onOpenPalette,
   onCloseMonth,
   onOpenInbox,
+  onNavigate,
 }: DashboardProps) {
   const { t, settings, update } = useSettings();
   const home = useHome(month.range);
@@ -51,15 +60,37 @@ export function DashboardDesktop({
   const [customizing, setCustomizing] = useState(false);
   const [dragged, setDragged] = useState<DashboardWidget | null>(null);
   const [dropTarget, setDropTarget] = useState<DashboardWidget | null>(null);
+  const toast = useToast();
   const widgets = settings.dashboardWidgets;
+  const sizes = settings.dashboardSizes;
+  const activePreset = matchingPreset(widgets, sizes);
   const hiddenWidgets = dashboardWidgets.filter((id) => !widgets.includes(id));
-  const widgetContext = {
-    range: month.range,
-    summary: home.summary,
-    categories: byId,
-    home,
-    onSeeAll,
+  const widgetContext = { range: month.range, categories: byId, home };
+  const links: Record<DashboardWidget, { label: string; run: () => void } | null> = {
+    byCategory: { label: t('widget.link.reports'), run: () => onNavigate('reports') },
+    recent: { label: t('home.seeAll'), run: onSeeAll },
+    upcoming: { label: t('widget.link.all'), run: () => onNavigate('recurrences') },
+    comparison: {
+      label: t('widget.link.close'),
+      run: () => onCloseMonth(home.previousRange),
+    },
+    accounts: { label: t('widget.link.accounts'), run: () => onNavigate('accounts') },
+    biggest: { label: t('widget.link.see'), run: onSeeAll },
   };
+
+  async function saveLayout(layout: { widgets: DashboardWidget[]; sizes: WidgetSizes }) {
+    await update('dashboardWidgets', layout.widgets);
+    await update('dashboardSizes', layout.sizes);
+  }
+
+  function removeWidget(id: DashboardWidget) {
+    const before = widgets;
+    void update('dashboardWidgets', toggleItem(widgets, id));
+    toast({
+      message: t('widget.removed', { name: widgetTitle(id, widgetContext, t, settings.locale) }),
+      action: { label: t('toast.undo'), run: () => update('dashboardWidgets', before) },
+    });
+  }
 
   return (
     <div className="page home">
@@ -118,29 +149,68 @@ export function DashboardDesktop({
           </div>
 
           <div className="home-widgets-head">
+            {customizing && (
+              <div className="widget-presets" role="radiogroup" aria-label={t('widget.presets')}>
+                {(Object.keys(dashboardPresets) as DashboardPreset[]).map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    role="radio"
+                    aria-checked={activePreset === preset}
+                    onClick={() => void saveLayout(applyPreset(preset, sizes))}
+                  >
+                    {t(`widget.preset.${preset}`)}
+                  </button>
+                ))}
+              </div>
+            )}
             <button
               className="button"
-              data-variant="ghost"
+              data-variant={customizing ? 'primary' : 'ghost'}
               type="button"
               aria-pressed={customizing}
               onClick={() => setCustomizing((value) => !value)}
             >
-              <SlidersHorizontal size={16} aria-hidden="true" />
+              <LayoutGrid size={16} aria-hidden="true" />
               {customizing ? t('widget.done') : t('widget.customize')}
             </button>
           </div>
+
+          {customizing && (
+            <section className="widget-tray" aria-label={t('widget.hidden')}>
+              <span className="muted">{t('widget.hidden')}</span>
+              {hiddenWidgets.length === 0 ? (
+                <span className="muted">{t('widget.allShown')}</span>
+              ) : (
+                hiddenWidgets.map((id) => (
+                  <button
+                    key={id}
+                    className="widget-tray-item"
+                    type="button"
+                    onClick={() => void update('dashboardWidgets', [...widgets, id])}
+                  >
+                    <Plus size={14} aria-hidden="true" />
+                    {widgetTitle(id, widgetContext, t, settings.locale)}
+                  </button>
+                ))
+              )}
+            </section>
+          )}
 
           <div className="home-widgets">
             {widgets.map((id, index) => (
               <Widget
                 key={id}
                 id={id}
+                size={sizes[id]}
                 context={widgetContext}
                 editing={customizing}
                 isFirst={index === 0}
                 isLast={index === widgets.length - 1}
+                link={links[id]}
                 onMove={(offset) => void update('dashboardWidgets', moveItem(widgets, id, offset))}
-                onHide={() => void update('dashboardWidgets', toggleItem(widgets, id))}
+                onRemove={() => removeWidget(id)}
+                onResize={(size) => void update('dashboardSizes', { ...sizes, [id]: size })}
                 dragState={dragged === id ? 'dragging' : dropTarget === id ? 'target' : undefined}
                 gripHandlers={{
                   onPointerDown: (event) => {
@@ -168,24 +238,11 @@ export function DashboardDesktop({
                 }}
               />
             ))}
-            {customizing && hiddenWidgets.length > 0 && (
-              <section className="panel widget widget-hidden" aria-label={t('widget.hidden')}>
-                <h2 className="widget-title">{t('widget.hidden')}</h2>
-                {hiddenWidgets.map((id) => (
-                  <button
-                    key={id}
-                    className="button"
-                    data-variant="ghost"
-                    type="button"
-                    onClick={() => void update('dashboardWidgets', toggleItem(widgets, id))}
-                  >
-                    <Plus size={14} aria-hidden="true" />
-                    {t(`widget.${id}`)}
-                  </button>
-                ))}
-              </section>
-            )}
           </div>
+
+          <p className="muted widget-footnote">
+            {t(customizing ? 'widget.footnote.editing' : 'widget.footnote')}
+          </p>
         </>
       )}
     </div>
