@@ -2,6 +2,29 @@
 
 All notable changes to Lume are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-05
+
+Encrypted local data, profiles, sync between devices and a new face for Lume.
+
+### Added
+
+- Local database encrypted with SQLCipher, with keys kept in the system credential store.
+- Profiles on the same computer, each with its own encrypted data; switch with Ctrl+Shift+P.
+- Sync between devices, end-to-end encrypted: through a small server you host yourself, or by exchanging files. Devices screen with invites and the option to turn a device off.
+- Sync server (`apps/api`) for Cloudflare Workers and D1.
+- New icon: a bunny asleep inside the crescent moon, following the theme colors.
+- Screens rebuilt after the design boards: home and dashboard arrangement, transactions, inbox, import review, month close with the day map and a story image, quick add, command palette, onboarding in four steps, settings, profile and theme studio.
+- Reports screen.
+- Move import rows to another account while reviewing.
+- Loading skeleton on screens that read the database.
+- Bilingual README, contributing guide, code of conduct, security policy, terms of use and privacy notice.
+
+### Fixed
+
+- On Linux, keys are kept in the Secret Service keyring and no longer lost on reboot.
+- Imports with unreadable amounts or broken accents.
+- Home inbox no longer says "1 vezes seguidas" for a known subscription.
+
 ## [0.5.0] - 2026-12-04
 
 New look from the design boards and a dedicated screen for every part of the app.
