@@ -172,6 +172,7 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
             onOpenPalette={() => setPaletteOpen(true)}
             onCloseMonth={openMonthClose}
             onOpenInbox={() => setScreen('inbox')}
+            onNavigate={setScreen}
           />
         )}
         {screen === 'transactions' && (

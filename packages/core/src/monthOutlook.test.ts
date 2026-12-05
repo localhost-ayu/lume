@@ -3,6 +3,7 @@ import {
   changeRatio,
   elapsedDays,
   expectedEntries,
+  biggestExpenses,
   notableMoves,
   projectMonth,
   relativeDay,
@@ -113,6 +114,22 @@ describe('notableMoves', () => {
       '2026-12-17',
     );
     expect(moves.map((move) => move.amountCents)).toEqual([700000, -189000]);
+  });
+});
+
+describe('biggestExpenses', () => {
+  it('lists the largest expenses, ignoring income and transfers', () => {
+    const expenses = biggestExpenses(
+      [
+        { occurredOn: '2026-12-05', amountCents: 700000, categoryId: null },
+        { occurredOn: '2026-12-08', amountCents: -900000, categoryId: null, isTransfer: true },
+        { occurredOn: '2026-12-10', amountCents: -189000, categoryId: null },
+        { occurredOn: '2026-12-11', amountCents: -3290, categoryId: null },
+        { occurredOn: '2026-12-12', amountCents: -44000, categoryId: null },
+      ],
+      2,
+    );
+    expect(expenses.map((expense) => expense.amountCents)).toEqual([-189000, -44000]);
   });
 });
 

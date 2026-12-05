@@ -1,6 +1,7 @@
 import {
   addDays,
   addMonths,
+  biggestExpenses,
   categoryReason,
   changeRatio,
   elapsedDays,
@@ -50,6 +51,7 @@ export type RecentMove = {
 export type CategoryChange = {
   categoryId: string | null;
   totalCents: number;
+  previousCents: number;
   ratio: number | null;
 };
 
@@ -150,12 +152,15 @@ export function useHome(range: DateRange, today: string = toIsoDate(new Date()))
     return current.summary.expensesByCategory.map((total) => ({
       categoryId: total.categoryId,
       totalCents: total.totalCents,
+      previousCents: before.get(total.categoryId) ?? 0,
       ratio:
         previous.summary.transactionCount > 0
           ? changeRatio(total.totalCents, before.get(total.categoryId) ?? 0)
           : null,
     }));
   }, [current.summary.expensesByCategory, previous.summary]);
+
+  const biggest = useMemo(() => biggestExpenses(current.transactions), [current.transactions]);
 
   const recentTransactions = useMemo(
     () => current.transactions.slice(0, recentLimit),
@@ -207,6 +212,7 @@ export function useHome(range: DateRange, today: string = toIsoDate(new Date()))
     sameDay,
     notable,
     categoryChanges,
+    biggest,
     recent,
     inbox: {
       count: inboxCount,

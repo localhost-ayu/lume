@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { moveItem, toggleItem } from './list';
-import { defaultDashboardWidgets, normalizeWidgets } from './widgets';
+import {
+  applyPreset,
+  defaultDashboardWidgets,
+  defaultWidgetSizes,
+  matchingPreset,
+  normalizeWidgets,
+  normalizeWidgetSizes,
+} from './widgets';
 
 describe('dashboard widgets', () => {
   it('uses the defaults until something is stored, and allows hiding all', () => {
@@ -22,5 +29,24 @@ describe('dashboard widgets', () => {
     expect(toggleItem(['recent'], 'accounts')).toEqual(['recent', 'accounts']);
     expect(toggleItem(['recent', 'accounts'], 'recent')).toEqual(['accounts']);
     expect(moveItem(['recent', 'accounts'], 'accounts', -1)).toEqual(['accounts', 'recent']);
+  });
+
+  it('keeps known sizes and falls back to the defaults', () => {
+    expect(normalizeWidgetSizes(undefined)).toEqual(defaultWidgetSizes);
+    expect(normalizeWidgetSizes({ recent: 'large', gone: 'small', upcoming: 'huge' })).toEqual({
+      ...defaultWidgetSizes,
+      recent: 'large',
+    });
+  });
+
+  it('applies a preset and recognizes it until something changes', () => {
+    const calm = applyPreset('calm', defaultWidgetSizes);
+    expect(calm.widgets).toEqual(['accounts', 'upcoming']);
+    expect(calm.sizes.accounts).toBe('medium');
+    expect(calm.sizes.recent).toBe(defaultWidgetSizes.recent);
+    expect(matchingPreset(calm.widgets, calm.sizes)).toBe('calm');
+    expect(matchingPreset(calm.widgets, { ...calm.sizes, accounts: 'large' })).toBeNull();
+    expect(matchingPreset(['upcoming', 'accounts'], calm.sizes)).toBeNull();
+    expect(matchingPreset(defaultDashboardWidgets, defaultWidgetSizes)).toBe('focus');
   });
 });
