@@ -1,6 +1,6 @@
 import { useSettings, verifyPin, type PinLock } from '@lume/ui';
 import { useState } from 'react';
-import { MoonMark } from '../../shell/MoonMark';
+import { LumeMark } from '../../shell/LumeMark';
 
 export function LockScreen({ lock, onUnlock }: { lock: PinLock; onUnlock: () => void }) {
   const { t, settings } = useSettings();
@@ -29,7 +29,7 @@ export function LockScreen({ lock, onUnlock }: { lock: PinLock; onUnlock: () => 
           setPin('');
         }}
       >
-        <MoonMark size={48} />
+        <LumeMark size={48} />
         <h1 className="lock-title">
           {firstName ? t('lock.titleNamed', { name: firstName }) : t('lock.title')}
         </h1>

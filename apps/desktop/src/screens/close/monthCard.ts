@@ -29,20 +29,6 @@ export function fit(context: CanvasRenderingContext2D, text: string, maxWidth: n
   return `${cut}…`;
 }
 
-export function drawCrescent(
-  context: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  radius: number,
-) {
-  context.save();
-  context.beginPath();
-  context.arc(x, y, radius, 0, Math.PI * 2);
-  context.arc(x + radius * 0.45, y - radius * 0.3, radius * 0.85, 0, Math.PI * 2, true);
-  context.fill('evenodd');
-  context.restore();
-}
-
 function glow(
   context: CanvasRenderingContext2D,
   x: number,

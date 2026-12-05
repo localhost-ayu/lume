@@ -387,13 +387,26 @@ p {
   object-fit: cover;
 }
 
-.moon-mark-halo {
+.lume-mark-halo {
   fill: var(--color-accent);
   opacity: 0.16;
 }
 
-.moon-mark-body {
+.lume-mark-moon,
+.lume-mark-bunny {
   fill: var(--color-accent);
+}
+
+.lume-mark-eye {
+  fill: none;
+  stroke: var(--color-bg);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+
+.lume-mark-plain .lume-mark-moon,
+.lume-mark-plain .lume-mark-bunny {
+  fill: currentColor;
 }
 
 .rail-link {

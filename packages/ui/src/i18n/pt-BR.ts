@@ -956,7 +956,7 @@ export const ptBR = {
   'profile.photo.focusValue': '{value}%',
   'profile.photo.focusHint': 'Mais nítida deixa a foto mais visível; o véu de contraste continua.',
   'profile.mark': 'Ícone do Lume',
-  'profile.mark.moon': 'Lua',
+  'profile.mark.bunny': 'Coelho na lua',
   'profile.mark.photo': 'Sua imagem',
   'profile.mark.use': 'Usar uma imagem sua',
   'profile.mark.change': 'Trocar imagem',

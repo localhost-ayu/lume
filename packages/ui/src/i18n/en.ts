@@ -957,7 +957,7 @@ export const en: Record<MessageKey, string> = {
   'profile.photo.focusValue': '{value}%',
   'profile.photo.focusHint': 'Sharper makes the photo more visible; the contrast veil stays.',
   'profile.mark': 'Lume icon',
-  'profile.mark.moon': 'Moon',
+  'profile.mark.bunny': 'Bunny on the moon',
   'profile.mark.photo': 'Your image',
   'profile.mark.use': 'Use your own image',
   'profile.mark.change': 'Change image',

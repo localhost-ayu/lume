@@ -1,8 +1,9 @@
 import { initialsOf } from '@lume/core';
 import { avatarColors, avatarGradient, useSettings } from '@lume/ui';
-import { Check, Moon, Plus } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { profileColor, useProfiles, type ProfileEntry } from '../data/profiles';
+import { LumeMark } from './LumeMark';
 import { Overlay } from './Overlay';
 
 export function ProfileBadge({ entry, size = 32 }: { entry: ProfileEntry; size?: number }) {
@@ -13,7 +14,11 @@ export function ProfileBadge({ entry, size = 32 }: { entry: ProfileEntry; size?:
       style={{ width: size, height: size, background: avatarGradient(profileColor(entry)) }}
       aria-hidden="true"
     >
-      {initials ? <span className="avatar-initials">{initials}</span> : <Moon size={size * 0.45} />}
+      {initials ? (
+        <span className="avatar-initials">{initials}</span>
+      ) : (
+        <LumeMark size={size * 0.6} plain />
+      )}
     </span>
   );
 }

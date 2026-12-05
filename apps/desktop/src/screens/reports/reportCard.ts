@@ -1,4 +1,5 @@
-import { drawCrescent, fit, resolveColor, themeColor } from '../close/monthCard';
+import { drawMark } from '../../shell/markShape';
+import { fit, resolveColor, themeColor } from '../close/monthCard';
 
 export type ReportCardStat = { label: string; value: string };
 export type ReportCardBar = { label: string; segments: { color: string; cents: number }[] };
@@ -110,7 +111,7 @@ export async function renderReportCard(card: ReportCard): Promise<Uint8Array<Arr
   }
 
   context.fillStyle = accent;
-  drawCrescent(context, width - margin - 120, height - 92, 16);
+  drawMark(context, width - margin - 120, height - 92, 40);
   context.fillStyle = muted;
   context.font = `700 28px ${font}`;
   context.fillText('Lume', width - margin - 92, height - 82);

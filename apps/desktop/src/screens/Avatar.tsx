@@ -1,6 +1,6 @@
 import { initialsOf } from '@lume/core';
 import { avatarGradient, type Profile } from '@lume/ui';
-import { Moon } from 'lucide-react';
+import { LumeMark } from '../shell/LumeMark';
 
 export function Avatar({ profile, size = 40 }: { profile: Profile; size?: number }) {
   const initials = initialsOf(profile.name);
@@ -15,7 +15,7 @@ export function Avatar({ profile, size = 40 }: { profile: Profile; size?: number
       ) : initials ? (
         <span className="avatar-initials">{initials}</span>
       ) : (
-        <Moon size={size * 0.45} />
+        <LumeMark size={size * 0.6} plain />
       )}
     </span>
   );
