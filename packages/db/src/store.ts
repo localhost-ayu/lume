@@ -18,8 +18,12 @@ import {
   baselineStatements,
   buildChangePackage,
   joinStatements,
+  lastSeq,
   ownChanges,
+  readSyncConfig,
+  syncConfigStatement,
   syncStatus,
+  type SyncConfig,
   type ApplyResult,
   type ChangePackage,
 } from './syncEngine';
@@ -100,6 +104,8 @@ export function createStore(driver: SqlDriver, context: WriteContext, options: S
     tags: tagsRepository(deps),
     sync: {
       status: () => syncStatus(driver),
+      config: () => readSyncConfig(driver),
+      saveConfig: (config: SyncConfig | null) => write([syncConfigStatement(config)]),
       async ownPackage(afterSeq = 0): Promise<ChangePackage> {
         const baseline = await baselineStatements(driver, context);
         if (baseline.length > 0) {
@@ -110,6 +116,21 @@ export function createStore(driver: SqlDriver, context: WriteContext, options: S
           await ownChanges(driver, context.deviceId, afterSeq),
         );
       },
+      async pendingPackage(afterSeq: number): Promise<{ pkg: ChangePackage; upTo: number }> {
+        const baseline = await baselineStatements(driver, context);
+        if (baseline.length > 0) {
+          await write(baseline);
+        }
+        const upTo = await lastSeq(driver);
+        const changes = await ownChanges(driver, context.deviceId, afterSeq);
+        return {
+          pkg: buildChangePackage(
+            context.deviceId,
+            changes.filter((change) => change.seq <= upTo),
+          ),
+          upTo,
+        };
+      },
       async apply(pkg: ChangePackage): Promise<ApplyResult> {
         const { statements, result } = await applyStatements(driver, pkg, context.now());
         if (statements.length > 1) {
@@ -119,7 +140,7 @@ export function createStore(driver: SqlDriver, context: WriteContext, options: S
       },
       async join(): Promise<void> {
         await deps.backup('sync');
-        await write(await joinStatements(driver));
+        await driver.batch(await joinStatements(driver));
       },
     },
   };
