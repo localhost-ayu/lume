@@ -11276,3 +11276,16 @@ button.quick-field:disabled {
   margin: 8px 0 12px;
   font-size: 13px;
 }
+
+.hero-bills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--color-text);
+}
+
+.hero-flow-label {
+  font-weight: 600;
+}
