@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { limitUsage, openStatement, openStatementRange, statementDueDate } from './cards';
+import {
+  closedStatementRange,
+  dueBill,
+  limitUsage,
+  openStatement,
+  openStatementRange,
+  statementDueDate,
+} from './cards';
 
 describe('openStatementRange', () => {
   it('starts on the closing day when it has passed this month', () => {
@@ -57,5 +64,64 @@ describe('limitUsage', () => {
     expect(limitUsage(2_500, 10_000)).toBe(0.25);
     expect(limitUsage(-500, 10_000)).toBe(0);
     expect(limitUsage(500, 0)).toBe(0);
+  });
+});
+
+describe('dueBill', () => {
+  const charge = (occurredOn: string, amountCents: number, description = 'Loja') => ({
+    occurredOn,
+    amountCents,
+    description,
+    isTransfer: false,
+  });
+
+  it('takes the statement that closed before today', () => {
+    expect(closedStatementRange('2026-12-05', 3)).toEqual({
+      start: '2026-11-03',
+      end: '2026-12-03',
+    });
+  });
+
+  it('sums the closed statement, ignoring the payment of the bill before it', () => {
+    const bill = dueBill(
+      [
+        charge('2026-11-04', -10000),
+        charge('2026-11-05', 237931, 'Pagamento recebido'),
+        charge('2026-12-01', -3197),
+        charge('2026-12-01', -111, 'IOF de compra'),
+        charge('2026-12-04', -5000),
+      ],
+      '2026-12-05',
+      3,
+      10,
+    );
+    expect(bill).toEqual({
+      range: { start: '2026-11-03', end: '2026-12-03' },
+      dueOn: '2026-12-10',
+      owedCents: 13308,
+    });
+  });
+
+  it('subtracts payments made after the statement closed', () => {
+    const bill = dueBill(
+      [
+        charge('2026-11-10', -20000),
+        { occurredOn: '2026-12-08', amountCents: 15000, description: 'Pix', isTransfer: true },
+      ],
+      '2026-12-09',
+      3,
+      10,
+    );
+    expect(bill.owedCents).toBe(5000);
+  });
+
+  it('never owes less than zero', () => {
+    const bill = dueBill(
+      [charge('2026-11-10', -100), charge('2026-12-04', 900, 'Pagamento de fatura')],
+      '2026-12-09',
+      3,
+      null,
+    );
+    expect(bill).toMatchObject({ owedCents: 0, dueOn: null });
   });
 });

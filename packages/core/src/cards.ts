@@ -1,4 +1,12 @@
-import { addMonths, financialMonth, isInRange, type DateRange, type IsoDate } from './dates';
+import {
+  addDays,
+  addMonths,
+  financialMonth,
+  isInRange,
+  type DateRange,
+  type IsoDate,
+} from './dates';
+import { isBillPayment } from './transfers';
 
 export type CardStatement = {
   range: DateRange;
@@ -47,4 +55,40 @@ export function limitUsage(totalCents: number, limitCents: number): number {
     return 0;
   }
   return Math.max(0, totalCents) / limitCents;
+}
+
+export type BillTransaction = CardTransaction & { description: string };
+
+export type DueBill = { range: DateRange; dueOn: IsoDate | null; owedCents: number };
+
+function isPayment(transaction: BillTransaction): boolean {
+  return (
+    transaction.amountCents > 0 &&
+    (transaction.isTransfer || isBillPayment(transaction.description))
+  );
+}
+
+export function closedStatementRange(today: IsoDate, closingDay: number): DateRange {
+  const open = openStatementRange(today, closingDay);
+  return financialMonth(addDays(open.start, -1), closingDay);
+}
+
+export function dueBill(
+  transactions: readonly BillTransaction[],
+  today: IsoDate,
+  closingDay: number,
+  dueDay: number | null,
+): DueBill {
+  const range = closedStatementRange(today, closingDay);
+  const charged = transactions
+    .filter((transaction) => isInRange(transaction.occurredOn, range) && !isPayment(transaction))
+    .reduce((sum, transaction) => sum - transaction.amountCents, 0);
+  const paid = transactions
+    .filter((transaction) => transaction.occurredOn >= range.end && isPayment(transaction))
+    .reduce((sum, transaction) => sum + transaction.amountCents, 0);
+  return {
+    range,
+    dueOn: dueDay === null ? null : statementDueDate(range, dueDay),
+    owedCents: Math.max(0, charged - paid),
+  };
 }
