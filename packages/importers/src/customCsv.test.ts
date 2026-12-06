@@ -27,7 +27,7 @@ describe('sketchCsv', () => {
       ['Histórico', 'ignore'],
       ['Descrição', 'description'],
       ['Valor', 'amount'],
-      ['Saldo', 'ignore'],
+      ['Saldo', 'balance'],
     ]);
   });
 
@@ -56,6 +56,9 @@ describe('roles', () => {
     const twice = nextRole(once, 1);
     expect(twice).toEqual(['ignore', 'description', 'ignore', 'amount', 'ignore']);
     expect(rolesComplete(twice)).toBe(false);
+    const balance = nextRole(nextRole(twice, 1), 1);
+    expect(balance).toEqual(['ignore', 'balance', 'ignore', 'ignore', 'ignore']);
+    expect(nextRole(balance, 1)).toEqual(['ignore', 'ignore', 'ignore', 'ignore', 'ignore']);
   });
 });
 
@@ -111,8 +114,25 @@ describe('statements with a preamble', () => {
       ['Data', 'date'],
       ['Descrição', 'description'],
       ['Valor', 'amount'],
-      ['Saldo', 'ignore'],
+      ['Saldo', 'balance'],
     ]);
+  });
+
+  it('reads the bank balance and the balance before the first row', () => {
+    const sketch = sketchCsv(preambleCsv);
+    const parser = customCsvParser({
+      id: 'preamble',
+      name: 'Banco exemplo · conta',
+      header: sketch?.header ?? '',
+      delimiter: ';',
+      roles: sketch?.columns.map((column) => column.guess) ?? [],
+      accountKind: 'checking',
+    });
+    expect(parser.parse(input(preambleCsv)).statement).toEqual({
+      period: { start: '2026-11-01', end: '2026-11-05' },
+      balance: { cents: 87410, on: '2026-11-04' },
+      openingCents: 0,
+    });
   });
 
   it('detects and parses the taught format, joining descriptions split over two lines', () => {

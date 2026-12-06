@@ -221,6 +221,31 @@ describe('ofx', () => {
     ]);
     expect(result.issues).toEqual([expect.objectContaining({ line: 31, reason: 'invalid-date' })]);
   });
+
+  it('describes a checking statement without a printed balance', () => {
+    expect(result.statement).toEqual({
+      accountKind: 'checking',
+      period: { start: '2026-11-01', end: '2026-12-01' },
+      balance: null,
+      openingCents: null,
+    });
+  });
+
+  it('recognises a card bill and keeps a purchase and its tax that share an id', () => {
+    const card = ofx.parse(fixture('card.ofx'));
+    expect(card.statement).toEqual({
+      accountKind: 'credit_card',
+      period: { start: '2026-11-03', end: '2026-12-04' },
+      balance: { cents: -6320, on: '2026-12-03' },
+      openingCents: null,
+    });
+    expect(card.transactions.map((row) => [row.externalId, row.amountCents])).toEqual([
+      ['card-0001', 15000],
+      ['card-0002', -4250],
+      ['card-0003', -2000],
+      ['card-0003', -70],
+    ]);
+  });
 });
 
 describe('hashFile', () => {
