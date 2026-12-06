@@ -1919,6 +1919,11 @@ p {
   color: var(--color-accent);
 }
 
+.close-balances {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .close-flow {
   max-width: 340px;
   font-size: 15px;

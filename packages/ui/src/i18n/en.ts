@@ -605,6 +605,7 @@ export const en: Record<MessageKey, string> = {
   'close.netMore': '{amount} more than {month}.',
   'close.netLess': '{amount} less than {month}.',
   'close.netSame': 'The same as {month}.',
+  'close.balances': 'Started with {start} · ended with {end}',
   'close.flow': '{income} came in, {expense} went out.',
   'close.map.title': 'Month map, how much went out each day',
   'close.map.less': 'less',

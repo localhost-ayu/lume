@@ -605,6 +605,7 @@ export const ptBR = {
   'close.netMore': '{amount} a mais do que {month}.',
   'close.netLess': '{amount} a menos do que {month}.',
   'close.netSame': 'O mesmo que {month}.',
+  'close.balances': 'Começou com {start} · terminou com {end}',
   'close.flow': 'Entrou {income}, saiu {expense}.',
   'close.map.title': 'Mapa do mês, quanto saiu por dia',
   'close.map.less': 'pouco',

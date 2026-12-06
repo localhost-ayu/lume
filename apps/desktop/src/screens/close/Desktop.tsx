@@ -282,6 +282,14 @@ export function MonthCloseDesktop({ initialRange, onBack, onSeeTransactions, onO
                   </b>{' '}
                   {t(net < 0 ? 'close.overAfter' : 'close.netAfter')}
                 </p>
+                {month.startCents !== null && month.endCents !== null && (
+                  <p className="close-balances">
+                    {t('close.balances', {
+                      start: money(month.startCents),
+                      end: money(month.endCents),
+                    })}
+                  </p>
+                )}
                 <p className="muted close-flow">
                   {comparison}{' '}
                   {t('close.flow', {
