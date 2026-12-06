@@ -29,6 +29,7 @@ export * from './hooks/useTagStories';
 export * from './hooks/useCategoryRules';
 export * from './hooks/useTransfers';
 export * from './hooks/useBackups';
+export * from './hooks/useEraseData';
 export * from './hooks/useHome';
 export * from './hooks/useTransactionDetail';
 export * from './hooks/useTransactionList';
