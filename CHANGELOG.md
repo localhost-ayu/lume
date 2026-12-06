@@ -2,6 +2,21 @@
 
 All notable changes to Lume are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.4] - 2026-12-06
+
+Every account knows its bank, and money you send to yourself stops looking like spending.
+
+### Added
+
+- Each account can have a bank: Nubank, Santander, Itaú, Bradesco, Banco do Brasil, Caixa, Inter, C6, PicPay, Mercado Pago or any other name. Account pillars show it.
+- Statements tell their bank when they can (Nubank CSVs, the bank code or name in OFX files, and taught formats once imported into an account with a bank). The import dialog suggests an account of that bank, and a new account comes with the bank filled in.
+- The import dialog warns when a statement seems to be from another bank than the chosen account, or when its lines are already saved in another account, and offers to switch.
+- A file imported again shows which account it went into and can undo that import.
+- The profile keeps the names that show on your statements. A Pix or transfer sent or received with one of them becomes a transfer: the review lets you pick which of your accounts it goes to, or "Outra conta minha (sem extrato)", an account kept out of the total.
+- The inbox finds Pix to yourself saved before this version and turns them into transfers in one go, with undo.
+- The transaction list filters by bank once you have accounts in two banks.
+- Wide and ultrawide screens use their room: pages grow and center above 1800 px, and the transaction panel and the review category column get wider.
+
 ## [0.6.3] - 2026-12-06
 
 The money now closes with the bank.
