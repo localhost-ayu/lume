@@ -89,6 +89,19 @@ describe('accounts', () => {
     });
   });
 
+  it('keeps the bank of each account', async () => {
+    const id = await store.accounts.create({
+      name: 'Conta',
+      kind: 'checking',
+      institution: ' Nubank ',
+    });
+    expect((await store.accounts.list())[0]?.institution).toBe('Nubank');
+    await store.accounts.update(id, { institution: 'Santander' });
+    expect((await store.accounts.list())[0]?.institution).toBe('Santander');
+    await store.accounts.update(id, { institution: null });
+    expect((await store.accounts.list())[0]?.institution).toBeNull();
+  });
+
   it('creates, renames and archives accounts', async () => {
     const id = await store.accounts.create({ name: ' Conta corrente ', kind: 'checking' });
     await store.accounts.rename(id, 'Nubank');

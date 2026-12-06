@@ -4,13 +4,14 @@ import {
   isInRange,
   listTotals,
   matchesTransaction,
+  sameInstitution,
   toIsoDate,
   type DayGroup,
   type IsoDate,
 } from '@lume/core';
 import type { Transaction } from '@lume/db';
 import { useMemo } from 'react';
-import { useTags, useTagsByTransaction, useTransactions } from './data';
+import { useAccounts, useTags, useTagsByTransaction, useTransactions } from './data';
 import { useSettings } from './settings';
 
 const chipLimit = 6;
@@ -29,6 +30,7 @@ export function useTransactionList(
   anchor: IsoDate | null,
   query: string,
   categoryId: string | null,
+  bank: string | null = null,
   today: IsoDate = toIsoDate(new Date()),
 ) {
   const { settings } = useSettings();
@@ -46,6 +48,30 @@ export function useTransactionList(
   }, [anchor, today, startDay, all]);
   const { data: tags = [] } = useTags();
   const { data: tagsByTransaction } = useTagsByTransaction();
+  const { data: accounts = [] } = useAccounts();
+
+  const banks = useMemo(() => {
+    const names: string[] = [];
+    for (const account of accounts) {
+      const name = account.institution?.trim();
+      if (!account.archivedAt && name && !names.some((item) => sameInstitution(item, name))) {
+        names.push(name);
+      }
+    }
+    return names.sort((a, b) => a.localeCompare(b));
+  }, [accounts]);
+
+  const bankAccountIds = useMemo(
+    () =>
+      bank
+        ? new Set(
+            accounts
+              .filter((account) => sameInstitution(account.institution, bank))
+              .map((account) => account.id),
+          )
+        : null,
+    [accounts, bank],
+  );
 
   const month = useMemo(
     () => all.filter((transaction) => isInRange(transaction.occurredOn, range)),
@@ -58,13 +84,14 @@ export function useTransactionList(
     return source.filter(
       (transaction) =>
         (!categoryId || inCategory(transaction, categoryId)) &&
+        (!bankAccountIds || bankAccountIds.has(transaction.accountId)) &&
         matchesTransaction(
           transaction,
           query,
           (tagsByTransaction?.get(transaction.id) ?? []).map((id) => tagNames.get(id) ?? ''),
         ),
     );
-  }, [all, month, query, categoryId, tags, tagsByTransaction]);
+  }, [all, month, query, categoryId, bankAccountIds, tags, tagsByTransaction]);
 
   const groups = useMemo(() => groupByDay(filtered), [filtered]);
 
@@ -101,6 +128,7 @@ export function useTransactionList(
     totals: listTotals(filtered),
     maxDayOutCents: Math.max(0, ...groups.map((group) => group.outCents)),
     topCategoryIds,
+    banks,
     tagsByTransaction: tagsByTransaction ?? new Map<string, string[]>(),
     tags,
   };

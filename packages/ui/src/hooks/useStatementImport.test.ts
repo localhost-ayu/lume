@@ -14,6 +14,7 @@ function account(id: string, kind: Account['kind'], archivedAt: string | null = 
     creditLimitCents: null,
     openingBalanceCents: 0,
     includeInTotal: true,
+    institution: null,
     closingDay: null,
     dueDay: null,
   };
@@ -32,6 +33,16 @@ describe('pickAccount', () => {
 
   it('falls back to the first active account of the parser kind', () => {
     expect(pickAccount(accounts, 'checking', undefined)).toBe('checking');
+  });
+
+  it('prefers an account of the same bank and skips a last account of another bank', () => {
+    const banked = [
+      { ...account('checking', 'checking'), institution: 'Nubank' },
+      { ...account('other', 'checking'), institution: 'Santander' },
+    ];
+    expect(pickAccount(banked, 'checking', 'checking', 'Santander')).toBe('other');
+    expect(pickAccount(banked, 'checking', 'checking', 'nubank')).toBe('checking');
+    expect(pickAccount(banked, 'checking', undefined, null)).toBe('checking');
   });
 
   it('suggests a new account for card statements without a card account', () => {

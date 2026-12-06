@@ -277,10 +277,15 @@ export function useInboxQueue({
                 ? t('inbox.moves.appliedOne')
                 : t('inbox.moves.applied', { count: ids.length }),
             run: async () => {
-              const applied = await store.transfers.applyMoves(ids, {
-                savings: t('account.savingsName'),
-                creditCard: t('account.kind.credit_card'),
-              });
+              const applied = await store.transfers.applyMoves(
+                ids,
+                {
+                  savings: t('account.savingsName'),
+                  creditCard: t('account.kind.credit_card'),
+                  otherOwn: t('account.otherOwnName'),
+                },
+                inbox.ownNames,
+              );
               return () => store.transfers.undoMoves(applied);
             },
           },

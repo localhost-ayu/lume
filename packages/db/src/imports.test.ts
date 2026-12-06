@@ -466,3 +466,91 @@ describe('statements, moves and one-sided transfers', () => {
     );
   });
 });
+
+describe('pix to yourself', () => {
+  const ownNames = ['Ana Beatriz Costa Lima'];
+
+  it('sends a pix to yourself to another account of yours outside the total', async () => {
+    const batchId = await store.imports.stage(
+      input(
+        [
+          line({
+            rawDescription: 'Pix enviado open finance Ana Beatriz Costa Lima',
+            amountCents: -50000,
+          }),
+          line({ line: 3, rawDescription: 'Pix enviado Joana Exemplo', amountCents: -1000 }),
+        ],
+        { ownNames },
+      ),
+    );
+    const rows = await store.imports.listRows(batchId);
+    expect(rows.map((row) => [row.ownTransfer, row.transferAccountId])).toEqual([
+      ['out', 'new:other'],
+      [null, null],
+    ]);
+    expect(rows[0]?.suggestion).toBeNull();
+
+    await store.imports.commit(batchId, {
+      savings: 'Guardado',
+      creditCard: 'Cartão',
+      otherOwn: 'Outra conta minha',
+    });
+    const other = (await store.accounts.list()).find(
+      (account) => account.name === 'Outra conta minha',
+    );
+    expect(other?.includeInTotal).toBe(false);
+    expect((await store.accounts.balances('2026-12-31')).get(other?.id ?? '')).toBe(50000);
+  });
+
+  it('leaves the pairing to the other side when it is already in Lume', async () => {
+    const other = await store.accounts.create({ name: 'Outro banco', kind: 'checking' });
+    await store.transactions.create({
+      accountId: other,
+      occurredOn: '2026-11-03',
+      amountCents: 50000,
+      description: 'Pix recebido',
+      categoryId: null,
+    });
+    const batchId = await store.imports.stage(
+      input([line({ rawDescription: 'Pix enviado Ana Beatriz Costa Lima', amountCents: -50000 })], {
+        ownNames,
+      }),
+    );
+    const [row] = await store.imports.listRows(batchId);
+    expect([row?.ownTransfer, row?.transferAccountId]).toEqual(['out', null]);
+  });
+
+  it('reuses the account outside the total next time', async () => {
+    const kept = await store.accounts.create({
+      name: 'Outra conta minha',
+      kind: 'checking',
+      includeInTotal: false,
+    });
+    const batchId = await store.imports.stage(
+      input([line({ rawDescription: 'Pix recebido Ana Beatriz Costa Lima', amountCents: 2000 })], {
+        ownNames,
+      }),
+    );
+    const [row] = await store.imports.listRows(batchId);
+    expect([row?.ownTransfer, row?.transferAccountId]).toEqual(['in', kept]);
+  });
+});
+
+describe('fingerprints', () => {
+  it('lists the lines of every account in a range', async () => {
+    const batchId = await store.imports.stage(input([line({ externalId: 'F1' })]));
+    await store.imports.commit(batchId);
+    expect(await store.imports.fingerprints({ start: '2026-11-01', end: '2026-12-01' })).toEqual([
+      {
+        accountId,
+        occurredOn: '2026-11-02',
+        amountCents: -3290,
+        merchantKey: 'ifood restaurante',
+        externalId: 'F1',
+      },
+    ]);
+    expect(await store.imports.fingerprints({ start: '2026-12-01', end: '2027-01-01' })).toEqual(
+      [],
+    );
+  });
+});

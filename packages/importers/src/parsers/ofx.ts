@@ -1,4 +1,4 @@
-import { addDays } from '@lume/core';
+import { addDays, institutionByBankCode, institutionByName } from '@lume/core';
 import {
   closestStatementAmount,
   parseStatementAmount,
@@ -46,6 +46,8 @@ function statementInfo(text: string): StatementInfo {
     period: start && end && start <= end ? { start, end: addDays(end, 1) } : null,
     balance: balanceCents !== null && balanceOn ? { cents: balanceCents, on: balanceOn } : null,
     openingCents: null,
+    institution:
+      institutionByBankCode(field(text, 'BANKID')) ?? institutionByName(field(text, 'ORG')),
   };
 }
 

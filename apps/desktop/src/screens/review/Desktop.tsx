@@ -12,7 +12,7 @@ import {
   type ImportReview,
   useDelayedFlag,
 } from '@lume/ui';
-import { newCardAccount, newSavingsAccount } from '@lume/db';
+import { newCardAccount, newOtherOwnAccount, newSavingsAccount } from '@lume/db';
 import { formatMoney } from '@lume/core';
 import type { Account } from '@lume/db';
 import { Check, ChevronDown, FileText, Repeat2, Sparkles, Split, X } from 'lucide-react';
@@ -493,7 +493,9 @@ function ReviewRow({
       ? t('review.move.newSavings')
       : id === newCardAccount
         ? t('review.move.newCard')
-        : accountName(id);
+        : id === newOtherOwnAccount
+          ? t('review.move.newOther')
+          : accountName(id);
   const included = row.status === 'new';
   const selected = review.selected.has(row.id) || review.focusedId === row.id;
 
@@ -551,7 +553,9 @@ function ReviewRow({
                 <X size={11} aria-hidden="true" />
               </button>
             )}
-            <MoveControl row={row} review={review} otherAccounts={otherAccounts} />
+            {!transferAccount && (
+              <MoveControl row={row} review={review} otherAccounts={otherAccounts} />
+            )}
             {row.tagIds.map((tagId) => (
               <button
                 key={tagId}
@@ -669,7 +673,7 @@ function MoveControl({
       </button>
     );
   }
-  if (!row.move && !row.transferAccountId) {
+  if (!row.move && !row.ownTransfer && !row.transferAccountId) {
     return null;
   }
   if (row.move === 'loan' && !row.transferAccountId) {
@@ -686,10 +690,26 @@ function MoveControl({
       </button>
     );
   }
-  const savingsKind = row.move === 'cardTopUp' ? 'credit_card' : 'savings';
-  const placeholder = row.move === 'cardTopUp' ? newCardAccount : newSavingsAccount;
+  const own = !row.move && row.ownTransfer !== null;
+  const placeholder = own
+    ? newOtherOwnAccount
+    : row.move === 'cardTopUp'
+      ? newCardAccount
+      : newSavingsAccount;
+  const placeholderName = t(
+    own
+      ? 'review.move.newOther'
+      : row.move === 'cardTopUp'
+        ? 'review.move.newCard'
+        : 'review.move.newSavings',
+  );
   const targets = otherAccounts.filter((account) =>
     row.move === 'cardTopUp' ? account.kind === 'credit_card' : account.kind !== 'credit_card',
+  );
+  const hasPlaceholderKind = targets.some((account) =>
+    own
+      ? account.kind === 'checking' && !account.includeInTotal
+      : account.kind === (row.move === 'cardTopUp' ? 'credit_card' : 'savings'),
   );
   return (
     <span className="review-move" onClick={(event) => event.stopPropagation()}>
@@ -703,17 +723,15 @@ function MoveControl({
         <option value="">{t('review.move.none')}</option>
         {targets.map((account) => (
           <option key={account.id} value={account.id}>
-            {t('review.move.to', { account: account.name })}
-          </option>
-        ))}
-        {!targets.some((account) => account.kind === savingsKind) && (
-          <option value={placeholder}>
             {t('review.move.to', {
-              account: t(
-                placeholder === newCardAccount ? 'review.move.newCard' : 'review.move.newSavings',
-              ),
+              account: account.institution
+                ? `${account.institution} · ${account.name}`
+                : account.name,
             })}
           </option>
+        ))}
+        {!hasPlaceholderKind && (
+          <option value={placeholder}>{t('review.move.to', { account: placeholderName })}</option>
         )}
       </select>
     </span>
@@ -748,9 +766,21 @@ function ReasonText({
   if (moveAccount) {
     return (
       <span className="reason" data-kind="transfer">
-        {t(row.move === 'savings' ? 'review.why.savings' : 'review.why.move', {
-          account: moveAccount,
-        })}
+        {t(
+          row.ownTransfer && !row.move
+            ? 'review.why.own'
+            : row.move === 'savings'
+              ? 'review.why.savings'
+              : 'review.why.move',
+          { account: moveAccount },
+        )}
+      </span>
+    );
+  }
+  if (row.ownTransfer && !row.move) {
+    return (
+      <span className="reason" data-kind="transfer">
+        {t('review.why.ownPick')}
       </span>
     );
   }

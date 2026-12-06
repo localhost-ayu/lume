@@ -221,6 +221,7 @@ export function useImportReview(batchId: string) {
     const count = await store.imports.commit(batchId, {
       savings: t('account.savingsName'),
       creditCard: t('account.kind.credit_card'),
+      otherOwn: t('account.otherOwnName'),
     });
     const toPair = transferMatches.filter((match) => transferChoices.get(match.rowId) === 'pair');
     if (toPair.length > 0) {

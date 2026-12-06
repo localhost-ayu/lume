@@ -24,7 +24,13 @@ export type Profile = {
   photo: string | null;
   avatarColor: number;
   mark: string | null;
+  statementNames: string[];
 };
+
+export function statementNames(profile: Profile): string[] {
+  const names = profile.statementNames.map((name) => name.trim()).filter(Boolean);
+  return names.length > 0 ? names : [profile.name.trim()].filter(Boolean);
+}
 
 export const avatarColors: readonly (readonly [string, string])[] = [
   ['#FFB8DE', '#B7A6FF'],
@@ -69,7 +75,7 @@ export const defaultAppSettings: AppSettings = {
   dashboardSizes: defaultWidgetSizes,
   shortcuts: defaultShortcuts,
   checkForUpdates: true,
-  profile: { name: '', photo: null, avatarColor: 0, mark: null },
+  profile: { name: '', photo: null, avatarColor: 0, mark: null, statementNames: [] },
   pinLock: null,
 };
 

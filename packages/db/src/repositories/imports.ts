@@ -1,17 +1,22 @@
 import {
   addDays,
+  daysBetween,
   dedupeHashes,
   friendlyDescription,
   knownMove,
   matchManualDuplicates,
   merchantKey,
+  ownTransferDirection,
   proposeLearnedRules,
   splitProblem,
   suggestForRow,
+  transferWindowDays,
   type Cents,
   type DateRange,
   type IsoDate,
   type KnownMove,
+  type LineFingerprint,
+  type OwnTransferDirection,
   type RuleProposal,
   type SplitPart,
   type SuggestionSource,
@@ -52,10 +57,12 @@ export type StageInput = {
   lines: readonly StatementLine[];
   issues: readonly ImportIssue[];
   statement?: StatementFacts;
+  ownNames?: readonly string[];
 };
 
 export const newSavingsAccount = 'new:savings';
 export const newCardAccount = 'new:credit_card';
+export const newOtherOwnAccount = 'new:other';
 
 export type AccountStatements = {
   accountId: string;
@@ -108,6 +115,7 @@ export type ImportRow = {
   status: ImportRowStatus;
   transactionId: string | null;
   move: KnownMove | null;
+  ownTransfer: OwnTransferDirection | null;
   transferAccountId: string | null;
   excluded: boolean;
 };
@@ -161,6 +169,7 @@ type RowRow = {
   status: ImportRowStatus;
   transaction_id: string | null;
   suggested_move: KnownMove | null;
+  suggested_own_transfer: OwnTransferDirection | null;
   final_transfer_account_id: string | null;
   final_excluded: number;
 };
@@ -201,7 +210,9 @@ function readTagIds(json: string | null): string[] {
 
 type PlacedRow = RowRow & { accountId: string; dedupeHash: string };
 
-export type NewAccountNames = { savings: string; creditCard: string };
+export type NewAccountNames = { savings: string; creditCard: string; otherOwn?: string };
+
+export const defaultOtherOwnName = 'Outra conta minha';
 
 const defaultAccountNames: NewAccountNames = {
   savings: 'Guardado',
@@ -259,6 +270,7 @@ function toImportRow(row: RowRow): ImportRow {
     status: row.status,
     transactionId: row.transaction_id,
     move: row.suggested_move,
+    ownTransfer: row.suggested_own_transfer ?? null,
     transferAccountId: row.final_transfer_account_id,
     excluded: row.final_excluded !== 0,
   };
@@ -409,13 +421,38 @@ export function importsRepository(deps: RepositoryDeps) {
       const byExternalId = new Map(
         existing.filter((row) => row.external_id).map((row) => [row.external_id ?? '', row.id]),
       );
-      const accounts = await driver.select<{ id: string; kind: string }>(
-        `SELECT id, kind FROM accounts WHERE deleted_at IS NULL AND archived_at IS NULL
+      const accounts = await driver.select<{ id: string; kind: string; include_in_total: number }>(
+        `SELECT id, kind, include_in_total FROM accounts
+         WHERE deleted_at IS NULL AND archived_at IS NULL
          ORDER BY created_at`,
       );
       const firstOfKind = (kind: string, fallback: string) =>
         accounts.find((account) => account.kind === kind && account.id !== input.accountId)?.id ??
         fallback;
+      const otherOwnAccount =
+        accounts.find(
+          (account) =>
+            account.kind === 'checking' &&
+            account.include_in_total === 0 &&
+            account.id !== input.accountId,
+        )?.id ?? newOtherOwnAccount;
+      const ownNames = input.ownNames ?? [];
+      const ownDirections = input.lines.map((line) =>
+        knownMove(line.rawDescription) ? null : ownTransferDirection(line.rawDescription, ownNames),
+      );
+      const counterparts = ownDirections.some(Boolean)
+        ? await driver.select<{ account_id: string; occurred_on: string; amount_cents: number }>(
+            `SELECT account_id, occurred_on, amount_cents FROM transactions
+             WHERE deleted_at IS NULL AND transfer_pair_id IS NULL AND account_id <> ?`,
+            [input.accountId],
+          )
+        : [];
+      const hasCounterpart = (line: StatementLine) =>
+        counterparts.some(
+          (row) =>
+            row.amount_cents === -line.amountCents &&
+            Math.abs(daysBetween(row.occurred_on, line.occurredOn)) <= transferWindowDays,
+        );
       const byHash = new Map(
         existing.filter((row) => row.dedupe_hash).map((row) => [row.dedupe_hash, row.id]),
       );
@@ -477,25 +514,34 @@ export function importsRepository(deps: RepositoryDeps) {
         const hash = hashes[index] ?? '';
         const duplicateOf = duplicates[index] ?? null;
         const move = knownMove(line.rawDescription);
+        const own = ownDirections[index] ?? null;
         const transferAccountId =
           move === 'savings'
             ? firstOfKind('savings', newSavingsAccount)
             : move === 'cardTopUp'
               ? firstOfKind('credit_card', newCardAccount)
-              : null;
-        const suggestion = move
-          ? null
-          : suggestForRow(
-              { description: line.rawDescription, merchantKey: key, amountCents: line.amountCents },
-              categorize,
-            );
+              : own && !hasCounterpart(line)
+                ? otherOwnAccount
+                : null;
+        const suggestion =
+          move || own
+            ? null
+            : suggestForRow(
+                {
+                  description: line.rawDescription,
+                  merchantKey: key,
+                  amountCents: line.amountCents,
+                },
+                categorize,
+              );
         statements.push({
           sql: `INSERT INTO import_rows
                 (id, batch_id, line, occurred_on, amount_cents, raw_description, merchant_key,
                  external_id, dedupe_hash, duplicate_of, suggested_category_id, suggestion_source,
                  suggestion_detail, suggested_rule_id, final_category_id, final_description, status,
-                 suggested_move, final_transfer_account_id, final_excluded)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                 suggested_move, final_transfer_account_id, final_excluded,
+                 suggested_own_transfer)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           params: [
             context.newId(),
             batchId,
@@ -517,6 +563,7 @@ export function importsRepository(deps: RepositoryDeps) {
             move,
             transferAccountId,
             move === 'loan' ? 1 : 0,
+            own,
           ],
         });
       });
@@ -696,7 +743,11 @@ export function importsRepository(deps: RepositoryDeps) {
       const createdAccounts = new Map<string, string>();
       const targetOf = (row: RowRow): string | null => {
         const target = row.final_transfer_account_id;
-        if (target !== newSavingsAccount && target !== newCardAccount) {
+        if (
+          target !== newSavingsAccount &&
+          target !== newCardAccount &&
+          target !== newOtherOwnAccount
+        ) {
           return target;
         }
         const existingId = createdAccounts.get(target);
@@ -710,8 +761,19 @@ export function importsRepository(deps: RepositoryDeps) {
             'accounts',
             {
               id,
-              name: target === newSavingsAccount ? names.savings : names.creditCard,
-              kind: target === newSavingsAccount ? 'savings' : 'credit_card',
+              name:
+                target === newSavingsAccount
+                  ? names.savings
+                  : target === newCardAccount
+                    ? names.creditCard
+                    : (names.otherOwn ?? defaultOtherOwnName),
+              kind:
+                target === newSavingsAccount
+                  ? 'savings'
+                  : target === newCardAccount
+                    ? 'credit_card'
+                    : 'checking',
+              include_in_total: target === newOtherOwnAccount ? 0 : 1,
               currency: 'BRL',
               color: null,
               icon: null,
@@ -923,6 +985,28 @@ export function importsRepository(deps: RepositoryDeps) {
       });
       await write(statements);
       return from;
+    },
+
+    async fingerprints(range: DateRange): Promise<(LineFingerprint & { accountId: string })[]> {
+      const rows = await driver.select<{
+        account_id: string;
+        occurred_on: string;
+        amount_cents: number;
+        merchant_key: string | null;
+        external_id: string | null;
+      }>(
+        `SELECT account_id, occurred_on, amount_cents, merchant_key, external_id
+         FROM transactions
+         WHERE deleted_at IS NULL AND occurred_on >= ? AND occurred_on < ?`,
+        [range.start, range.end],
+      );
+      return rows.map((row) => ({
+        accountId: row.account_id,
+        occurredOn: row.occurred_on,
+        amountCents: row.amount_cents,
+        merchantKey: row.merchant_key ?? '',
+        externalId: row.external_id,
+      }));
     },
 
     async accountStatements(): Promise<AccountStatements[]> {

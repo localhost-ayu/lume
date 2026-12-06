@@ -1,17 +1,20 @@
 import {
   addDays,
+  daysBetween,
   findTransferPairs,
   isBillPayment,
   knownMove,
   merchantKey,
+  ownTransferDirection,
   transferPairKey,
+  transferWindowDays,
   type IsoDate,
   type KnownMove,
   type TransferPair,
 } from '@lume/core';
 import type { RepositoryDeps } from '../store';
 import type { Statement } from '../driver';
-import type { NewAccountNames } from './imports';
+import { defaultOtherOwnName, type NewAccountNames } from './imports';
 import { insertRow, softDeleteRow, updateRow } from '../sync';
 import { settingsRepository } from './settings';
 
@@ -52,7 +55,7 @@ export type KnownMoveRow = {
   occurredOn: IsoDate;
   amountCents: number;
   description: string;
-  move: KnownMove;
+  move: KnownMove | 'own';
 };
 
 export type AppliedMoves = {
@@ -255,21 +258,42 @@ export function transfersRepository(deps: RepositoryDeps) {
       ]);
     },
 
-    async knownMoves(): Promise<KnownMoveRow[]> {
+    async knownMoves(ownNames: readonly string[] = []): Promise<KnownMoveRow[]> {
       const [rows, dismissed] = await Promise.all([
         driver.select<SideRow>(
           `SELECT t.id, t.account_id, t.occurred_on, t.amount_cents, t.description
            FROM transactions t
            WHERE t.deleted_at IS NULL AND t.transfer_pair_id IS NULL AND t.excluded = 0
              AND NOT EXISTS (SELECT 1 FROM import_rows r
-                             WHERE r.transaction_id = t.id AND r.suggested_move IS NOT NULL)
+                             WHERE r.transaction_id = t.id
+                               AND (r.suggested_move IS NOT NULL
+                                    OR r.suggested_own_transfer IS NOT NULL))
            ORDER BY t.occurred_on DESC, t.id`,
         ),
         settings.get<string[]>(dismissedMovesKey),
       ]);
       const skipped = new Set(dismissed ?? []);
+      const byAmount = new Map<number, SideRow[]>();
+      for (const row of rows) {
+        byAmount.set(row.amount_cents, [...(byAmount.get(row.amount_cents) ?? []), row]);
+      }
+      const hasCounterpart = (row: SideRow) =>
+        (byAmount.get(-row.amount_cents) ?? []).some(
+          (other) =>
+            other.account_id !== row.account_id &&
+            Math.abs(daysBetween(other.occurred_on, row.occurred_on)) <= transferWindowDays,
+        );
+      const moveOf = (row: SideRow): KnownMove | 'own' | null => {
+        const move = knownMove(row.description);
+        if (move) {
+          return move;
+        }
+        return ownTransferDirection(row.description, ownNames) && !hasCounterpart(row)
+          ? 'own'
+          : null;
+      };
       return rows.flatMap((row) => {
-        const move = skipped.has(row.id) ? null : knownMove(row.description);
+        const move = skipped.has(row.id) ? null : moveOf(row);
         return move
           ? [
               {
@@ -285,19 +309,33 @@ export function transfersRepository(deps: RepositoryDeps) {
       });
     },
 
-    async applyMoves(transactionIds: string[], names: NewAccountNames): Promise<AppliedMoves> {
+    async applyMoves(
+      transactionIds: string[],
+      names: NewAccountNames,
+      ownNames: readonly string[] = [],
+    ): Promise<AppliedMoves> {
       const wanted = new Set(transactionIds);
-      const moves = (await repository.knownMoves()).filter((row) => wanted.has(row.transactionId));
-      const accounts = await driver.select<{ id: string; kind: string }>(
-        `SELECT id, kind FROM accounts WHERE deleted_at IS NULL AND archived_at IS NULL
+      const moves = (await repository.knownMoves(ownNames)).filter((row) =>
+        wanted.has(row.transactionId),
+      );
+      const accounts = await driver.select<{ id: string; kind: string; include_in_total: number }>(
+        `SELECT id, kind, include_in_total FROM accounts
+         WHERE deleted_at IS NULL AND archived_at IS NULL
          ORDER BY created_at`,
       );
       const applied: AppliedMoves = { accountIds: [], counterparts: [], excludedIds: [] };
       const statements: Statement[] = [];
       const created = new Map<string, string>();
-      const accountOfKind = (kind: 'savings' | 'credit_card', besides: string): string => {
+      const accountOfKind = (
+        kind: 'savings' | 'credit_card' | 'other',
+        besides: string,
+      ): string => {
         const existing = accounts.find(
-          (account) => account.kind === kind && account.id !== besides,
+          (account) =>
+            account.id !== besides &&
+            (kind === 'other'
+              ? account.kind === 'checking' && account.include_in_total === 0
+              : account.kind === kind),
         );
         if (existing) {
           return existing.id;
@@ -314,11 +352,17 @@ export function transfersRepository(deps: RepositoryDeps) {
             'accounts',
             {
               id,
-              name: kind === 'savings' ? names.savings : names.creditCard,
-              kind,
+              name:
+                kind === 'savings'
+                  ? names.savings
+                  : kind === 'credit_card'
+                    ? names.creditCard
+                    : (names.otherOwn ?? defaultOtherOwnName),
+              kind: kind === 'other' ? 'checking' : kind,
               currency: 'BRL',
               color: null,
               icon: null,
+              include_in_total: kind === 'other' ? 0 : 1,
             },
             context,
           ),
@@ -334,7 +378,7 @@ export function transfersRepository(deps: RepositoryDeps) {
           continue;
         }
         const target = accountOfKind(
-          row.move === 'savings' ? 'savings' : 'credit_card',
+          row.move === 'own' ? 'other' : row.move === 'savings' ? 'savings' : 'credit_card',
           row.accountId,
         );
         const counterpartId = context.newId();

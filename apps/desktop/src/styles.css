@@ -477,6 +477,23 @@ p {
   max-width: var(--page-max-width);
 }
 
+@media (min-width: 1800px) {
+  :root {
+    --page-max-width: 2000px;
+    --page-gutter: 56px;
+  }
+
+  .page {
+    margin-inline: auto;
+  }
+}
+
+@media (min-width: 2600px) {
+  :root {
+    --page-max-width: 2560px;
+  }
+}
+
 .page-header {
   display: flex;
   align-items: center;
@@ -1548,6 +1565,12 @@ p {
 .review-row {
   grid-template-columns: 52px 64px minmax(0, 1fr) minmax(0, 280px) 120px;
   height: var(--review-row-height);
+}
+
+@media (min-width: 1800px) {
+  .review-row {
+    grid-template-columns: 52px 72px minmax(0, 1fr) minmax(0, 0.6fr) 140px;
+  }
 }
 
 .review-row.tx-head {
@@ -4016,6 +4039,11 @@ p {
   white-space: nowrap;
 }
 
+.pillar-bank {
+  margin-top: -4px;
+  font-size: 11px;
+}
+
 .accounts-archived {
   display: flex;
   flex-wrap: wrap;
@@ -4228,6 +4256,27 @@ p {
 .account-facts dd {
   margin: 0;
   text-align: right;
+}
+
+.import-new-account {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.import-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  font-size: 13px;
+}
+
+.import-warning span {
+  flex: 1;
 }
 
 .account-check {
@@ -8148,6 +8197,16 @@ p {
   gap: 10px;
 }
 
+.profile-statement-names {
+  resize: vertical;
+  min-height: 56px;
+  font: inherit;
+}
+
+.profile-hint {
+  font-size: 13px;
+}
+
 .profile-row-title {
   color: var(--color-text);
   font-size: 15px;
@@ -8898,6 +8957,10 @@ p {
   gap: 6px;
 }
 
+.tx-chip-group {
+  display: contents;
+}
+
 .tx-chip {
   display: inline-flex;
   align-items: center;
@@ -9129,6 +9192,22 @@ p {
   display: grid;
   align-content: start;
   gap: 12px;
+}
+
+@media (min-width: 1800px) {
+  .tx-panel,
+  .tx-body .editor {
+    flex-basis: 440px;
+    max-width: 520px;
+  }
+}
+
+@media (min-width: 2600px) {
+  .tx-panel,
+  .tx-body .editor {
+    flex-basis: 560px;
+    max-width: 640px;
+  }
 }
 
 @keyframes tx-panel-in {

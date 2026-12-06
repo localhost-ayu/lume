@@ -68,3 +68,60 @@ export function isBillPayment(description: string): boolean {
   const text = normalizeText(description);
   return billPaymentPatterns.some((pattern) => pattern.test(text));
 }
+
+export type OwnTransferDirection = 'out' | 'in';
+
+const ownTransferPrefixes: readonly [RegExp, OwnTransferDirection][] = [
+  [/^transferencia enviada pelo pix\s*-?\s*/, 'out'],
+  [/^transferencia recebida pelo pix\s*-?\s*/, 'in'],
+  [/^transferencia enviada\s*-?\s*/, 'out'],
+  [/^transferencia recebida\s*-?\s*/, 'in'],
+  [/^pix enviado open finance\s*-?\s*/, 'out'],
+  [/^pix enviado\s*-?\s*/, 'out'],
+  [/^pix recebido\s*-?\s*/, 'in'],
+  [/^pix para\s+/, 'out'],
+  [/^pix de\s+/, 'in'],
+  [/^ted enviada\s*-?\s*/, 'out'],
+  [/^ted recebida\s*-?\s*/, 'in'],
+];
+
+const truncatedNameMinLength = 18;
+
+function nameWords(text: string): string {
+  return text
+    .replace(/[^a-z\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function counterpartName(rest: string): string {
+  return nameWords(rest.split(/\s+-\s+|[•*]|\d/)[0] ?? '');
+}
+
+function sameOwner(name: string, own: string): boolean {
+  if (!name || !own) {
+    return false;
+  }
+  if (name === own) {
+    return true;
+  }
+  if (name.startsWith(`${own} `)) {
+    return true;
+  }
+  return name.length >= truncatedNameMinLength && own.startsWith(name);
+}
+
+export function ownTransferDirection(
+  description: string,
+  ownNames: readonly string[],
+): OwnTransferDirection | null {
+  const text = normalizeText(description);
+  const match = ownTransferPrefixes.find(([pattern]) => pattern.test(text));
+  if (!match) {
+    return null;
+  }
+  const [pattern, direction] = match;
+  const name = counterpartName(text.replace(pattern, ''));
+  const owns = ownNames.map((own) => nameWords(normalizeText(own))).filter(Boolean);
+  return owns.some((own) => sameOwner(name, own)) ? direction : null;
+}

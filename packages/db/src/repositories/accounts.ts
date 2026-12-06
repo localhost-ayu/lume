@@ -17,10 +17,11 @@ export type Account = {
   dueDay: number | null;
   openingBalanceCents: number;
   includeInTotal: boolean;
+  institution: string | null;
 };
 
 export type AccountPatch = Partial<
-  Pick<Account, 'name' | 'kind' | 'color' | 'icon' | 'includeInTotal'>
+  Pick<Account, 'name' | 'kind' | 'color' | 'icon' | 'includeInTotal' | 'institution'>
 >;
 
 export type AccountActivity = {
@@ -41,6 +42,8 @@ export type NewAccount = {
   currency?: string;
   color?: string | null;
   icon?: string | null;
+  institution?: string | null;
+  includeInTotal?: boolean;
 };
 
 type AccountRow = {
@@ -56,6 +59,7 @@ type AccountRow = {
   due_day: number | null;
   opening_balance_cents: number;
   include_in_total: number;
+  institution: string | null;
 };
 
 function toAccount(row: AccountRow): Account {
@@ -72,6 +76,7 @@ function toAccount(row: AccountRow): Account {
     dueDay: row.due_day,
     openingBalanceCents: row.opening_balance_cents,
     includeInTotal: row.include_in_total !== 0,
+    institution: row.institution,
   };
 }
 
@@ -80,7 +85,7 @@ export function accountsRepository({ driver, context, write }: RepositoryDeps) {
     async list({ includeArchived = false } = {}): Promise<Account[]> {
       const rows = await driver.select<AccountRow>(
         `SELECT id, name, kind, currency, color, icon, archived_at, credit_limit_cents, closing_day, due_day,
-                opening_balance_cents, include_in_total
+                opening_balance_cents, include_in_total, institution
          FROM accounts
          WHERE deleted_at IS NULL ${includeArchived ? '' : 'AND archived_at IS NULL'}
          ORDER BY created_at, id`,
@@ -100,6 +105,8 @@ export function accountsRepository({ driver, context, write }: RepositoryDeps) {
             currency: account.currency ?? 'BRL',
             color: account.color ?? null,
             icon: account.icon ?? null,
+            institution: account.institution?.trim() || null,
+            include_in_total: account.includeInTotal === false ? 0 : 1,
           },
           context,
         ),
@@ -127,6 +134,9 @@ export function accountsRepository({ driver, context, write }: RepositoryDeps) {
       }
       if (patch.includeInTotal !== undefined) {
         values.include_in_total = patch.includeInTotal ? 1 : 0;
+      }
+      if (patch.institution !== undefined) {
+        values.institution = patch.institution?.trim() || null;
       }
       if (Object.keys(values).length > 0) {
         await write(updateRow('accounts', id, values, context));

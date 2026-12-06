@@ -228,7 +228,16 @@ describe('ofx', () => {
       period: { start: '2026-11-01', end: '2026-12-01' },
       balance: null,
       openingCents: null,
+      institution: null,
     });
+  });
+
+  it('names the bank from its code or its name', () => {
+    const coded = fixture('bank.ofx');
+    const withCode = { ...coded, text: coded.text.replace('<BANKID>0000', '<BANKID>0260') };
+    expect(ofx.parse(withCode).statement?.institution).toBe('Nubank');
+    const named = { ...coded, text: coded.text.replace('<OFX>', '<OFX><ORG>Banco Inter S.A.') };
+    expect(ofx.parse(named).statement?.institution).toBe('Inter');
   });
 
   it('recognises a card bill and keeps a purchase and its tax that share an id', () => {
@@ -238,6 +247,7 @@ describe('ofx', () => {
       period: { start: '2026-11-03', end: '2026-12-04' },
       balance: { cents: -6320, on: '2026-12-03' },
       openingCents: null,
+      institution: null,
     });
     expect(card.transactions.map((row) => [row.externalId, row.amountCents])).toEqual([
       ['card-0001', 15000],

@@ -1,4 +1,4 @@
-import { formatMoney } from '@lume/core';
+import { formatMoney, institutions } from '@lume/core';
 import type { AccountKind } from '@lume/db';
 import { Icon, Money, useAccountsOverview, useSettings, type AccountView } from '@lume/ui';
 import { Plus, Upload } from 'lucide-react';
@@ -51,6 +51,40 @@ function NameField({ view, onRename }: { view: AccountView; onRename: (name: str
         }
       }}
     />
+  );
+}
+
+function BankField({
+  view,
+  onChange,
+}: {
+  view: AccountView;
+  onChange: (bank: string | null) => void;
+}) {
+  const { t } = useSettings();
+  const [bank, setBank] = useState(view.account.institution ?? '');
+
+  return (
+    <label className="account-field">
+      <span className="muted">{t('account.institution')}</span>
+      <input
+        className="input"
+        list="account-banks"
+        placeholder={t('account.institutionPlaceholder')}
+        value={bank}
+        onChange={(event) => setBank(event.target.value)}
+        onBlur={() => {
+          if (bank.trim() !== (view.account.institution ?? '')) {
+            onChange(bank.trim() || null);
+          }
+        }}
+      />
+      <datalist id="account-banks">
+        {institutions.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+    </label>
   );
 }
 
@@ -193,6 +227,13 @@ export function AccountsDesktop({ onBack, onImport }: Props) {
                   ))}
                 </div>
               </div>
+
+              <BankField
+                view={selected}
+                onChange={(institution) =>
+                  void overview.update(selected.account.id, { institution })
+                }
+              />
 
               <div className="account-pickers">
                 <div className="account-field">

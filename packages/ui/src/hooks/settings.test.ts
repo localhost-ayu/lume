@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultThemeSettings } from '../theme/theme';
-import { defaultAppSettings, mergeSettings } from './settings';
+import { defaultAppSettings, mergeSettings, statementNames } from './settings';
 
 describe('mergeSettings', () => {
   it('fills missing keys with defaults', () => {
@@ -30,6 +30,19 @@ describe('mergeSettings', () => {
       photo: null,
       avatarColor: 0,
       mark: null,
+      statementNames: [],
     });
+  });
+});
+
+describe('statementNames', () => {
+  const profile = { name: ' Ana ', photo: null, avatarColor: 0, mark: null, statementNames: [] };
+
+  it('uses the profile name until other names are given', () => {
+    expect(statementNames(profile)).toEqual(['Ana']);
+    expect(statementNames({ ...profile, statementNames: [' Ana B Costa ', ''] })).toEqual([
+      'Ana B Costa',
+    ]);
+    expect(statementNames({ ...profile, name: '' })).toEqual([]);
   });
 });
