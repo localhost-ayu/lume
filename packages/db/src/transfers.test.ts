@@ -179,6 +179,36 @@ describe('known moves already saved', () => {
     expect((await store.accounts.balances('2026-12-31')).get(card)).toBe(0);
   });
 
+  it('turns an old pix to yourself into a transfer to another account of yours', async () => {
+    const sent = await add(
+      checking,
+      '2026-11-06',
+      -50000,
+      'Transferência enviada pelo Pix - ANA EXEMPLO COSTA - •••.123.456-••',
+    );
+    await add(checking, '2026-11-07', -3000, 'Transferência enviada pelo Pix - OUTRA PESSOA');
+    const paired = await add(checking, '2026-11-08', -7000, 'Pix enviado ANA EXEMPLO COSTA');
+    await add(card, '2026-11-08', 7000, 'Pix recebido');
+
+    expect(await store.transfers.knownMoves()).toEqual([]);
+    const moves = await store.transfers.knownMoves(['Ana Exemplo Costa']);
+    expect(moves.map((row) => [row.transactionId, row.move])).toEqual([[sent, 'own']]);
+    expect(moves.some((row) => row.transactionId === paired)).toBe(false);
+
+    const applied = await store.transfers.applyMoves(
+      [sent],
+      { ...names, otherOwn: 'Minha outra' },
+      ['Ana Exemplo Costa'],
+    );
+    const other = (await store.accounts.list()).find((account) => account.name === 'Minha outra');
+    expect(other).toMatchObject({ kind: 'checking', includeInTotal: false });
+    expect((await store.accounts.balances('2026-12-31')).get(other?.id ?? '')).toBe(50000);
+    expect(await store.transfers.knownMoves(['Ana Exemplo Costa'])).toEqual([]);
+
+    await store.transfers.undoMoves(applied);
+    expect(await store.transfers.knownMoves(['Ana Exemplo Costa'])).toHaveLength(1);
+  });
+
   it('forgets moves the user says are not transfers', async () => {
     const saved = await add(checking, '2026-11-02', -100000, 'Aplicação RDB');
     await store.transfers.dismissMoves([saved]);

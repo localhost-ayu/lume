@@ -212,7 +212,7 @@ type PlacedRow = RowRow & { accountId: string; dedupeHash: string };
 
 export type NewAccountNames = { savings: string; creditCard: string; otherOwn?: string };
 
-const defaultOtherOwnName = 'Outra conta minha';
+export const defaultOtherOwnName = 'Outra conta minha';
 
 const defaultAccountNames: NewAccountNames = {
   savings: 'Guardado',
