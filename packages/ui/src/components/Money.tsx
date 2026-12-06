@@ -1,4 +1,5 @@
 import { formatMoney, moneyParts } from '@lume/core';
+import type { ClipboardEvent } from 'react';
 import { useAnimatedNumber } from '../hooks/useAnimatedNumber';
 import { useReducedMotion } from '../hooks/data';
 import { useSettings } from '../hooks/settings';
@@ -31,11 +32,20 @@ export function Money({ cents, className, animate = false, signed = false, curre
 export function HeroMoney({ cents, className }: { cents: number; className?: string }) {
   const { settings } = useSettings();
   const parts = moneyParts(cents, { locale: settings.locale });
+  const label = formatMoney(cents, { locale: settings.locale });
+  const copyValue = (event: ClipboardEvent<HTMLSpanElement>) => {
+    const selection = window.getSelection();
+    if (selection && event.currentTarget.contains(selection.focusNode)) {
+      event.preventDefault();
+      event.clipboardData.setData('text/plain', label);
+    }
+  };
   return (
     <span
       className={['hero-money', className].filter(Boolean).join(' ')}
-      aria-label={formatMoney(cents, { locale: settings.locale })}
+      aria-label={label}
       data-sign={Math.sign(cents)}
+      onCopy={copyValue}
     >
       <span className="hero-money-symbol" aria-hidden="true">
         {parts.sign}
