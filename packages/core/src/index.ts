@@ -32,6 +32,7 @@ export * from './recurrence';
 export * from './reports';
 export * from './text';
 export * from './transfers';
+export * from './institutions';
 export * from './transactionList';
 export * from './transactionDetail';
 export * from './ulid';

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   findTransferPairs,
   isBillPayment,
+  ownTransferDirection,
   transferPairKey,
   type TransferSample,
 } from './transfers';
@@ -72,4 +73,36 @@ describe('isBillPayment', () => {
       expect(isBillPayment(description)).toBe(false);
     },
   );
+});
+
+describe('ownTransferDirection', () => {
+  const names = ['Ana Beatriz Costa Lima'];
+
+  it.each([
+    [
+      'Transferência enviada pelo Pix - ANA BEATRIZ COSTA LIMA - •••.123.456-•• - BANCO EXEMPLO',
+      'out',
+    ],
+    ['Transferência recebida pelo Pix - ANA BEATRIZ COSTA LIMA - •••.123.456-••', 'in'],
+    ['Pix enviado open finance Ana Beatriz Costa Lima', 'out'],
+    ['PIX ENVIADO ANA BEATRIZ COSTA LI', 'out'],
+    ['Pix recebido Ana Beatriz Costa Lima 12345678', 'in'],
+    ['Pix para Ana Beatriz Costa Lima', 'out'],
+  ] as const)('finds %s', (description, direction) => {
+    expect(ownTransferDirection(description, names)).toBe(direction);
+  });
+
+  it.each([
+    'Pix enviado open finance Ana Beatriz',
+    'Transferência enviada pelo Pix - ANA BEATRIZ COSTA - •••.999.888-••',
+    'Pix enviado Joana Costa Lima',
+    'Compra no débito - ANA BEATRIZ COSTA LIMA',
+    'Pix enviado open finance Mercado Exemplo Ltda',
+  ])('ignores %s', (description) => {
+    expect(ownTransferDirection(description, names)).toBeNull();
+  });
+
+  it('needs at least one name', () => {
+    expect(ownTransferDirection('Pix enviado Ana Beatriz Costa Lima', [])).toBeNull();
+  });
 });

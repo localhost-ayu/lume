@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { dedupeHash, dedupeHashes, hashText, matchManualDuplicates } from './dedupe';
+import {
+  crossAccountMatches,
+  dedupeHash,
+  dedupeHashes,
+  hashText,
+  matchManualDuplicates,
+} from './dedupe';
 
 const coffee = {
   accountId: 'acc',
@@ -62,5 +68,42 @@ describe('matchManualDuplicates', () => {
         manual,
       ),
     ).toEqual([null, null]);
+  });
+});
+
+describe('crossAccountMatches', () => {
+  const line = (day: number, amountCents: number, externalId: string | null = null) => ({
+    occurredOn: `2026-11-${String(day).padStart(2, '0')}`,
+    amountCents,
+    merchantKey: `loja ${day}`,
+    externalId,
+  });
+  const lines = [line(1, -100), line(2, -200), line(3, -300), line(4, -400)];
+
+  it('names the other account that already has most lines', () => {
+    const existing = lines.slice(0, 3).map((item) => ({ ...item, accountId: 'other' }));
+    expect(crossAccountMatches(lines, existing, 'chosen')).toEqual({
+      accountId: 'other',
+      count: 3,
+    });
+  });
+
+  it('matches by the bank id when there is one', () => {
+    const withIds = lines.map((item, index) => ({ ...item, externalId: `F${index}` }));
+    const existing = withIds.map((item) => ({ ...item, amountCents: 1, accountId: 'other' }));
+    expect(crossAccountMatches(withIds, existing, 'chosen')?.count).toBe(4);
+  });
+
+  it('ignores the chosen account and small overlaps', () => {
+    const same = lines.map((item) => ({ ...item, accountId: 'chosen' }));
+    expect(crossAccountMatches(lines, same, 'chosen')).toBeNull();
+    const two = lines.slice(0, 2).map((item) => ({ ...item, accountId: 'other' }));
+    expect(crossAccountMatches(lines, two, 'chosen')).toBeNull();
+  });
+
+  it('needs half of the file', () => {
+    const many = [...lines, ...lines.map((item) => ({ ...item, merchantKey: 'x' }))];
+    const existing = lines.slice(0, 3).map((item) => ({ ...item, accountId: 'other' }));
+    expect(crossAccountMatches(many, existing, 'chosen')).toBeNull();
   });
 });
