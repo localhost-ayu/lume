@@ -89,6 +89,10 @@ export function createStore(driver: SqlDriver, context: WriteContext, options: S
         await options.snapshots?.remove(id);
         notify();
       },
+      clear: async () => {
+        await options.snapshots?.clear();
+        notify();
+      },
       async setKeep(count: number) {
         await settings.set(backupKeepKey, count);
         await options.snapshots?.rotate();

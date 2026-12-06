@@ -12,6 +12,7 @@ export type SnapshotFiles = {
   read(name: string): Promise<string | null>;
   write(name: string, contents: string): Promise<void>;
   remove(name: string): Promise<void>;
+  clear(): Promise<void>;
 };
 
 const indexName = 'timeline.json';
@@ -124,6 +125,10 @@ export function createSnapshots(driver: SqlDriver, files: SnapshotFiles, now: ()
       await save((await list()).filter((entry) => entry.id !== id));
     },
 
+    clear(): Promise<void> {
+      return files.clear();
+    },
+
     async rotate(): Promise<void> {
       await prune(await list());
     },
@@ -141,6 +146,9 @@ export function memorySnapshotFiles(): SnapshotFiles {
     },
     remove: async (name) => {
       store.delete(name);
+    },
+    clear: async () => {
+      store.clear();
     },
   };
 }
