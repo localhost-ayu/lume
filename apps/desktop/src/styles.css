@@ -4225,6 +4225,73 @@ p {
   text-align: right;
 }
 
+.account-check {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+  font-size: 13px;
+}
+
+.account-check h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.account-check h4 {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.account-check p {
+  margin: 0;
+}
+
+.account-check-ok {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.account-check-causes,
+.account-imports {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-check-causes li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.account-imports li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-import-name {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.account-import-name span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .account-editor-actions {
   display: flex;
   align-items: center;

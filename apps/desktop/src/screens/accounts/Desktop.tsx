@@ -7,6 +7,7 @@ import { formatDate, formatMonthName } from '../../format';
 import { useToast } from '../../shell/useToast';
 import { CardDetailsFields } from '../settings/CardDetailsFields';
 import { OpeningBalanceField } from '../settings/OpeningBalanceField';
+import { AccountCheck } from './AccountCheck';
 import { AccountPillars } from './AccountPillars';
 
 const kinds: AccountKind[] = ['checking', 'savings', 'credit_card', 'cash'];
@@ -258,7 +259,10 @@ export function AccountsDesktop({ onBack, onImport }: Props) {
                   <CardDetailsFields account={selected.account} />
                 </>
               ) : (
-                <OpeningBalanceField account={selected.account} />
+                <OpeningBalanceField
+                  key={`${selected.account.id}:${selected.account.openingBalanceCents}`}
+                  account={selected.account}
+                />
               )}
 
               <div className="account-switch">
@@ -302,6 +306,15 @@ export function AccountsDesktop({ onBack, onImport }: Props) {
                   <dd className="money">{selected.activity.monthCount}</dd>
                 </div>
               </dl>
+
+              <AccountCheck
+                key={selected.account.id}
+                account={selected.account}
+                otherAccounts={overview.active
+                  .map((view) => view.account)
+                  .filter((account) => account.id !== selected.account.id)}
+                onImport={onImport}
+              />
 
               <div className="account-editor-actions">
                 <button
