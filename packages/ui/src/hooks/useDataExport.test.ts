@@ -16,6 +16,8 @@ const accounts: Account[] = [
     openingBalanceCents: 0,
     includeInTotal: true,
     institution: null,
+    yieldCdiPercent: null,
+    yieldProduct: null,
     closingDay: null,
     dueDay: null,
   },

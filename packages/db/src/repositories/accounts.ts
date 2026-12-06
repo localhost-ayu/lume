@@ -1,5 +1,6 @@
 import { isValidMonthDay, type DateRange, type IsoDate } from '@lume/core';
 import type { RepositoryDeps } from '../store';
+import { accountBalances } from './balanceChecks';
 import { insertRow, updateRow } from '../sync';
 
 export type AccountKind = 'checking' | 'credit_card' | 'cash' | 'savings';
@@ -18,10 +19,22 @@ export type Account = {
   openingBalanceCents: number;
   includeInTotal: boolean;
   institution: string | null;
+  yieldCdiPercent: number | null;
+  yieldProduct: string | null;
 };
 
 export type AccountPatch = Partial<
-  Pick<Account, 'name' | 'kind' | 'color' | 'icon' | 'includeInTotal' | 'institution'>
+  Pick<
+    Account,
+    | 'name'
+    | 'kind'
+    | 'color'
+    | 'icon'
+    | 'includeInTotal'
+    | 'institution'
+    | 'yieldCdiPercent'
+    | 'yieldProduct'
+  >
 >;
 
 export type AccountActivity = {
@@ -60,6 +73,8 @@ type AccountRow = {
   opening_balance_cents: number;
   include_in_total: number;
   institution: string | null;
+  yield_cdi_percent: number | null;
+  yield_product: string | null;
 };
 
 function toAccount(row: AccountRow): Account {
@@ -77,6 +92,8 @@ function toAccount(row: AccountRow): Account {
     openingBalanceCents: row.opening_balance_cents,
     includeInTotal: row.include_in_total !== 0,
     institution: row.institution,
+    yieldCdiPercent: row.yield_cdi_percent,
+    yieldProduct: row.yield_product,
   };
 }
 
@@ -85,7 +102,7 @@ export function accountsRepository({ driver, context, write }: RepositoryDeps) {
     async list({ includeArchived = false } = {}): Promise<Account[]> {
       const rows = await driver.select<AccountRow>(
         `SELECT id, name, kind, currency, color, icon, archived_at, credit_limit_cents, closing_day, due_day,
-                opening_balance_cents, include_in_total, institution
+                opening_balance_cents, include_in_total, institution, yield_cdi_percent, yield_product
          FROM accounts
          WHERE deleted_at IS NULL ${includeArchived ? '' : 'AND archived_at IS NULL'}
          ORDER BY created_at, id`,
@@ -137,6 +154,16 @@ export function accountsRepository({ driver, context, write }: RepositoryDeps) {
       }
       if (patch.institution !== undefined) {
         values.institution = patch.institution?.trim() || null;
+      }
+      if (patch.yieldCdiPercent !== undefined) {
+        const percent = patch.yieldCdiPercent;
+        values.yield_cdi_percent =
+          percent !== null && Number.isFinite(percent) && percent >= 0 && percent <= 1000
+            ? percent
+            : null;
+      }
+      if (patch.yieldProduct !== undefined) {
+        values.yield_product = patch.yieldProduct?.trim() || null;
       }
       if (Object.keys(values).length > 0) {
         await write(updateRow('accounts', id, values, context));
@@ -203,16 +230,8 @@ export function accountsRepository({ driver, context, write }: RepositoryDeps) {
     },
 
     async balances(today: IsoDate): Promise<Map<string, number>> {
-      const rows = await driver.select<{ id: string; balance: number }>(
-        `SELECT a.id, a.opening_balance_cents + COALESCE(SUM(t.amount_cents), 0) AS balance
-         FROM accounts a
-         LEFT JOIN transactions t ON t.account_id = a.id AND t.deleted_at IS NULL
-           AND t.occurred_on <= ?
-         WHERE a.deleted_at IS NULL
-         GROUP BY a.id`,
-        [today],
-      );
-      return new Map(rows.map((row) => [row.id, row.balance]));
+      const states = await accountBalances(driver, today);
+      return new Map([...states].map(([id, state]) => [id, state.cents]));
     },
 
     async setArchived(id: string, archived: boolean): Promise<void> {

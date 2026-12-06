@@ -127,13 +127,17 @@ export function AccountCheck({ account, otherAccounts, onImport }: Props) {
   const state = useAccountCheck(account);
   const money = (cents: number) => formatMoney(cents, { locale });
 
-  async function applyOpening(cents: number) {
-    const previous = account.openingBalanceCents;
-    await state.setOpening(cents);
-    toast({
-      message: t('accounts.check.openingSet', { amount: money(cents) }),
-      action: { label: t('toast.undo'), run: () => state.setOpening(previous) },
-    });
+  async function applyBank(bank: { cents: number; on: string }) {
+    const undo = await state.recordBank();
+    if (undo) {
+      toast({
+        message: t('accounts.check.bankSet', {
+          amount: money(bank.cents),
+          date: formatDate(bank.on, locale),
+        }),
+        action: { label: t('toast.undo'), run: undo },
+      });
+    }
   }
 
   async function moveImport(batch: ImportBatch, accountId: string) {
@@ -197,11 +201,11 @@ export function AccountCheck({ account, otherAccounts, onImport }: Props) {
                     type="button"
                     className="button"
                     data-variant="ghost-border"
-                    onClick={() => void applyOpening(cause.suggestedOpeningCents)}
+                    onClick={() => void applyBank(bank)}
                   >
-                    {t('accounts.check.useOpening', {
-                      from: money(account.openingBalanceCents),
-                      to: money(cause.suggestedOpeningCents),
+                    {t('accounts.check.useBank', {
+                      amount: money(bank.cents),
+                      date: formatDate(bank.on, locale),
                     })}
                   </button>
                 )}
@@ -213,11 +217,10 @@ export function AccountCheck({ account, otherAccounts, onImport }: Props) {
       {!bank && account.kind === 'savings' && (
         <CurrentValueField
           onSave={async (cents) => {
-            const previous = account.openingBalanceCents;
-            await state.setCurrentValue(cents);
+            const undo = await state.setCurrentValue(cents);
             toast({
               message: t('accounts.check.valueSet', { amount: money(cents) }),
-              action: { label: t('toast.undo'), run: () => state.setOpening(previous) },
+              action: { label: t('toast.undo'), run: undo },
             });
           }}
         />

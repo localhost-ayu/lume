@@ -16,7 +16,8 @@ export type SyncedEntity =
   | 'custom_fields'
   | 'custom_field_values'
   | 'tags'
-  | 'transaction_tags';
+  | 'transaction_tags'
+  | 'balance_checks';
 
 export const syncedEntities: readonly SyncedEntity[] = [
   'accounts',
@@ -29,6 +30,7 @@ export const syncedEntities: readonly SyncedEntity[] = [
   'tags',
   'transaction_tags',
   'category_rules',
+  'balance_checks',
 ];
 
 type Values = Record<string, SqlValue>;

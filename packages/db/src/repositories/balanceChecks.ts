@@ -1,0 +1,187 @@
+import {
+  balanceAt,
+  checkGap,
+  type BalanceAnchor,
+  type CheckGap,
+  type DayMoves,
+  type IsoDate,
+} from '@lume/core';
+import type { SqlDriver } from '../driver';
+import type { RepositoryDeps } from '../store';
+import { insertRow, restoreRow, softDeleteRow } from '../sync';
+
+export type BalanceCheckSource = 'user' | 'statement' | 'confirmed';
+
+export type BalanceCheckRecord = {
+  id: string;
+  accountId: string;
+  checkedOn: IsoDate;
+  amountCents: number;
+  computedCents: number;
+  source: BalanceCheckSource;
+  note: string | null;
+  createdAt: string;
+};
+
+export type NewBalanceCheck = {
+  accountId: string;
+  checkedOn: IsoDate;
+  amountCents: number;
+  source: BalanceCheckSource;
+  note?: string | null;
+};
+
+export type RecordedCheck = CheckGap & { id: string };
+
+export type AccountBalance = { cents: number; anchored: boolean };
+
+type CheckRow = {
+  id: string;
+  account_id: string;
+  checked_on: string;
+  amount_cents: number;
+  computed_cents: number;
+  source: BalanceCheckSource;
+  note: string | null;
+  created_at: string;
+};
+
+function toCheck(row: CheckRow): BalanceCheckRecord {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    checkedOn: row.checked_on,
+    amountCents: row.amount_cents,
+    computedCents: row.computed_cents,
+    source: row.source,
+    note: row.note,
+    createdAt: row.created_at,
+  };
+}
+
+async function liveChecks(driver: SqlDriver, accountId?: string): Promise<BalanceCheckRecord[]> {
+  const rows = await driver.select<CheckRow>(
+    `SELECT id, account_id, checked_on, amount_cents, computed_cents, source, note, created_at
+     FROM balance_checks
+     WHERE deleted_at IS NULL ${accountId ? 'AND account_id = ?' : ''}
+     ORDER BY checked_on, created_at, id`,
+    accountId ? [accountId] : [],
+  );
+  return rows.map(toCheck);
+}
+
+async function dayMoves(driver: SqlDriver, accountId?: string) {
+  const rows = await driver.select<{
+    account_id: string;
+    occurred_on: string;
+    cents: number;
+    total: number;
+  }>(
+    `SELECT account_id, occurred_on, SUM(amount_cents) AS cents, COUNT(*) AS total
+     FROM transactions
+     WHERE deleted_at IS NULL ${accountId ? 'AND account_id = ?' : ''}
+     GROUP BY account_id, occurred_on`,
+    accountId ? [accountId] : [],
+  );
+  const byAccount = new Map<string, DayMoves[]>();
+  for (const row of rows) {
+    const list = byAccount.get(row.account_id) ?? [];
+    list.push({ on: row.occurred_on, cents: row.cents, count: row.total });
+    byAccount.set(row.account_id, list);
+  }
+  return byAccount;
+}
+
+function anchors(checks: readonly BalanceCheckRecord[], accountId: string): BalanceAnchor[] {
+  return checks.filter((check) => check.accountId === accountId);
+}
+
+export async function accountBalances(
+  driver: SqlDriver,
+  date: IsoDate,
+): Promise<Map<string, AccountBalance>> {
+  const [accounts, checks, moves] = await Promise.all([
+    driver.select<{ id: string; opening_balance_cents: number }>(
+      'SELECT id, opening_balance_cents FROM accounts WHERE deleted_at IS NULL',
+    ),
+    liveChecks(driver),
+    dayMoves(driver),
+  ]);
+  return new Map(
+    accounts.map((account) => [
+      account.id,
+      balanceAt(
+        anchors(checks, account.id),
+        moves.get(account.id) ?? [],
+        date,
+        account.opening_balance_cents,
+      ),
+    ]),
+  );
+}
+
+export function balanceChecksRepository({ driver, context, write }: RepositoryDeps) {
+  async function gap(accountId: string, checkedOn: IsoDate, amountCents: number) {
+    const [checks, moves, [account]] = await Promise.all([
+      liveChecks(driver, accountId),
+      dayMoves(driver, accountId),
+      driver.select<{ opening_balance_cents: number }>(
+        'SELECT opening_balance_cents FROM accounts WHERE id = ?',
+        [accountId],
+      ),
+    ]);
+    return checkGap(
+      checks,
+      moves.get(accountId) ?? [],
+      checkedOn,
+      amountCents,
+      account?.opening_balance_cents ?? 0,
+    );
+  }
+
+  return {
+    list(accountId?: string): Promise<BalanceCheckRecord[]> {
+      return liveChecks(driver, accountId);
+    },
+
+    async states(date: IsoDate): Promise<Map<string, AccountBalance>> {
+      return accountBalances(driver, date);
+    },
+
+    preview(accountId: string, checkedOn: IsoDate, amountCents: number): Promise<CheckGap> {
+      return gap(accountId, checkedOn, amountCents);
+    },
+
+    async record(check: NewBalanceCheck): Promise<RecordedCheck> {
+      if (!Number.isSafeInteger(check.amountCents)) {
+        throw new RangeError('Balance must be whole cents');
+      }
+      const result = await gap(check.accountId, check.checkedOn, check.amountCents);
+      const id = context.newId();
+      await write(
+        insertRow(
+          'balance_checks',
+          {
+            id,
+            account_id: check.accountId,
+            checked_on: check.checkedOn,
+            amount_cents: check.amountCents,
+            computed_cents: result.computedCents,
+            source: check.source,
+            note: check.note?.trim() || null,
+          },
+          context,
+        ),
+      );
+      return { ...result, id };
+    },
+
+    async remove(id: string): Promise<void> {
+      await write(softDeleteRow('balance_checks', id, context));
+    },
+
+    async restore(id: string): Promise<void> {
+      await write(restoreRow('balance_checks', id, context));
+    },
+  };
+}
