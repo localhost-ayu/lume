@@ -21,6 +21,7 @@ export type CustomCsvFormat = {
   delimiter: ',' | ';';
   roles: ColumnRole[];
   accountKind: StatementParser['accountKind'];
+  institution?: string;
 };
 
 export type CsvColumn = { name: string; sample: string; guess: ColumnRole };
@@ -182,6 +183,7 @@ export function customCsvParser(format: CustomCsvFormat): StatementParser {
     id: `custom:${format.id}`,
     label: format.name,
     accountKind: format.accountKind,
+    ...(format.institution ? { institution: format.institution } : {}),
     detect(input) {
       const { header } = table(input, format.delimiter);
       return header !== undefined && headerKey(header.cells) === format.header;

@@ -34,6 +34,7 @@ export type StatementInfo = {
   period: DateRange | null;
   balance: { cents: Cents; on: IsoDate } | null;
   openingCents: Cents | null;
+  institution?: string | null;
 };
 
 export type ParseResult = {
@@ -46,6 +47,7 @@ export interface StatementParser {
   id: string;
   label: string;
   accountKind: 'checking' | 'credit_card';
+  institution?: string;
   detect(input: FileInput): boolean;
   parse(input: FileInput): ParseResult;
 }

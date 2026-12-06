@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { institutionByBankCode, sameInstitution } from './institutions';
+import { institutionByBankCode, institutionByName, sameInstitution } from './institutions';
 
 describe('institutions', () => {
   it('reads bank codes with or without leading zeros', () => {
@@ -12,5 +12,11 @@ describe('institutions', () => {
     expect(sameInstitution('Itaú', 'itau')).toBe(true);
     expect(sameInstitution('Nubank', 'Inter')).toBe(false);
     expect(sameInstitution(null, 'Nubank')).toBe(false);
+  });
+
+  it('finds the bank in an organisation name', () => {
+    expect(institutionByName('NU PAGAMENTOS S.A.')).toBe('Nubank');
+    expect(institutionByName('Itaú Unibanco S.A.')).toBe('Itaú');
+    expect(institutionByName('Loja Exemplo')).toBeNull();
   });
 });

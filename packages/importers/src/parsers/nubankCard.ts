@@ -11,6 +11,7 @@ function firstLine(text: string): string {
 export const nubankCardCsv: StatementParser = {
   id: 'nubank-card-csv',
   label: 'Nubank — Fatura do cartão (CSV)',
+  institution: 'Nubank',
   accountKind: 'credit_card',
   detect: (input) => headerKey(firstLine(input.text).split(',')) === header,
   parse(input) {

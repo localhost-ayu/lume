@@ -34,3 +34,24 @@ export function institutionByBankCode(code: string): string | null {
 export function sameInstitution(a: string | null, b: string | null): boolean {
   return a !== null && b !== null && normalizeText(a) === normalizeText(b);
 }
+
+const nameAliases: readonly [string, string][] = [
+  ['nu pagamentos', 'Nubank'],
+  ['nubank', 'Nubank'],
+  ['santander', 'Santander'],
+  ['itau', 'Itaú'],
+  ['bradesco', 'Bradesco'],
+  ['banco do brasil', 'Banco do Brasil'],
+  ['caixa economica', 'Caixa'],
+  ['banco inter', 'Inter'],
+  ['c6 bank', 'C6'],
+  ['banco c6', 'C6'],
+  ['picpay', 'PicPay'],
+  ['mercado pago', 'Mercado Pago'],
+  ['mercadopago', 'Mercado Pago'],
+];
+
+export function institutionByName(text: string): string | null {
+  const normalized = normalizeText(text);
+  return nameAliases.find(([alias]) => normalized.includes(alias))?.[1] ?? null;
+}
