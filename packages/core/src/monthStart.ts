@@ -1,4 +1,12 @@
-import { addDays, daysBetween, financialMonth, type IsoDate } from './dates';
+import {
+  addDays,
+  daysBetween,
+  financialMonth,
+  type IsoDate,
+  type MonthStart,
+  type MonthStartFn,
+} from './dates';
+import { isBusinessDay, isSaturday, nearestBankingDay } from './holidays';
 import type { Cents } from './money';
 
 export const monthStartDays = 28;
@@ -47,8 +55,8 @@ function firstOfMonth(date: IsoDate, months: number): IsoDate {
   return shifted.toISOString().slice(0, 10);
 }
 
-export function monthStartBar(today: IsoDate, startDay: number): MonthStartBar {
-  const range = financialMonth(today, startDay);
+export function monthStartBar(today: IsoDate, start: MonthStart): MonthStartBar {
+  const range = financialMonth(today, start);
   const firstMonth = firstOfMonth(range.start, 0);
   const secondMonth = firstOfMonth(range.start, 1);
   const total = daysBetween(firstMonth, firstOfMonth(range.start, 2));
@@ -60,4 +68,82 @@ export function monthStartBar(today: IsoDate, startDay: number): MonthStartBar {
     offsetPercent: (daysBetween(firstMonth, range.start) / total) * 100,
     widthPercent: (daysBetween(range.start, range.end) / total) * 100,
   };
+}
+
+export type MonthStartRule =
+  | { kind: 'day'; day: number; nonBankingDay: 'keep' | 'before' | 'after' }
+  | { kind: 'businessDay'; nth: number; saturday: 'keep' | 'before' };
+
+export const maxBusinessDay = 10;
+export const paydayMatchDays = 3;
+
+export function fixedDayRule(day: number): MonthStartRule {
+  return { kind: 'day', day, nonBankingDay: 'keep' };
+}
+
+function monthDate(year: number, monthIndex: number, day: number): IsoDate {
+  const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, monthIndex, Math.min(day, lastDay))).toISOString().slice(0, 10);
+}
+
+function nthBusinessDay(year: number, monthIndex: number, nth: number): IsoDate {
+  let day = monthDate(year, monthIndex, 1);
+  let count = isBusinessDay(day) ? 1 : 0;
+  while (count < nth) {
+    day = addDays(day, 1);
+    if (isBusinessDay(day)) {
+      count += 1;
+    }
+  }
+  return day;
+}
+
+export function plannedPayday(rule: MonthStartRule, year: number, monthIndex: number): IsoDate {
+  if (rule.kind === 'businessDay') {
+    const day = nthBusinessDay(year, monthIndex, rule.nth);
+    return rule.saturday === 'before' && isSaturday(day) ? nearestBankingDay(day, 'before') : day;
+  }
+  const day = monthDate(year, monthIndex, rule.day);
+  return rule.nonBankingDay === 'keep' ? day : nearestBankingDay(day, rule.nonBankingDay);
+}
+
+export function monthStartOf(rule: MonthStartRule, paydays: readonly IsoDate[] = []): MonthStartFn {
+  return (year, monthIndex) => {
+    const planned = plannedPayday(rule, year, monthIndex);
+    let best: IsoDate | null = null;
+    for (const payday of paydays) {
+      const distance = Math.abs(daysBetween(planned, payday));
+      if (
+        distance <= paydayMatchDays &&
+        (!best || distance < Math.abs(daysBetween(planned, best)))
+      ) {
+        best = payday;
+      }
+    }
+    return best ?? planned;
+  };
+}
+
+export function isMonthStartRule(value: unknown): value is MonthStartRule {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const rule = value as Record<string, unknown>;
+  if (rule.kind === 'day') {
+    return (
+      Number.isInteger(rule.day) &&
+      (rule.day as number) >= 1 &&
+      (rule.day as number) <= monthStartDays &&
+      (rule.nonBankingDay === 'keep' ||
+        rule.nonBankingDay === 'before' ||
+        rule.nonBankingDay === 'after')
+    );
+  }
+  return (
+    rule.kind === 'businessDay' &&
+    Number.isInteger(rule.nth) &&
+    (rule.nth as number) >= 1 &&
+    (rule.nth as number) <= maxBusinessDay &&
+    (rule.saturday === 'keep' || rule.saturday === 'before')
+  );
 }

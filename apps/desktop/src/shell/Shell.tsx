@@ -6,6 +6,7 @@ import {
   useMissingDefaultCategories,
   useMonthNavigation,
   useSettings,
+  useMonthStart,
 } from '@lume/ui';
 import { Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
@@ -58,6 +59,7 @@ function hasFiles(event: DragEvent): boolean {
 
 export function Shell({ firstReview = null }: { firstReview?: string | null }) {
   const { t, settings } = useSettings();
+  const monthStart = useMonthStart();
   useUpdateCheck();
   useProfileIndexSync();
   useMissingDefaultCategories();
@@ -110,10 +112,10 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
   const openMonthClose = useCallback(
     (range?: DateRange) => {
       setPaletteOpen(false);
-      setCloseRange(range ?? previousFinancialMonth(toIsoDate(new Date()), settings.monthStartDay));
+      setCloseRange(range ?? previousFinancialMonth(toIsoDate(new Date()), monthStart));
       setScreen('close');
     },
-    [settings.monthStartDay, setScreen],
+    [monthStart, setScreen],
   );
 
   const closeImport = useCallback(() => setPickedFile(null), []);

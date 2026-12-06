@@ -1,3 +1,4 @@
+import { addDays, type DateRange } from '@lume/core';
 import { formatShortcut } from '@lume/ui';
 const dateFormatters = new Map<string, Intl.DateTimeFormat>();
 
@@ -56,6 +57,13 @@ export function formatMonthName(isoDate: string, locale: string): string {
 export function formatMonthHeading(isoDate: string, today: string, locale: string): string {
   const name = formatMonthName(isoDate, locale);
   return isoDate.slice(0, 4) === today.slice(0, 4) ? name : `${name} ${isoDate.slice(0, 4)}`;
+}
+
+export function formatPeriod(range: DateRange, locale: string): string | null {
+  if (range.start.endsWith('-01')) {
+    return null;
+  }
+  return `${formatDate(range.start, locale)} – ${formatDate(addDays(range.end, -1), locale)}`;
 }
 
 export function dayOfMonth(isoDate: string): string {

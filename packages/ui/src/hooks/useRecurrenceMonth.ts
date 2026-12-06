@@ -12,8 +12,7 @@ import {
 } from '@lume/core';
 import type { Recurrence } from '@lume/db';
 import { useCallback, useMemo } from 'react';
-import { useRecurrences } from './data';
-import { useSettings } from './settings';
+import { useRecurrences, useMonthStart } from './data';
 import { useLiveQuery, useStore } from './store';
 
 const historyMonths = 6;
@@ -23,17 +22,14 @@ export type Undo = () => Promise<void>;
 
 export function useRecurrenceMonth(today: string = toIsoDate(new Date())) {
   const store = useStore();
-  const { settings } = useSettings();
-  const range = useMemo(
-    () => financialMonth(today, settings.monthStartDay),
-    [today, settings.monthStartDay],
-  );
+  const monthStart = useMonthStart();
+  const range = useMemo(() => financialMonth(today, monthStart), [today, monthStart]);
   const months = useMemo(
     () =>
       Array.from({ length: historyMonths }, (_, index) =>
-        shiftFinancialMonth(range, index - historyMonths + 1, settings.monthStartDay),
+        shiftFinancialMonth(range, index - historyMonths + 1, monthStart),
       ),
-    [range, settings.monthStartDay],
+    [range, monthStart],
   );
   const since = months[0]?.start ?? range.start;
 

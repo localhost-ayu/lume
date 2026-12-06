@@ -8,9 +8,23 @@ describe('mergeSettings', () => {
   });
 
   it('merges partial theme settings', () => {
-    const merged = mergeSettings({ theme: { glow: false }, monthStartDay: 5 });
+    const merged = mergeSettings({ theme: { glow: false } });
     expect(merged.theme).toEqual({ ...defaultThemeSettings, glow: false, backdrop: 'flat' });
-    expect(merged.monthStartDay).toBe(5);
+  });
+
+  it('turns the old month start day into a fixed day rule', () => {
+    const merged = mergeSettings({ monthStartDay: 5 });
+    expect(merged.monthStart).toEqual({ kind: 'day', day: 5, nonBankingDay: 'keep' });
+    expect(merged).not.toHaveProperty('monthStartDay');
+    expect(mergeSettings({ monthStartDay: 31 }).monthStart).toMatchObject({ day: 28 });
+  });
+
+  it('keeps a stored payday rule over the old day', () => {
+    const rule = { kind: 'businessDay', nth: 5, saturday: 'before' };
+    expect(mergeSettings({ monthStart: rule, monthStartDay: 10 }).monthStart).toEqual(rule);
+    expect(mergeSettings({ monthStart: { kind: 'weird' } }).monthStart).toEqual(
+      defaultAppSettings.monthStart,
+    );
   });
 
   it('carries the old motion switch and keeps unknown densities out', () => {

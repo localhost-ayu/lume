@@ -17,7 +17,7 @@ import {
 } from '@lume/core';
 import type { Transaction, TransferSuggestion } from '@lume/db';
 import { useCallback, useMemo, useState } from 'react';
-import { useTransactions } from './data';
+import { useTransactions, useMonthStart } from './data';
 import { useSettings } from './settings';
 import { useLiveQuery, useStore } from './store';
 
@@ -27,14 +27,12 @@ export type TransferPairView = TransferSuggestion & { reasons: TransferReason[] 
 
 export function useTransferPairs(today: string = toIsoDate(new Date())) {
   const store = useStore();
-  const { settings, t } = useSettings();
+  const { t } = useSettings();
+  const monthStart = useMonthStart();
   const suggestions = useLiveQuery(`transfers:suggestions:${today}`, (s) =>
     s.transfers.suggestions(today),
   );
-  const month = useMemo(
-    () => financialMonth(today, settings.monthStartDay),
-    [settings.monthStartDay, today],
-  );
+  const month = useMemo(() => financialMonth(today, monthStart), [monthStart, today]);
   const monthTransactions = useTransactions(month);
 
   const pairs: TransferPairView[] = useMemo(

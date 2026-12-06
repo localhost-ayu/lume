@@ -1,5 +1,8 @@
 import {
   financialMonth,
+  monthStartOf,
+  type IsoDate,
+  type MonthStartFn,
   shiftFinancialMonth,
   summarizeMonth,
   toIsoDate,
@@ -73,9 +76,18 @@ export function useAccountLookup() {
   );
 }
 
-export function useMonthNavigation(today: string = toIsoDate(new Date())) {
+const noPaydays: IsoDate[] = [];
+
+export function useMonthStart(): MonthStartFn {
   const { settings } = useSettings();
-  const startDay = settings.monthStartDay;
+  const { data: paydays = noPaydays } = useLiveQuery('paydays', (store) =>
+    store.transactions.paydays(),
+  );
+  return useMemo(() => monthStartOf(settings.monthStart, paydays), [settings.monthStart, paydays]);
+}
+
+export function useMonthNavigation(today: string = toIsoDate(new Date())) {
+  const startDay = useMonthStart();
   const current = useMemo(() => financialMonth(today, startDay), [today, startDay]);
   const [offset, setOffset] = useState(0);
   const range = useMemo(

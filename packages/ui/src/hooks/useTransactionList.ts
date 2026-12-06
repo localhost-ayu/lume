@@ -11,8 +11,7 @@ import {
 } from '@lume/core';
 import type { Transaction } from '@lume/db';
 import { useMemo } from 'react';
-import { useAccounts, useTags, useTagsByTransaction, useTransactions } from './data';
-import { useSettings } from './settings';
+import { useAccounts, useTags, useTagsByTransaction, useTransactions, useMonthStart } from './data';
 
 const chipLimit = 6;
 
@@ -33,8 +32,8 @@ export function useTransactionList(
   bank: string | null = null,
   today: IsoDate = toIsoDate(new Date()),
 ) {
-  const { settings } = useSettings();
-  const startDay = settings.monthStartDay;
+  const monthStart = useMonthStart();
+  const startDay = monthStart;
   const { data: all = [], loading, error } = useTransactions();
 
   const range = useMemo(() => {

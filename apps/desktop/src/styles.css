@@ -2828,9 +2828,14 @@ p {
   letter-spacing: -0.02em;
 }
 
-.home-day {
+.home-day,
+.home-period {
   margin-left: 6px;
   font-size: 13px;
+}
+
+.home-period {
+  font-variant-numeric: tabular-nums;
 }
 
 .home-search {
@@ -8641,6 +8646,31 @@ p {
   transition:
     background-color var(--motion-fast) var(--motion-ease),
     transform var(--motion-fast) var(--motion-ease);
+}
+
+.settings-days[data-size='business'] {
+  grid-template-columns: repeat(10, 1fr);
+}
+
+.settings-month-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 14px 0;
+  font-size: 13px;
+}
+
+.settings-month-saturday {
+  margin-top: 14px;
+  font-size: 13px;
+}
+
+.settings-month-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .settings-day:hover {

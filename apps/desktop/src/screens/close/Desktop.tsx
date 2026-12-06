@@ -8,7 +8,15 @@ import {
   type DateRange,
   type MapDay,
 } from '@lume/core';
-import { Money, useCategoryLookup, useMonthClose, useSettings, useDelayedFlag } from '@lume/ui';
+import {
+  describeMonthStart,
+  Money,
+  useCategoryLookup,
+  useDelayedFlag,
+  useMonthClose,
+  useMonthStart,
+  useSettings,
+} from '@lume/ui';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatDate, formatMonthName } from '../../format';
@@ -57,6 +65,7 @@ function joinList(items: string[], locale: string): string {
 
 export function MonthCloseDesktop({ initialRange, onBack, onSeeTransactions, onOpenInbox }: Props) {
   const { t, settings } = useSettings();
+  const monthStart = useMonthStart();
   const toast = useToast();
   const saveExport = useSaveExport();
   const [range, setRange] = useState(initialRange);
@@ -78,7 +87,7 @@ export function MonthCloseDesktop({ initialRange, onBack, onSeeTransactions, onO
 
   function shift(months: number) {
     setCelebrate(false);
-    setRange((current) => shiftFinancialMonth(current, months, settings.monthStartDay));
+    setRange((current) => shiftFinancialMonth(current, months, monthStart));
   }
 
   async function closeMonth() {
@@ -238,7 +247,7 @@ export function MonthCloseDesktop({ initialRange, onBack, onSeeTransactions, onO
             {t('close.period', {
               from: formatDate(range.start, locale),
               to: formatDate(lastDay, locale),
-              day: settings.monthStartDay,
+              start: describeMonthStart(settings.monthStart, t),
             })}
           </span>
           <button

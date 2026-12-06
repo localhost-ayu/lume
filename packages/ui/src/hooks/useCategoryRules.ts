@@ -26,8 +26,8 @@ import {
   useRules,
   useTransactions,
   type CategoryView,
+  useMonthStart,
 } from './data';
-import { useSettings } from './settings';
 import { useStore } from './store';
 
 export type RuleOriginView = 'user' | 'learned' | 'builtin';
@@ -100,7 +100,7 @@ function describe(
 
 export function useCategoryRules(kind: CategoryKind, today: string = toIsoDate(new Date())) {
   const store = useStore();
-  const { settings } = useSettings();
+  const monthStart = useMonthStart();
   const preset = useActivePreset();
   const { categories } = useCategoryLookup();
   const stored = useCategories();
@@ -123,10 +123,7 @@ export function useCategoryRules(kind: CategoryKind, today: string = toIsoDate(n
     [kind, transactions.data],
   );
 
-  const month = useMemo(
-    () => financialMonth(today, settings.monthStartDay),
-    [settings.monthStartDay, today],
-  );
+  const month = useMemo(() => financialMonth(today, monthStart), [monthStart, today]);
 
   const views: CategoryRulesView[] = useMemo(() => {
     const summary = summarizeMonth(transactions.data ?? [], month);

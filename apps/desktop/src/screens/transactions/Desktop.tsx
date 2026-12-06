@@ -14,6 +14,7 @@ import {
   VirtualList,
   type TransactionListRow,
   useDelayedFlag,
+  useMonthStart,
 } from '@lume/ui';
 import {
   ArrowLeftRight,
@@ -76,6 +77,7 @@ export function TransactionsDesktop({
   onImport,
 }: Props) {
   const { t, settings, update } = useSettings();
+  const monthStart = useMonthStart();
   const store = useStore();
   const toast = useToast();
   const locale = settings.locale;
@@ -139,10 +141,10 @@ export function TransactionsDesktop({
 
   const shiftMonth = useCallback(
     (months: number) => {
-      setAnchor(shiftFinancialMonth(list.range, months, settings.monthStartDay).start);
+      setAnchor(shiftFinancialMonth(list.range, months, monthStart).start);
       setCategoryId(null);
     },
-    [list.range, settings.monthStartDay],
+    [list.range, monthStart],
   );
 
   useEffect(() => {

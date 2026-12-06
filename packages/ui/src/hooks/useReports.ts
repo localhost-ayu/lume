@@ -12,7 +12,7 @@ import {
   type Report,
 } from '@lume/core';
 import { useCallback, useMemo } from 'react';
-import { useCategoryLookup, useTransactions, type CategoryView } from './data';
+import { useCategoryLookup, useTransactions, type CategoryView, useMonthStart } from './data';
 import type { ExportedFile } from './useDataExport';
 import { useSettings } from './settings';
 
@@ -25,7 +25,8 @@ export function useReports(
   today: string = toIsoDate(new Date()),
 ) {
   const { settings, t } = useSettings();
-  const startDay = settings.monthStartDay;
+  const monthStart = useMonthStart();
+  const startDay = monthStart;
   const ranges = useMemo(() => reportRanges(today, startDay, period), [today, startDay, period]);
   const earlierRanges = useMemo(() => previousRanges(ranges, startDay), [ranges, startDay]);
   const current = useTransactions(spanOf(ranges) ?? undefined);

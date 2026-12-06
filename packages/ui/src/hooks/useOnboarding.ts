@@ -1,3 +1,4 @@
+import { fixedDayRule } from '@lume/core';
 import type { AccountKind, ImportRow } from '@lume/db';
 import { useEffect, useState } from 'react';
 import { defaultCategoryNames } from '../i18n/translate';
@@ -152,8 +153,8 @@ export function useOnboarding() {
     setAccountName,
     accountKind,
     setAccountKind,
-    startDay: settings.monthStartDay,
-    setStartDay: (day: number) => void update('monthStartDay', day),
+    startDay: settings.monthStart.kind === 'day' ? settings.monthStart.day : null,
+    setStartDay: (day: number) => void update('monthStart', fixedDayRule(day)),
     saving,
     failed,
     statement,

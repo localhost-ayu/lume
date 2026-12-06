@@ -174,6 +174,16 @@ export function transactionsRepository({ driver, context, write }: RepositoryDep
       return attachSplits(driver, rows.map(toTransaction), range);
     },
 
+    async paydays(): Promise<IsoDate[]> {
+      const rows = await driver.select<{ occurred_on: string }>(
+        `SELECT t.occurred_on ${fromClause}
+         AND c.key = 'salary' AND t.amount_cents > 0 AND t.excluded = 0
+         AND t.transfer_pair_id IS NULL
+         ORDER BY t.occurred_on`,
+      );
+      return [...new Set(rows.map((row) => row.occurred_on))];
+    },
+
     async listUncategorized(): Promise<Transaction[]> {
       const rows = await driver.select<TransactionRow>(
         `SELECT ${columns} ${fromClause}

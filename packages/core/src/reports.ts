@@ -4,6 +4,7 @@ import {
   shiftFinancialMonth,
   type DateRange,
   type IsoDate,
+  type MonthStart,
 } from './dates';
 import type { Cents } from './money';
 import { summarizeMonth, type SummaryTransaction } from './monthSummary';
@@ -45,14 +46,14 @@ export type ReportInsight =
   | { kind: 'steady'; categoryId: string | null; spanCents: Cents }
   | { kind: 'saved'; share: number; bestMonthIndex: number; bestShare: number };
 
-export function reportRanges(today: IsoDate, startDay: number, count: number): DateRange[] {
+export function reportRanges(today: IsoDate, startDay: MonthStart, count: number): DateRange[] {
   const current = financialMonth(today, startDay);
   return Array.from({ length: count }, (_, index) =>
     shiftFinancialMonth(current, index - count + 1, startDay),
   );
 }
 
-export function previousRanges(ranges: readonly DateRange[], startDay: number): DateRange[] {
+export function previousRanges(ranges: readonly DateRange[], startDay: MonthStart): DateRange[] {
   return ranges.map((range) => shiftFinancialMonth(range, -ranges.length, startDay));
 }
 
