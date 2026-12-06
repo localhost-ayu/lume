@@ -12,6 +12,7 @@ import {
   type ReviewFilter,
 } from './importReview';
 import { useTransactions } from './data';
+import { useSettings } from './settings';
 import { useLiveQuery, useStore } from './store';
 
 export type MerchantHint = {
@@ -23,6 +24,7 @@ export type MerchantHint = {
 
 export function useImportReview(batchId: string) {
   const store = useStore();
+  const { t } = useSettings();
   const batchQuery = useLiveQuery(`import-batch:${batchId}`, (s) => s.imports.getBatch(batchId));
   const rowsQuery = useLiveQuery(`import-rows:${batchId}`, (s) => s.imports.listRows(batchId));
   const rows = useMemo(() => rowsQuery.data ?? [], [rowsQuery.data]);
@@ -201,8 +203,25 @@ export function useImportReview(batchId: string) {
     [store, rows],
   );
 
+  const setTransfer = useCallback(
+    async (ids: readonly string[], accountId: string | null) => {
+      await store.imports.updateRows(ids, { transferAccountId: accountId });
+    },
+    [store],
+  );
+
+  const setExcluded = useCallback(
+    async (ids: readonly string[], excluded: boolean) => {
+      await store.imports.updateRows(ids, { excluded });
+    },
+    [store],
+  );
+
   const commit = useCallback(async () => {
-    const count = await store.imports.commit(batchId);
+    const count = await store.imports.commit(batchId, {
+      savings: t('account.savingsName'),
+      creditCard: t('account.kind.credit_card'),
+    });
     const toPair = transferMatches.filter((match) => transferChoices.get(match.rowId) === 'pair');
     if (toPair.length > 0) {
       const committed = new Map(
@@ -220,7 +239,7 @@ export function useImportReview(batchId: string) {
       }
     }
     return count;
-  }, [store, batchId, transferMatches, transferChoices]);
+  }, [store, batchId, transferMatches, transferChoices, t]);
   const discard = useCallback(() => store.imports.discard(batchId), [store, batchId]);
   const revert = useCallback(async () => {
     const committed = await store.imports.listRows(batchId);
@@ -270,6 +289,8 @@ export function useImportReview(batchId: string) {
     addTag,
     removeTag,
     toggleIncluded,
+    setTransfer,
+    setExcluded,
     commit,
     discard,
     revert,

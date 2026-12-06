@@ -59,7 +59,14 @@ export function applyIssueFixes(result: ParseResult, fixedLines: ReadonlySet<num
 
 export const acceptedFormats = parsers.map((parser) => parser.label);
 
-const lastAccountKey = (parserId: string) => `import.lastAccount.${parserId}`;
+const lastAccountKey = (parserId: string, kind: StatementParser['accountKind']) =>
+  kind === 'credit_card'
+    ? `import.lastAccount.${parserId}.credit_card`
+    : `import.lastAccount.${parserId}`;
+
+function fitsKind(account: Account, kind: StatementParser['accountKind']): boolean {
+  return (account.kind === 'credit_card') === (kind === 'credit_card');
+}
 
 export function pickAccount(
   accounts: readonly Account[],
@@ -68,7 +75,7 @@ export function pickAccount(
 ): string | null {
   const active = accounts.filter((account) => !account.archivedAt);
   return (
-    active.find((account) => account.id === lastAccountId)?.id ??
+    active.find((account) => account.id === lastAccountId && fitsKind(account, kind))?.id ??
     active.find((account) => account.kind === kind)?.id ??
     (kind === 'credit_card' ? null : active[0]?.id) ??
     null
@@ -98,13 +105,18 @@ export function useStatementImport() {
         };
       }
       const fileHash = await hashFile(bytes);
+      const result = parser.parse(input);
       return {
         ok: true,
         prepared: {
           fileName: name,
           fileHash,
-          parser: { id: parser.id, label: parser.label, accountKind: parser.accountKind },
-          result: parser.parse(input),
+          parser: {
+            id: parser.id,
+            label: parser.label,
+            accountKind: result.statement?.accountKind ?? parser.accountKind,
+          },
+          result,
           alreadyImported: await store.imports.findCommittedByHash(fileHash),
         },
       };
@@ -117,7 +129,9 @@ export function useStatementImport() {
       pickAccount(
         accounts,
         prepared.parser.accountKind,
-        await store.settings.get<string>(lastAccountKey(prepared.parser.id)),
+        await store.settings.get<string>(
+          lastAccountKey(prepared.parser.id, prepared.parser.accountKind),
+        ),
       ),
     [store],
   );
@@ -131,8 +145,12 @@ export function useStatementImport() {
         fileHash: prepared.fileHash,
         lines: prepared.result.transactions,
         issues: prepared.result.issues.filter((issue) => issue.reason !== 'broken-text'),
+        ...(prepared.result.statement ? { statement: prepared.result.statement } : {}),
       });
-      await store.settings.set(lastAccountKey(prepared.parser.id), accountId);
+      await store.settings.set(
+        lastAccountKey(prepared.parser.id, prepared.parser.accountKind),
+        accountId,
+      );
       return batchId;
     },
     [store],
