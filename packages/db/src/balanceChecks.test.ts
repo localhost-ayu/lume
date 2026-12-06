@@ -116,6 +116,34 @@ describe('balance checks', () => {
   });
 });
 
+describe('yield estimates', () => {
+  it('estimates from the last check for accounts that yield', async () => {
+    const other = await store.accounts.create({ name: 'Outra', kind: 'checking' });
+    await store.accounts.update(accountId, { yieldCdiPercent: 100 });
+    await store.balanceChecks.record({
+      accountId,
+      checkedOn: '2026-12-01',
+      amountCents: 5000000,
+      source: 'user',
+    });
+    await store.balanceChecks.record({
+      accountId,
+      checkedOn: '2026-12-04',
+      amountCents: 10000000,
+      source: 'user',
+    });
+    await store.balanceChecks.record({
+      accountId: other,
+      checkedOn: '2026-12-04',
+      amountCents: 10000000,
+      source: 'user',
+    });
+    const estimates = await store.balanceChecks.yieldEstimates('2026-12-07', 13.65);
+    expect(estimates.get(accountId)).toEqual({ sinceOn: '2026-12-04', cents: 5079 });
+    expect(estimates.has(other)).toBe(false);
+  });
+});
+
 describe('migration of opening balances', () => {
   it('turns a non-zero opening balance into a check on the last transaction day', async () => {
     const old = createNodeDriver();

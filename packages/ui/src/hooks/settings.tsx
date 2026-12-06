@@ -1,7 +1,10 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
 import {
+  embeddedCdi,
   fixedDayRule,
   isMonthStartRule,
+  isValidCdiPercent,
+  type CdiRate,
   monthStartDays,
   type MonthStartRule,
   type WeekStart,
@@ -57,6 +60,7 @@ export type AppSettings = {
   theme: ThemeSettings;
   locale: Locale;
   monthStart: MonthStartRule;
+  cdi: CdiRate | null;
   weekStart: WeekStart;
   onboardedAt: string | null;
   closedMonths: string[];
@@ -73,6 +77,7 @@ export const defaultAppSettings: AppSettings = {
   theme: defaultThemeSettings,
   locale: 'pt-BR',
   monthStart: fixedDayRule(1),
+  cdi: null,
   weekStart: 'sunday',
   onboardedAt: null,
   closedMonths: [],
@@ -101,6 +106,22 @@ export function describeMonthStart(rule: MonthStartRule, t: Translate): string {
     : t('monthStart.day', { day: rule.day });
 }
 
+function storedCdi(value: unknown): CdiRate | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const rate = value as Partial<CdiRate>;
+  return typeof rate.annualPercent === 'number' &&
+    isValidCdiPercent(rate.annualPercent) &&
+    typeof rate.asOf === 'string'
+    ? { annualPercent: rate.annualPercent, asOf: rate.asOf }
+    : null;
+}
+
+export function cdiInUse(settings: AppSettings): CdiRate & { custom: boolean } {
+  return settings.cdi ? { ...settings.cdi, custom: true } : { ...embeddedCdi, custom: false };
+}
+
 export function mergeSettings(stored: Record<string, unknown>): AppSettings {
   const current = { ...stored };
   delete current.monthStartDay;
@@ -108,6 +129,7 @@ export function mergeSettings(stored: Record<string, unknown>): AppSettings {
     ...defaultAppSettings,
     ...(current as Partial<AppSettings>),
     monthStart: storedMonthStart(stored),
+    cdi: storedCdi(stored.cdi),
     theme: normalizeThemeSettings(stored.theme as Record<string, unknown> | undefined),
     transactionColumns: normalizeColumns(stored.transactionColumns),
     dashboardWidgets: normalizeWidgets(stored.dashboardWidgets),

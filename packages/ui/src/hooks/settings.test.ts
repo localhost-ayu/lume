@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultThemeSettings } from '../theme/theme';
-import { defaultAppSettings, mergeSettings, statementNames } from './settings';
+import { cdiInUse, defaultAppSettings, mergeSettings, statementNames } from './settings';
 
 describe('mergeSettings', () => {
   it('fills missing keys with defaults', () => {
@@ -17,6 +17,13 @@ describe('mergeSettings', () => {
     expect(merged.monthStart).toEqual({ kind: 'day', day: 5, nonBankingDay: 'keep' });
     expect(merged).not.toHaveProperty('monthStartDay');
     expect(mergeSettings({ monthStartDay: 31 }).monthStart).toMatchObject({ day: 28 });
+  });
+
+  it('uses the embedded CDI unless a valid one was saved', () => {
+    expect(cdiInUse(mergeSettings({}))).toMatchObject({ custom: false, annualPercent: 13.65 });
+    const saved = { annualPercent: 14, asOf: '2026-12-10' };
+    expect(cdiInUse(mergeSettings({ cdi: saved }))).toEqual({ ...saved, custom: true });
+    expect(mergeSettings({ cdi: { annualPercent: 900, asOf: '2026-12-10' } }).cdi).toBeNull();
   });
 
   it('keeps a stored payday rule over the old day', () => {

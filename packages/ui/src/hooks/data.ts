@@ -12,7 +12,7 @@ import type { Account, Category, Transaction } from '@lume/db';
 import { useMemo, useState } from 'react';
 import { findPreset } from '../theme/presets';
 import { activeScheme, categoryColor, isMotionReduced } from '../theme/theme';
-import { useSettings } from './settings';
+import { cdiInUse, useSettings } from './settings';
 import { useLiveQuery } from './store';
 import { useSystemDark, useSystemReducedMotion } from './useSystemDark';
 
@@ -140,6 +140,14 @@ export function useTagsByTransaction() {
 
 export function useAccountBalances(today: string = toIsoDate(new Date())) {
   return useLiveQuery(`balances:${today}`, (store) => store.accounts.balances(today));
+}
+
+export function useYieldEstimates(today: string = toIsoDate(new Date())) {
+  const { settings } = useSettings();
+  const cdi = cdiInUse(settings).annualPercent;
+  return useLiveQuery(`yield:${today}:${cdi}`, (store) =>
+    store.balanceChecks.yieldEstimates(today, cdi),
+  );
 }
 
 export function useHeuristics() {
