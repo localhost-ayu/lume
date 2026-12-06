@@ -36,7 +36,8 @@ pub fn run() {
             profiles::profile_create,
             profiles::profile_update,
             profiles::profile_switch,
-            profiles::profile_remove
+            profiles::profile_remove,
+            profiles::profile_retire_primary
         ])
         .run(tauri::generate_context!())
         .expect("error while running Lume");

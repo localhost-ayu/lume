@@ -1411,6 +1411,9 @@ export const en: Record<MessageKey, string> = {
   'erase.profile': 'Erase the whole {name} profile',
   'erase.profileHint':
     'Removes the profile and everything in it from this device and goes back to the main profile.',
+  'erase.primary': 'Erase the {name} profile and start over',
+  'erase.primaryHint':
+    'Transactions and imports go away, the profile leaves the list, and Lume goes back to the start so you can create a new profile, which becomes the main one.',
   'erase.undoable': 'Lume keeps a backup before erasing. You can undo.',
   'erase.final': 'Without a backup there is no way back.',
   'erase.sync': 'With sync on, your other devices erase too.',

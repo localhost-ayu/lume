@@ -8,10 +8,12 @@ export type ProfileEntry = {
   color: string | null;
   photo?: string | null;
   createdAt: number;
+  hidden?: boolean;
 };
 
 export type ProfileIndex = {
   active: string;
+  primary: string;
   profiles: ProfileEntry[];
 };
 
@@ -26,6 +28,7 @@ type ProfileHost = {
   ) => Promise<ProfileEntry>;
   switchTo: (id: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
+  retirePrimary: () => Promise<void>;
 };
 
 const tauriHost: ProfileHost = {
@@ -34,19 +37,27 @@ const tauriHost: ProfileHost = {
   update: (id, name, color, photo) => invoke('profile_update', { id, name, color, photo }),
   switchTo: (id) => invoke('profile_switch', { id }),
   remove: (id) => invoke('profile_remove', { id }),
+  retirePrimary: () => invoke('profile_retire_primary'),
 };
 
 const devKey = 'lume:dev-profiles';
 
 const freshIndex: ProfileIndex = {
   active: 'main',
+  primary: 'main',
   profiles: [{ id: 'main', name: '', color: null, createdAt: 0 }],
 };
+
+function newProfileId(): string {
+  return crypto.randomUUID().replaceAll('-', '').slice(0, 16);
+}
 
 function readDevIndex(): ProfileIndex {
   try {
     const stored = JSON.parse(localStorage.getItem(devKey) ?? 'null') as ProfileIndex | null;
-    return stored?.profiles.some((profile) => profile.id === 'main') ? stored : freshIndex;
+    return stored?.profiles.some((profile) => profile.id === 'main')
+      ? { ...stored, primary: stored.primary ?? 'main' }
+      : freshIndex;
   } catch {
     return freshIndex;
   }
@@ -57,11 +68,14 @@ function writeDevIndex(index: ProfileIndex): void {
 }
 
 const devHost: ProfileHost = {
-  list: async () => readDevIndex(),
+  list: async () => {
+    const index = readDevIndex();
+    return { ...index, profiles: index.profiles.filter((profile) => !profile.hidden) };
+  },
   create: async (name, color) => {
     const index = readDevIndex();
     const profile = {
-      id: crypto.randomUUID().replaceAll('-', '').slice(0, 16),
+      id: newProfileId(),
       name: name.trim().slice(0, 40),
       color,
       createdAt: Date.now(),
@@ -84,9 +98,25 @@ const devHost: ProfileHost = {
   switchTo: async (id) => writeDevIndex({ ...readDevIndex(), active: id }),
   remove: async (id) => {
     const index = readDevIndex();
+    const kept = id === 'main' || id === index.primary;
     writeDevIndex({
-      active: index.active === id ? 'main' : index.active,
-      profiles: index.profiles.filter((profile) => profile.id !== id || id === 'main'),
+      ...index,
+      active: index.active === id && !kept ? index.primary : index.active,
+      profiles: index.profiles.filter((profile) => profile.id !== id || kept),
+    });
+  },
+  retirePrimary: async () => {
+    const index = readDevIndex();
+    const next = { id: newProfileId(), name: '', color: null, createdAt: Date.now() };
+    writeDevIndex({
+      active: next.id,
+      primary: next.id,
+      profiles: [
+        ...index.profiles.map((profile) =>
+          profile.id === index.primary ? { ...profile, hidden: true } : profile,
+        ),
+        next,
+      ],
     });
   },
 };
@@ -134,7 +164,16 @@ export function useProfiles() {
     }
   }, []);
 
-  return { index, switching, switchTo, create, remove, refresh };
+  const retirePrimary = useCallback(async () => {
+    setSwitching(true);
+    try {
+      await host.retirePrimary();
+    } finally {
+      window.location.reload();
+    }
+  }, []);
+
+  return { index, switching, switchTo, create, remove, retirePrimary, refresh };
 }
 
 export function useProfileIndexSync() {
