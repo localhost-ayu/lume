@@ -41,25 +41,45 @@ function clampedDate(year: number, monthIndex: number, day: number): Date {
   return new Date(Date.UTC(year, monthIndex, Math.min(day, lastDay)));
 }
 
-export function financialMonth(reference: IsoDate, startDay = 1): DateRange {
-  if (!Number.isInteger(startDay) || startDay < 1 || startDay > 31) {
-    throw new RangeError(`Invalid month start day: ${startDay}`);
+export type MonthStartFn = (year: number, monthIndex: number) => IsoDate;
+
+export type MonthStart = number | MonthStartFn;
+
+function monthStartFn(start: MonthStart): MonthStartFn {
+  if (typeof start === 'function') {
+    return start;
   }
+  if (!Number.isInteger(start) || start < 1 || start > 31) {
+    throw new RangeError(`Invalid month start day: ${start}`);
+  }
+  return (year, monthIndex) => fromUtcDate(clampedDate(year, monthIndex, start));
+}
+
+export function financialMonth(reference: IsoDate, start: MonthStart = 1): DateRange {
+  const startOf = monthStartFn(start);
   const date = toUtcDate(reference);
   const year = date.getUTCFullYear();
   const month = date.getUTCMonth();
-  const startThisMonth = clampedDate(year, month, startDay);
-  const startMonth = date >= startThisMonth ? month : month - 1;
-  return {
-    start: fromUtcDate(clampedDate(year, startMonth, startDay)),
-    end: fromUtcDate(clampedDate(year, startMonth + 1, startDay)),
-  };
+  for (let offset = 1; offset >= -2; offset -= 1) {
+    const candidate = startOf(year, month + offset);
+    if (reference >= candidate) {
+      return { start: candidate, end: startOf(year, month + offset + 1) };
+    }
+  }
+  return { start: startOf(year, month - 2), end: startOf(year, month - 1) };
 }
 
-export function shiftFinancialMonth(range: DateRange, months: number, startDay = 1): DateRange {
-  const start = toUtcDate(range.start);
-  const shifted = clampedDate(start.getUTCFullYear(), start.getUTCMonth() + months, startDay);
-  return financialMonth(fromUtcDate(shifted), startDay);
+export function shiftFinancialMonth(
+  range: DateRange,
+  months: number,
+  start: MonthStart = 1,
+): DateRange {
+  const startOf = monthStartFn(start);
+  const date = toUtcDate(range.start);
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth();
+  const anchor = startOf(year, month + 1) === range.start ? month + 1 : month;
+  return financialMonth(startOf(year, anchor + months), startOf);
 }
 
 export function isInRange(date: IsoDate, range: DateRange): boolean {

@@ -1,5 +1,11 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
-import type { WeekStart } from '@lume/core';
+import {
+  fixedDayRule,
+  isMonthStartRule,
+  monthStartDays,
+  type MonthStartRule,
+  type WeekStart,
+} from '@lume/core';
 import { createTranslator, type Locale, type Translate } from '../i18n/translate';
 import {
   defaultTransactionColumns,
@@ -50,7 +56,7 @@ export type { WeekStart };
 export type AppSettings = {
   theme: ThemeSettings;
   locale: Locale;
-  monthStartDay: number;
+  monthStart: MonthStartRule;
   weekStart: WeekStart;
   onboardedAt: string | null;
   closedMonths: string[];
@@ -66,7 +72,7 @@ export type AppSettings = {
 export const defaultAppSettings: AppSettings = {
   theme: defaultThemeSettings,
   locale: 'pt-BR',
-  monthStartDay: 1,
+  monthStart: fixedDayRule(1),
   weekStart: 'sunday',
   onboardedAt: null,
   closedMonths: [],
@@ -79,10 +85,29 @@ export const defaultAppSettings: AppSettings = {
   pinLock: null,
 };
 
+function storedMonthStart(stored: Record<string, unknown>): MonthStartRule {
+  if (isMonthStartRule(stored.monthStart)) {
+    return stored.monthStart;
+  }
+  const day = Number(stored.monthStartDay);
+  return Number.isInteger(day) && day >= 1
+    ? fixedDayRule(Math.min(day, monthStartDays))
+    : fixedDayRule(1);
+}
+
+export function describeMonthStart(rule: MonthStartRule, t: Translate): string {
+  return rule.kind === 'businessDay'
+    ? t('monthStart.businessDay', { nth: rule.nth })
+    : t('monthStart.day', { day: rule.day });
+}
+
 export function mergeSettings(stored: Record<string, unknown>): AppSettings {
+  const current = { ...stored };
+  delete current.monthStartDay;
   return {
     ...defaultAppSettings,
-    ...(stored as Partial<AppSettings>),
+    ...(current as Partial<AppSettings>),
+    monthStart: storedMonthStart(stored),
     theme: normalizeThemeSettings(stored.theme as Record<string, unknown> | undefined),
     transactionColumns: normalizeColumns(stored.transactionColumns),
     dashboardWidgets: normalizeWidgets(stored.dashboardWidgets),

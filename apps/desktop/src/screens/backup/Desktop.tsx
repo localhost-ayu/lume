@@ -13,6 +13,7 @@ import {
   useSettings,
   type ExportedFile,
   useDelayedFlag,
+  useMonthStart,
 } from '@lume/ui';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { Check, ShieldCheck } from 'lucide-react';
@@ -46,6 +47,7 @@ function formatBytes(bytes: number, locale: string): string {
 
 export function BackupDesktop({ onBack }: Props) {
   const { t, settings } = useSettings();
+  const monthStart = useMonthStart();
   const toast = useToast();
   const backups = useBackups();
   const slow = useDelayedFlag(backups.loading);
@@ -134,7 +136,7 @@ export function BackupDesktop({ onBack }: Props) {
 
   function csvRange(): { range?: { start: string; end: string }; label: string } {
     if (period === 'month') {
-      const range = financialMonth(today, settings.monthStartDay);
+      const range = financialMonth(today, monthStart);
       return { range, label: range.start.slice(0, 7) };
     }
     if (period === 'year') {
@@ -195,7 +197,7 @@ export function BackupDesktop({ onBack }: Props) {
   const periods: { id: Period; label: string }[] = [
     {
       id: 'month',
-      label: formatMonthName(financialMonth(today, settings.monthStartDay).start, locale),
+      label: formatMonthName(financialMonth(today, monthStart).start, locale),
     },
     { id: 'year', label: today.slice(0, 4) },
     { id: 'all', label: t('backup.period.all') },

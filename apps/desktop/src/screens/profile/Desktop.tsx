@@ -17,6 +17,8 @@ import {
   useSystemDark,
   withBackdrop,
   type Backdrop,
+  useMonthStart,
+  describeMonthStart,
 } from '@lume/ui';
 import { X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -25,7 +27,7 @@ import { loadPicture, renderCrop } from '../../data/cropImage';
 import { CropDialog, type CropRequest } from '../../shell/CropDialog';
 import { LumeMark } from '../../shell/LumeMark';
 import { ProfileList } from '../../shell/ProfileSwitcher';
-import { formatMonthName } from '../../format';
+import { formatDate, formatMonthName } from '../../format';
 import { Avatar } from '../Avatar';
 
 const pictureSize = 160;
@@ -85,6 +87,7 @@ export function ProfileDesktop({
   onOpenSettings: () => void;
 }) {
   const { t, settings, update } = useSettings();
+  const monthStart = useMonthStart();
   const { theme, profile, locale } = settings;
   const systemDark = useSystemDark();
   const active = resolvePreset(theme, systemDark);
@@ -114,10 +117,7 @@ export function ProfileDesktop({
   const { data: accounts = [] } = useAccounts();
   const { byId } = useCategoryLookup();
   const today = toIsoDate(new Date());
-  const range = useMemo(
-    () => financialMonth(today, settings.monthStartDay),
-    [today, settings.monthStartDay],
-  );
+  const range = useMemo(() => financialMonth(today, monthStart), [today, monthStart]);
   const { summary, transactions } = useMonthSummary(range);
   const recent = [...transactions]
     .sort((a, b) => b.occurredOn.localeCompare(a.occurredOn))
@@ -237,7 +237,9 @@ export function ProfileDesktop({
             </div>
             <div className="profile-preview-panel profile-preview-month">
               <span className="muted">
-                {t('profile.previewLeft', { month: formatMonthName(range.start, locale) })}
+                {range.start.endsWith('-01')
+                  ? t('profile.previewLeft', { month: formatMonthName(range.start, locale) })
+                  : t('profile.previewLeftSince', { date: formatDate(range.start, locale) })}
               </span>
               <HeroMoney cents={summary.netCents} className="profile-preview-money" />
               <span className="profile-preview-bar" aria-hidden="true">
@@ -408,7 +410,7 @@ export function ProfileDesktop({
             </label>
             <p className="muted profile-facts">
               {t('profile.facts', {
-                day: settings.monthStartDay,
+                start: describeMonthStart(settings.monthStart, t),
                 count: accounts.length,
               })}{' '}
               ·{' '}

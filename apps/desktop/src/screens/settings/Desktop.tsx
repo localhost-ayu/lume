@@ -1,13 +1,23 @@
-import { latestRelease, monthStartBar, monthStartDays, toIsoDate } from '@lume/core';
+import {
+  fixedDayRule,
+  latestRelease,
+  maxBusinessDay,
+  monthStartBar,
+  monthStartDays,
+  toIsoDate,
+  type MonthStartRule,
+} from '@lume/core';
 import {
   categoryColor,
   densities,
+  describeMonthStart,
   locales,
   matchSettingsSections,
   Money,
   settingsSections,
   themePresets,
   useActivePreset,
+  useMonthStart,
   useSettings,
   useSettingsOverview,
   withGlow,
@@ -133,14 +143,23 @@ function LinkRow({ label, hint, onClick }: { label: string; hint: string; onClic
   );
 }
 
+const nonBankingChoices = ['keep', 'before', 'after'] as const;
+
 function MonthSection() {
   const { t, settings, update } = useSettings();
   const { data: overview } = useSettingsOverview();
+  const monthStart = useMonthStart();
   const locale = settings.locale;
   const today = toIsoDate(new Date());
-  const startDay = Math.min(settings.monthStartDay, monthStartDays);
-  const bar = monthStartBar(today, startDay);
+  const rule = settings.monthStart;
+  const bar = monthStartBar(today, monthStart);
   const salary = overview?.salaryDay ?? null;
+  const isCalendar = rule.kind === 'day' && rule.day === 1 && rule.nonBankingDay === 'keep';
+  const fixedDay = rule.kind === 'day' ? rule.day : null;
+
+  function setRule(next: MonthStartRule) {
+    void update('monthStart', next);
+  }
 
   return (
     <>
@@ -148,23 +167,23 @@ function MonthSection() {
         <div>
           <h2 className="settings-card-title">{t('settings.section.month')}</h2>
           <p className="settings-month-title">
-            {startDay === 1
+            {isCalendar
               ? t('settings.month.calendar')
-              : t('settings.month.startsOn', { day: startDay })}
+              : t('settings.month.startsOn', { start: describeMonthStart(rule, t) })}
           </p>
         </div>
-        {salary !== null && salary !== startDay && (
+        {rule.kind === 'day' && salary !== null && salary !== fixedDay && (
           <button
             className="button settings-salary"
             type="button"
-            onClick={() => void update('monthStartDay', salary)}
+            onClick={() => setRule({ ...rule, day: salary })}
           >
             {t('settings.month.useSalary', { day: salary })}
           </button>
         )}
       </div>
       <p className="settings-month-hint muted">
-        {startDay === 1
+        {isCalendar
           ? t('settings.month.calendarHint')
           : t('settings.month.customHint', {
               month: formatMonthName(bar.start, locale),
@@ -172,26 +191,109 @@ function MonthSection() {
               to: formatDate(bar.lastDay, locale),
             })}
       </p>
-      <div className="settings-days" role="radiogroup" aria-label={t('settings.monthStartDay')}>
-        {Array.from({ length: monthStartDays }, (_, index) => index + 1).map((day) => (
+      <div className="settings-month-mode">
+        <span className="muted">{t('settings.month.mode')}</span>
+        <div className="segmented" role="radiogroup" aria-label={t('settings.month.mode')}>
           <button
-            key={day}
-            className="settings-day"
             type="button"
             role="radio"
-            aria-checked={day === startDay}
-            aria-label={
-              day === salary
-                ? t('settings.month.salaryDay', { day })
-                : t('settings.month.day', { day })
-            }
-            data-salary={day === salary || undefined}
-            onClick={() => void update('monthStartDay', day)}
+            aria-checked={rule.kind === 'day'}
+            onClick={() => rule.kind !== 'day' && setRule(fixedDayRule(salary ?? 5))}
           >
-            {day}
+            {t('settings.month.mode.day')}
           </button>
-        ))}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={rule.kind === 'businessDay'}
+            onClick={() =>
+              rule.kind !== 'businessDay' &&
+              setRule({ kind: 'businessDay', nth: 5, saturday: 'before' })
+            }
+          >
+            {t('settings.month.mode.businessDay')}
+          </button>
+        </div>
       </div>
+      {rule.kind === 'day' ? (
+        <>
+          <div className="settings-days" role="radiogroup" aria-label={t('settings.monthStartDay')}>
+            {Array.from({ length: monthStartDays }, (_, index) => index + 1).map((day) => (
+              <button
+                key={day}
+                className="settings-day"
+                type="button"
+                role="radio"
+                aria-checked={day === rule.day}
+                aria-label={
+                  day === salary
+                    ? t('settings.month.salaryDay', { day })
+                    : t('settings.month.day', { day })
+                }
+                data-salary={day === salary || undefined}
+                onClick={() => setRule({ ...rule, day })}
+              >
+                {day}
+              </button>
+            ))}
+          </div>
+          <div className="settings-month-mode">
+            <span className="muted">{t('settings.month.nonBankingDay')}</span>
+            <div
+              className="segmented"
+              role="radiogroup"
+              aria-label={t('settings.month.nonBankingDay')}
+            >
+              {nonBankingChoices.map((choice) => (
+                <button
+                  key={choice}
+                  type="button"
+                  role="radio"
+                  aria-checked={rule.nonBankingDay === choice}
+                  onClick={() => setRule({ ...rule, nonBankingDay: choice })}
+                >
+                  {t(`settings.month.nonBankingDay.${choice}`)}
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div
+            className="settings-days"
+            data-size="business"
+            role="radiogroup"
+            aria-label={t('settings.month.nth')}
+          >
+            {Array.from({ length: maxBusinessDay }, (_, index) => index + 1).map((nth) => (
+              <button
+                key={nth}
+                className="settings-day"
+                type="button"
+                role="radio"
+                aria-checked={nth === rule.nth}
+                aria-label={t('monthStart.businessDay', { nth })}
+                onClick={() => setRule({ ...rule, nth })}
+              >
+                {t('settings.month.nthOption', { nth })}
+              </button>
+            ))}
+          </div>
+          <label className="switch settings-month-saturday">
+            <input
+              type="checkbox"
+              checked={rule.saturday === 'before'}
+              onChange={(event) =>
+                setRule({ ...rule, saturday: event.target.checked ? 'before' : 'keep' })
+              }
+            />
+            <span>{t('settings.month.saturdayBefore')}</span>
+          </label>
+          <p className="settings-month-note muted">{t('settings.month.businessDayHint')}</p>
+        </>
+      )}
+      <p className="settings-month-note muted">{t('settings.month.paydayHint')}</p>
       <div className="settings-period" aria-hidden="true">
         <div className="settings-period-months">
           <span>{formatMonthName(bar.firstMonth, locale)}</span>

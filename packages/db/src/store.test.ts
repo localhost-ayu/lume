@@ -237,6 +237,29 @@ describe('transactions', () => {
     expect(history[1]?.payload).toMatchObject({ description: 'Jantar' });
   });
 
+  it('lists the days salary came in', async () => {
+    await store.categories.seedDefaults(names);
+    const categories = await store.categories.list();
+    const salary = categories.find((category) => category.key === 'salary')?.id ?? null;
+    const food = categories.find((category) => category.key === 'food')?.id ?? null;
+    const income = (occurredOn: string, amountCents: number, categoryId: string | null) =>
+      store.transactions.create({
+        accountId,
+        categoryId,
+        occurredOn,
+        amountCents,
+        description: 'x',
+      });
+    await income('2026-12-04', 500000, salary);
+    await income('2026-11-06', 500000, salary);
+    await income('2026-11-06', 20000, salary);
+    await income('2026-12-04', -3000, food);
+    await income('2026-12-10', 90000, null);
+    const excluded = await income('2026-10-05', 500000, salary);
+    await store.transactions.setExcluded(excluded, true);
+    expect(await store.transactions.paydays()).toEqual(['2026-11-06', '2026-12-04']);
+  });
+
   it('takes a transaction out of the totals and back', async () => {
     const id = await add('2026-12-02', -200);
     expect((await store.transactions.list())[0]?.excluded).toBe(false);

@@ -1,4 +1,10 @@
-import { financialMonth, isInRange, shiftFinancialMonth, type IsoDate } from './dates';
+import {
+  financialMonth,
+  isInRange,
+  shiftFinancialMonth,
+  type IsoDate,
+  type MonthStart,
+} from './dates';
 import { parseMoney, type Cents } from './money';
 import { countsInTotals } from './monthSummary';
 import { normalizeText } from './text';
@@ -73,7 +79,7 @@ export function placeMonths(
   merchantKey: string,
   reference: IsoDate,
   months: number,
-  startDay = 1,
+  startDay: MonthStart = 1,
 ): PlaceMonth[] {
   const current = financialMonth(reference, startDay);
   return Array.from({ length: months }, (_, index) => {

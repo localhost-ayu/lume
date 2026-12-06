@@ -11,8 +11,7 @@ import {
 import type { Transaction } from '@lume/db';
 import { parserById } from '@lume/importers';
 import { useCallback, useMemo, useState } from 'react';
-import { useTags, useTagsByTransaction, useTransactions } from './data';
-import { useSettings } from './settings';
+import { useTags, useTagsByTransaction, useTransactions, useMonthStart } from './data';
 import { useLiveQuery, useStore } from './store';
 import { useCategoryReasons } from './useHome';
 import type { Undo } from './useRecurrenceMonth';
@@ -27,7 +26,7 @@ function byDate(a: Transaction, b: Transaction) {
 }
 
 export function useTransactionDetail(id: string) {
-  const { settings } = useSettings();
+  const monthStart = useMonthStart();
   const store = useStore();
   const { data: transactions = [], loading } = useTransactions();
   const live = transactions.find((transaction) => transaction.id === id) ?? null;
@@ -39,8 +38,8 @@ export function useTransactionDetail(id: string) {
   const deleted = !loading && !live && transaction !== null;
 
   const month = useMemo(
-    () => (transaction ? financialMonth(transaction.occurredOn, settings.monthStartDay) : null),
-    [transaction, settings.monthStartDay],
+    () => (transaction ? financialMonth(transaction.occurredOn, monthStart) : null),
+    [transaction, monthStart],
   );
   const monthList = useMemo(() => {
     if (!month || !transaction) {
@@ -78,15 +77,9 @@ export function useTransactionDetail(id: string) {
   const placeByMonth = useMemo(
     () =>
       merchantKey
-        ? placeMonths(
-            transactions,
-            merchantKey,
-            toIsoDate(new Date()),
-            placeMonthCount,
-            settings.monthStartDay,
-          )
+        ? placeMonths(transactions, merchantKey, toIsoDate(new Date()), placeMonthCount, monthStart)
         : [],
-    [merchantKey, transactions, settings.monthStartDay],
+    [merchantKey, transactions, monthStart],
   );
 
   const { data: tags = [] } = useTags();

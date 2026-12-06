@@ -18,6 +18,7 @@ import {
   useTransactions,
   withGlow,
   type ThemePreset,
+  useMonthStart,
 } from '@lume/ui';
 import {
   Archive,
@@ -120,6 +121,7 @@ function PaletteBody({
   month,
 }: PaletteProps) {
   const { t, settings, update } = useSettings();
+  const monthStart = useMonthStart();
   const locale = settings.locale;
   const theme = settings.theme;
   const systemDark = useSystemDark();
@@ -136,10 +138,7 @@ function PaletteBody({
   const { data: rules = [] } = useRules();
   const inboxCount = useInboxCount();
   const today = toIsoDate(new Date());
-  const closeRange = useMemo(
-    () => previousFinancialMonth(today, settings.monthStartDay),
-    [today, settings.monthStartDay],
-  );
+  const closeRange = useMemo(() => previousFinancialMonth(today, monthStart), [today, monthStart]);
   const { summary: closeSummary } = useMonthSummary(closeRange);
   const { summary: currentSummary } = useMonthSummary(month.range);
   const currentPresetId = resolvePreset(theme, systemDark).id;

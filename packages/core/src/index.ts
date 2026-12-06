@@ -15,6 +15,7 @@ export * from './merchant';
 export * from './money';
 export * from './monthOutlook';
 export * from './monthStart';
+export * from './holidays';
 export * from './recurrenceMonth';
 export * from './monthReview';
 export * from './monthMap';

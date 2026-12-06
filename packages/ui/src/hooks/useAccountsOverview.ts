@@ -2,8 +2,7 @@ import { accountsTotal, financialMonth, toIsoDate, type DateRange } from '@lume/
 import type { Account, AccountActivity, AccountKind, AccountPatch } from '@lume/db';
 import { useCallback, useMemo } from 'react';
 import { categoryColor } from '../theme/theme';
-import { useAccountBalances, useAccounts, useActivePreset } from './data';
-import { useSettings } from './settings';
+import { useAccountBalances, useAccounts, useActivePreset, useMonthStart } from './data';
 import { useLiveQuery, useStore } from './store';
 import { useCardStatements, type CardSummary } from './useCardStatements';
 
@@ -23,12 +22,9 @@ const noActivity: AccountActivity = { lastImportFile: null, lastImportAt: null, 
 
 export function useAccountsOverview(today: string = toIsoDate(new Date())) {
   const store = useStore();
-  const { settings } = useSettings();
+  const monthStart = useMonthStart();
   const preset = useActivePreset();
-  const range: DateRange = useMemo(
-    () => financialMonth(today, settings.monthStartDay),
-    [today, settings.monthStartDay],
-  );
+  const range: DateRange = useMemo(() => financialMonth(today, monthStart), [today, monthStart]);
   const accounts = useAccounts(true);
   const { data: balances } = useAccountBalances(today);
   const statements = useCardStatements(today);

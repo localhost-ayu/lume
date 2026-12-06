@@ -17,7 +17,7 @@ import {
 } from '@lume/ui';
 import { ChevronLeft, ChevronRight, LayoutGrid, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
-import { formatMonthHeading, shortcutLabel } from '../../format';
+import { formatMonthHeading, formatPeriod, shortcutLabel } from '../../format';
 import type { MonthNavigation, Screen } from '../../shell/screen';
 import { useToast } from '../../shell/useToast';
 import { HomeHero } from './HomeHero';
@@ -92,6 +92,8 @@ export function DashboardDesktop({
     });
   }
 
+  const period = formatPeriod(month.range, settings.locale);
+
   return (
     <div className="page home">
       <header className="home-header">
@@ -115,6 +117,7 @@ export function DashboardDesktop({
           >
             <ChevronRight size={18} aria-hidden="true" />
           </button>
+          {period && <span className="muted home-period">{period}</span>}
           {month.isCurrent ? (
             <span className="muted home-day">
               {t('home.dayOf', { day: home.dayCount, total: home.totalDays })}

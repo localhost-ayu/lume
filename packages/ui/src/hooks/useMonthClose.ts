@@ -10,23 +10,28 @@ import {
   shiftFinancialMonth,
   toIsoDate,
   type DateRange,
+  type MonthStart,
 } from '@lume/core';
 import type { Transaction } from '@lume/db';
 import { useCallback, useMemo } from 'react';
-import { useAccountBalances, useAccounts, useRecurrences, useTransactions } from './data';
+import {
+  useAccountBalances,
+  useAccounts,
+  useRecurrences,
+  useTransactions,
+  useMonthStart,
+} from './data';
 import { useSettings } from './settings';
 import { useLiveQuery, useStore } from './store';
 
-export function previousFinancialMonth(today: string, startDay: number): DateRange {
+export function previousFinancialMonth(today: string, startDay: MonthStart): DateRange {
   return shiftFinancialMonth(financialMonth(today, startDay), -1, startDay);
 }
 
 export function usePendingMonthClose(today: string = toIsoDate(new Date())): DateRange | null {
   const { settings } = useSettings();
-  const previous = useMemo(
-    () => previousFinancialMonth(today, settings.monthStartDay),
-    [today, settings.monthStartDay],
-  );
+  const monthStart = useMonthStart();
+  const previous = useMemo(() => previousFinancialMonth(today, monthStart), [today, monthStart]);
   const { data: transactions } = useTransactions(previous);
   const count = (transactions ?? []).filter((transaction) => !transaction.isTransfer).length;
   return isMonthPendingClose(previous, settings.closedMonths, count) ? previous : null;
@@ -34,9 +39,10 @@ export function usePendingMonthClose(today: string = toIsoDate(new Date())): Dat
 
 export function useMonthClose(range: DateRange) {
   const { settings, update } = useSettings();
+  const monthStart = useMonthStart();
   const previousRange = useMemo(
-    () => shiftFinancialMonth(range, -1, settings.monthStartDay),
-    [range, settings.monthStartDay],
+    () => shiftFinancialMonth(range, -1, monthStart),
+    [range, monthStart],
   );
   const current = useTransactions(range);
   const previous = useTransactions(previousRange);

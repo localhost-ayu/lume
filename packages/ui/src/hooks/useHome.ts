@@ -26,11 +26,16 @@ import {
 } from '@lume/core';
 import type { ImportBatch, Recurrence, Transaction } from '@lume/db';
 import { useMemo } from 'react';
-import { useAccountBalances, useAccounts, useMonthSummary, useRecurrences } from './data';
+import {
+  useAccountBalances,
+  useAccounts,
+  useMonthSummary,
+  useRecurrences,
+  useMonthStart,
+} from './data';
 import { useCardBills } from './useCardStatements';
 import { useInbox } from './useInbox';
 import { usePendingMonthClose } from './useMonthClose';
-import { useSettings } from './settings';
 import { useLiveQuery } from './store';
 
 const recentLimit = 5;
@@ -102,10 +107,10 @@ export function useCategoryReasons(transactions: readonly Transaction[]): Recent
 }
 
 export function useHome(range: DateRange, today: string = toIsoDate(new Date())) {
-  const { settings } = useSettings();
+  const monthStart = useMonthStart();
   const previousRange = useMemo(
-    () => shiftFinancialMonth(range, -1, settings.monthStartDay),
-    [range, settings.monthStartDay],
+    () => shiftFinancialMonth(range, -1, monthStart),
+    [range, monthStart],
   );
   const current = useMonthSummary(range);
   const previous = useMonthSummary(previousRange);
