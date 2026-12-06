@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { checkBalance, periodGaps, statementPeriod, type BalanceCheckInput } from './balanceCheck';
+import {
+  checkBalance,
+  periodGaps,
+  statementCoverage,
+  statementPeriod,
+  type BalanceCheckInput,
+} from './balanceCheck';
 
 const base: BalanceCheckInput = {
   bankCents: 6632,
@@ -13,6 +19,34 @@ const base: BalanceCheckInput = {
   statementOpeningCents: null,
   earlierBillPaymentCents: null,
 };
+
+describe('statementCoverage', () => {
+  it('spans from the first statement to the last, with the holes between them', () => {
+    expect(
+      statementCoverage([
+        { start: '2026-12-01', end: '2026-12-07' },
+        { start: '2026-10-01', end: '2026-11-01' },
+      ]),
+    ).toEqual({
+      start: '2026-10-01',
+      end: '2026-12-07',
+      gaps: [{ start: '2026-11-01', end: '2026-12-01' }],
+    });
+  });
+
+  it('ignores short holes, like the days at the edges of a month without movement', () => {
+    expect(
+      statementCoverage([
+        { start: '2026-11-03', end: '2026-11-29' },
+        { start: '2026-12-02', end: '2026-12-07' },
+      ])?.gaps,
+    ).toEqual([]);
+  });
+
+  it('is empty without statements', () => {
+    expect(statementCoverage([])).toBeNull();
+  });
+});
 
 describe('periodGaps', () => {
   it('finds the months between statements that were never imported', () => {

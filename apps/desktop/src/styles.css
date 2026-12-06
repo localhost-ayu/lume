@@ -4263,6 +4263,28 @@ p {
   text-align: right;
 }
 
+.account-coverage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.account-coverage .account-facts {
+  align-self: stretch;
+}
+
+.account-coverage-gaps {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.account-coverage-hint {
+  margin: 0;
+  font-size: 12px;
+}
+
 .import-new-account {
   display: grid;
   grid-template-columns: 1fr 1fr;

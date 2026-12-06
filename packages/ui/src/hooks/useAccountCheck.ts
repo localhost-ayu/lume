@@ -1,4 +1,10 @@
-import { checkBalance, toIsoDate, type BalanceCheck } from '@lume/core';
+import {
+  checkBalance,
+  statementCoverage,
+  toIsoDate,
+  type BalanceCheck,
+  type StatementCoverage,
+} from '@lume/core';
 import type { Account, ImportBatch } from '@lume/db';
 import { useCallback } from 'react';
 import { useLiveQuery, useStore } from './store';
@@ -9,6 +15,13 @@ export type AccountCheck = {
   check: BalanceCheck | null;
   imports: ImportBatch[];
 };
+
+export function useStatementCoverage(accountId: string): StatementCoverage | null {
+  const { data } = useLiveQuery(`accounts:coverage:${accountId}`, async (s) => {
+    return statementCoverage(await s.imports.coverage(accountId));
+  });
+  return data ?? null;
+}
 
 export function useAccountCheck(account: Account, today: string = toIsoDate(new Date())) {
   const store = useStore();
