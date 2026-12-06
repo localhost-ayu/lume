@@ -376,3 +376,82 @@ describe('rules', () => {
     expect(await store.rules.list()).toEqual([]);
   });
 });
+
+describe('statements, moves and one-sided transfers', () => {
+  it('keeps the statement period and bank balance with the batch', async () => {
+    const batchId = await store.imports.stage(
+      input([line({ externalId: 'x1' })], {
+        statement: {
+          period: { start: '2026-11-01', end: '2026-12-01' },
+          balance: { cents: 6632, on: '2026-11-30' },
+          openingCents: null,
+        },
+      }),
+    );
+    await store.imports.commit(batchId);
+    expect(await store.imports.getBatch(batchId)).toMatchObject({
+      period: { start: '2026-11-01', end: '2026-12-01' },
+      bank: { cents: 6632, on: '2026-11-30' },
+    });
+    expect(await store.imports.accountStatements()).toEqual([
+      {
+        accountId,
+        periods: [{ start: '2026-11-01', end: '2026-12-01' }],
+        bank: { cents: 6632, on: '2026-11-30' },
+        statementOpeningCents: null,
+        earlierBillPaymentCents: null,
+      },
+    ]);
+  });
+
+  it('turns savings moves into transfers to a savings account and loans into uncounted rows', async () => {
+    const batchId = await store.imports.stage(
+      input([
+        line({ rawDescription: 'Aplicação RDB', amountCents: -50000 }),
+        line({ line: 3, rawDescription: 'Resgate RDB', amountCents: 20000 }),
+        line({ line: 4, rawDescription: 'Depósito de empréstimo', amountCents: 136842 }),
+      ]),
+    );
+    const rows = await store.imports.listRows(batchId);
+    expect(rows.map((row) => [row.move, row.transferAccountId, row.excluded])).toEqual(
+      expect.arrayContaining([
+        ['savings', 'new:savings', false],
+        ['savings', 'new:savings', false],
+        ['loan', null, true],
+      ]),
+    );
+    await store.imports.commit(batchId, { savings: 'Guardado', creditCard: 'Cartão' });
+    const accounts = await store.accounts.list();
+    const saved = accounts.find((account) => account.kind === 'savings');
+    expect(saved?.name).toBe('Guardado');
+    const balances = await store.accounts.balances('2026-12-31');
+    expect(balances.get(saved?.id ?? '')).toBe(30000);
+    expect(balances.get(accountId)).toBe(-30000 + 136842);
+    const transactions = await store.transactions.list();
+    expect(transactions.filter((item) => item.isTransfer)).toHaveLength(4);
+    expect(transactions.find((item) => item.amountCents === 136842)?.excluded).toBe(true);
+  });
+
+  it('moves a whole import to another account, keeping edits and allowing it back', async () => {
+    const batchId = await store.imports.stage(
+      input([line({ externalId: 'c1' }), line({ line: 3, externalId: 'c2', amountCents: -100 })]),
+    );
+    await store.imports.commit(batchId);
+    const [first] = await store.transactions.list();
+    await store.transactions.update(first?.id ?? '', { description: 'Editada' });
+    const cardId = await store.accounts.create({ name: 'Cartão', kind: 'credit_card' });
+    expect(await store.imports.moveBatch(batchId, cardId)).toBe(accountId);
+    const moved = await store.transactions.list();
+    expect(moved.every((item) => item.accountId === cardId)).toBe(true);
+    expect(moved.some((item) => item.description === 'Editada')).toBe(true);
+    expect((await store.imports.getBatch(batchId))?.accountId).toBe(cardId);
+    const again = await store.imports.stage(
+      input([line({ externalId: 'c1' })], { accountId: cardId, fileHash: 'hash-2' }),
+    );
+    expect((await store.imports.listRows(again)).map((row) => row.status)).toEqual(['duplicate']);
+    await store.imports.moveBatch(batchId, accountId);
+    expect((await store.transactions.list()).every((item) => item.accountId === accountId)).toBe(
+      true,
+    );
+  });
+});
