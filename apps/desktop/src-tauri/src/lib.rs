@@ -30,11 +30,13 @@ pub fn run() {
             snapshots::snapshot_read,
             snapshots::snapshot_write,
             snapshots::snapshot_remove,
+            snapshots::snapshot_clear,
             snapshots::snapshot_folder,
             profiles::profiles_list,
             profiles::profile_create,
             profiles::profile_update,
-            profiles::profile_switch
+            profiles::profile_switch,
+            profiles::profile_remove
         ])
         .run(tauri::generate_context!())
         .expect("error while running Lume");

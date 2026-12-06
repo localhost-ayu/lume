@@ -20,6 +20,7 @@ const tauriSnapshotFiles: SnapshotFiles = {
   read: (name) => invoke<string | null>('snapshot_read', { name }),
   write: (name, contents) => invoke('snapshot_write', { name, contents }),
   remove: (name) => invoke('snapshot_remove', { name }),
+  clear: () => invoke('snapshot_clear'),
 };
 
 async function openDriver(): Promise<{ driver: SqlDriver; files: SnapshotFiles; native: boolean }> {

@@ -74,6 +74,23 @@ fn remove(dir: &Path, name: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn is_database_backup(name: &str) -> bool {
+    name.starts_with("lume-") && name.ends_with(".sqlite")
+}
+
+fn clear(dir: &Path) -> Result<(), String> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Ok(());
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if is_snapshot_name(&name) || is_database_backup(&name) {
+            fs::remove_file(entry.path()).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn snapshot_read(
     database: State<'_, Database>,
@@ -104,6 +121,11 @@ pub fn snapshot_remove(database: State<'_, Database>, name: String) -> Result<()
 }
 
 #[tauri::command]
+pub fn snapshot_clear(database: State<'_, Database>) -> Result<(), String> {
+    database.with_session(|session| clear(&session.backups_dir()))
+}
+
+#[tauri::command]
 pub fn snapshot_folder(database: State<'_, Database>) -> Result<String, String> {
     database.with_session(|session| Ok(session.backups_dir().to_string_lossy().into_owned()))
 }
@@ -126,6 +148,29 @@ mod tests {
         }
         assert!(is_snapshot_name("timeline.json"));
         assert!(is_snapshot_name("snapshot-20261203120000000.json"));
+    }
+
+    #[test]
+    fn clears_snapshots_and_database_backups_only() {
+        let dir = std::env::temp_dir().join(format!("lume-clear-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        for name in [
+            "timeline.json",
+            "snapshot-1.json",
+            "lume-00000000000000000001.sqlite",
+            "notes.txt",
+        ] {
+            fs::write(dir.join(name), "x").unwrap();
+        }
+        clear(&dir).unwrap();
+        let left: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(left, vec!["notes.txt".to_string()]);
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
