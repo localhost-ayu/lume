@@ -22,12 +22,57 @@ pub struct Profile {
     #[serde(default)]
     pub photo: Option<String>,
     pub created_at: u128,
+    #[serde(default)]
+    pub hidden: bool,
+}
+
+fn main_id() -> String {
+    MAIN.to_string()
 }
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
 pub struct ProfileIndex {
     pub active: String,
+    #[serde(default = "main_id")]
+    pub primary: String,
     pub profiles: Vec<Profile>,
+}
+
+impl ProfileIndex {
+    fn is_visible(&self, id: &str) -> bool {
+        self.profiles
+            .iter()
+            .any(|profile| profile.id == id && !profile.hidden)
+    }
+
+    fn repair(&mut self) {
+        if !self.is_visible(&self.primary) {
+            match self.profiles.iter().find(|profile| !profile.hidden) {
+                Some(profile) => self.primary = profile.id.clone(),
+                None => {
+                    if let Some(main) = self.profiles.iter_mut().find(|p| p.id == MAIN) {
+                        main.hidden = false;
+                    }
+                    self.primary = MAIN.to_string();
+                }
+            }
+        }
+        if !self.is_visible(&self.active) {
+            self.active = self.primary.clone();
+        }
+    }
+
+    pub fn visible(&self) -> ProfileIndex {
+        ProfileIndex {
+            profiles: self
+                .profiles
+                .iter()
+                .filter(|profile| !profile.hidden)
+                .cloned()
+                .collect(),
+            ..self.clone()
+        }
+    }
 }
 
 pub struct Profiles {
@@ -68,21 +113,17 @@ pub fn read_index(root: &Path) -> ProfileIndex {
         .filter(|index| index.profiles.iter().any(|profile| profile.id == MAIN));
     let mut index = stored.unwrap_or_else(|| ProfileIndex {
         active: MAIN.to_string(),
+        primary: MAIN.to_string(),
         profiles: vec![Profile {
             id: MAIN.to_string(),
             name: String::new(),
             color: None,
             photo: None,
             created_at: 0,
+            hidden: false,
         }],
     });
-    if !index
-        .profiles
-        .iter()
-        .any(|profile| profile.id == index.active)
-    {
-        index.active = MAIN.to_string();
-    }
+    index.repair();
     index
 }
 
@@ -154,6 +195,7 @@ impl Profiles {
             color,
             photo: None,
             created_at: now(),
+            hidden: false,
         };
         fs::create_dir_all(profile_dir(&self.root, &profile.id)).map_err(|e| e.to_string())?;
         let created = profile.clone();
@@ -186,18 +228,20 @@ impl Profiles {
         })
     }
 
+    pub fn primary(&self) -> String {
+        self.snapshot().primary
+    }
+
     pub fn remove(&self, id: &str) -> Result<(), String> {
-        if id == MAIN {
-            return Err("the main profile cannot be removed".to_string());
-        }
         self.change(|index| {
+            if id == MAIN || id == index.primary {
+                return Err("the primary profile cannot be removed".to_string());
+            }
             if !index.profiles.iter().any(|profile| profile.id == id) {
                 return Err(format!("no profile {id}"));
             }
             index.profiles.retain(|profile| profile.id != id);
-            if index.active == id {
-                index.active = MAIN.to_string();
-            }
+            index.repair();
             Ok(())
         })?;
         let dir = profile_dir(&self.root, id);
@@ -209,18 +253,45 @@ impl Profiles {
 
     pub fn set_active(&self, id: &str) -> Result<(), String> {
         self.change(|index| {
-            if !index.profiles.iter().any(|profile| profile.id == id) {
+            if !index.is_visible(id) {
                 return Err(format!("no profile {id}"));
             }
             index.active = id.to_string();
             Ok(())
         })
     }
+
+    pub fn retire_primary(&self) -> Result<Profile, String> {
+        let profile = Profile {
+            id: to_hex(&new_key()[..8]),
+            name: String::new(),
+            color: None,
+            photo: None,
+            created_at: now(),
+            hidden: false,
+        };
+        fs::create_dir_all(profile_dir(&self.root, &profile.id)).map_err(|e| e.to_string())?;
+        let created = profile.clone();
+        self.change(|index| {
+            if index.active != index.primary {
+                return Err("only the open primary profile can be retired".to_string());
+            }
+            let primary = index.primary.clone();
+            if let Some(old) = index.profiles.iter_mut().find(|p| p.id == primary) {
+                old.hidden = true;
+            }
+            index.primary = created.id.clone();
+            index.active = created.id.clone();
+            index.profiles.push(created);
+            Ok(())
+        })?;
+        Ok(profile)
+    }
 }
 
 #[tauri::command]
 pub fn profiles_list(profiles: State<'_, Profiles>) -> ProfileIndex {
-    profiles.snapshot()
+    profiles.snapshot().visible()
 }
 
 #[tauri::command]
@@ -265,22 +336,37 @@ pub async fn profile_remove(
     database: State<'_, Database>,
     id: String,
 ) -> Result<(), String> {
-    if id == MAIN {
-        return Err("the main profile cannot be removed".to_string());
+    let index = profiles.snapshot();
+    if id == MAIN || id == index.primary {
+        return Err("the primary profile cannot be removed".to_string());
     }
-    let was_active = profiles.snapshot().active == id;
+    let was_active = index.active == id;
     if was_active {
         database.close()?;
     }
     profiles.remove(&id)?;
     forget_keys(&id)?;
     if was_active {
+        let primary = profiles.primary();
         database.replace(
-            &profile_dir(&profiles.root, MAIN),
-            open_session(&profiles.root, MAIN),
+            &profile_dir(&profiles.root, &primary),
+            open_session(&profiles.root, &primary),
         )?;
     }
     Ok(())
+}
+
+#[tauri::command]
+pub async fn profile_retire_primary(
+    profiles: State<'_, Profiles>,
+    database: State<'_, Database>,
+) -> Result<(), String> {
+    let next = profiles.retire_primary()?;
+    database.close()?;
+    database.replace(
+        &profile_dir(&profiles.root, &next.id),
+        open_session(&profiles.root, &next.id),
+    )
 }
 
 #[cfg(test)]
@@ -362,10 +448,78 @@ mod tests {
         let root = temp_root("fallback");
         let index = ProfileIndex {
             active: "gone".to_string(),
+            primary: MAIN.to_string(),
             profiles: read_index(&root).profiles,
         };
         write_index(&root, &index).unwrap();
         assert_eq!(read_index(&root).active, MAIN);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn reads_an_index_written_before_profiles_could_be_hidden() {
+        let root = temp_root("legacy");
+        fs::write(
+            root.join(INDEX_FILE),
+            r#"{"active":"main","profiles":[{"id":"main","name":"Ana","color":null,"createdAt":0}]}"#,
+        )
+        .unwrap();
+        let index = read_index(&root);
+        assert_eq!(index.primary, MAIN);
+        assert!(!index.profiles[0].hidden);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn retires_the_primary_profile_into_a_new_one_without_removing_folders() {
+        let root = temp_root("retire");
+        let profiles = Profiles::load(&root);
+        let second = profiles.create("Bia", None).unwrap();
+        fs::write(root.join("lume.sqlite"), "x").unwrap();
+        profiles.set_active(&second.id).unwrap();
+        assert!(profiles.retire_primary().is_err());
+        profiles.set_active(MAIN).unwrap();
+
+        let next = profiles.retire_primary().unwrap();
+        assert!(root.join("lume.sqlite").exists());
+        let index = read_index(&root);
+        assert_eq!(index.primary, next.id);
+        assert_eq!(index.active, next.id);
+        let listed: Vec<String> = index.visible().profiles.into_iter().map(|p| p.id).collect();
+        assert_eq!(listed, vec![second.id.clone(), next.id.clone()]);
+        assert!(profiles.set_active(MAIN).is_err());
+        assert!(profiles.remove(MAIN).is_err());
+        assert!(profiles.remove(&next.id).is_err());
+
+        profiles.set_active(&second.id).unwrap();
+        profiles.remove(&second.id).unwrap();
+        assert_eq!(read_index(&root).active, next.id);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn falls_back_to_the_new_primary_and_never_to_a_hidden_profile() {
+        let root = temp_root("hidden-fallback");
+        let profiles = Profiles::load(&root);
+        let next = profiles.retire_primary().unwrap();
+        let mut index = read_index(&root);
+        index.active = MAIN.to_string();
+        write_index(&root, &index).unwrap();
+        assert_eq!(read_index(&root).active, next.id);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn never_ends_up_without_a_visible_profile() {
+        let root = temp_root("no-visible");
+        let mut index = read_index(&root);
+        index.profiles[0].hidden = true;
+        index.primary = "gone".to_string();
+        write_index(&root, &index).unwrap();
+        let repaired = read_index(&root);
+        assert_eq!(repaired.primary, MAIN);
+        assert_eq!(repaired.active, MAIN);
+        assert_eq!(repaired.visible().profiles.len(), 1);
         fs::remove_dir_all(&root).unwrap();
     }
 }

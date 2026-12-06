@@ -1409,6 +1409,9 @@ export const ptBR = {
   'erase.profile': 'Apagar o perfil {name} inteiro',
   'erase.profileHint':
     'Remove o perfil e tudo dele deste aparelho e volta para o perfil principal.',
+  'erase.primary': 'Apagar o perfil {name} e começar de novo',
+  'erase.primaryHint':
+    'As transações e importações somem, o perfil sai da lista e o Lume volta para o início para você criar um perfil novo, que passa a ser o principal.',
   'erase.undoable': 'Antes de apagar, o Lume guarda um backup. Dá para desfazer.',
   'erase.final': 'Sem backup não tem volta.',
   'erase.sync': 'Com a sincronização ligada, seus outros aparelhos também apagam.',

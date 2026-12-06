@@ -28,7 +28,7 @@ function EraseForm({ onClose }: { onClose: () => void }) {
 
   const counts = data.counts;
   const active = profiles.index?.profiles.find((entry) => entry.id === profiles.index?.active);
-  const canRemoveProfile = active !== undefined && active.id !== 'main';
+  const isPrimary = active !== undefined && active.id === profiles.index?.primary;
   const undoable = !clearBackups && !wholeProfile;
   const word = t('erase.word');
   const confirmed = undoable || typed.trim().toLocaleLowerCase() === word.toLocaleLowerCase();
@@ -37,6 +37,11 @@ function EraseForm({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setFailed(false);
     try {
+      if (wholeProfile && isPrimary) {
+        await data.erase(keepEverythingElse, { clearBackups: false });
+        await profiles.retirePrimary();
+        return;
+      }
       if (wholeProfile && active) {
         await profiles.remove(active.id);
         return;
@@ -96,7 +101,7 @@ function EraseForm({ onClose }: { onClose: () => void }) {
         </label>
       </fieldset>
 
-      {canRemoveProfile && (
+      {active && (
         <label className="erase-option erase-profile">
           <input
             type="checkbox"
@@ -104,8 +109,12 @@ function EraseForm({ onClose }: { onClose: () => void }) {
             onChange={(event) => setWholeProfile(event.target.checked)}
           />
           <span>
-            {t('erase.profile', { name: active.name })}
-            <span className="muted erase-hint">{t('erase.profileHint')}</span>
+            {t(isPrimary ? 'erase.primary' : 'erase.profile', {
+              name: active.name || t('profiles.unnamed'),
+            })}
+            <span className="muted erase-hint">
+              {t(isPrimary ? 'erase.primaryHint' : 'erase.profileHint')}
+            </span>
           </span>
         </label>
       )}
