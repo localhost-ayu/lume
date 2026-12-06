@@ -9,7 +9,7 @@ import {
   type RowSuggestion,
   type RuleProposal,
 } from '@lume/core';
-import type { Account, LumeStore, Transaction } from '@lume/db';
+import type { Account, LumeStore, Transaction, TransferSuggestion } from '@lume/db';
 import { useCallback, useMemo } from 'react';
 import { statementNames, useSettings } from './settings';
 import { usePendingMonthClose } from './useMonthClose';
@@ -136,7 +136,12 @@ export function useInbox(today: string = toIsoDate(new Date())) {
   );
 
   const pairTransfer = useCallback(
-    (pair: TransferPair) => store.transfers.pair(pair.outgoingId, pair.incomingId),
+    (pair: TransferSuggestion, feeDescription: string) =>
+      store.transfers.pair(pair.outgoingId, pair.incomingId, {
+        feeCents: pair.feeCents,
+        replacesId: pair.replacesId,
+        feeDescription,
+      }),
     [store],
   );
   const dismissTransfer = useCallback(

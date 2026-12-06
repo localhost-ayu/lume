@@ -120,7 +120,7 @@ describe('categories', () => {
     expect(await store.categories.seedDefaults(names)).toBe(true);
     expect(await store.categories.seedDefaults(names)).toBe(false);
     const categories = await store.categories.list();
-    expect(categories).toHaveLength(11);
+    expect(categories).toHaveLength(12);
     expect(categories.find((c) => c.key === 'food')).toMatchObject({
       name: 'Alimentação',
       kind: 'expense',

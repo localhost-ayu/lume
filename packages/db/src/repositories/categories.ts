@@ -75,6 +75,40 @@ export function categoriesRepository({ driver, context, write }: RepositoryDeps)
       return true;
     },
 
+    async seedMissing(names: Record<string, string>): Promise<string[]> {
+      const rows = await driver.select<{ key: string | null }>('SELECT key FROM categories');
+      if (rows.length === 0) {
+        return [];
+      }
+      const known = new Set(rows.map((row) => row.key));
+      const [last] = await driver.select<{ next: number }>(
+        'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM categories',
+      );
+      const missing = defaultCategories.filter((category) => !known.has(category.key));
+      if (missing.length === 0) {
+        return [];
+      }
+      await write(
+        missing.flatMap((category, index) =>
+          insertRow(
+            'categories',
+            {
+              id: `default-${category.key}`,
+              parent_id: null,
+              key: category.key,
+              name: names[category.key] ?? category.key,
+              kind: category.kind,
+              color: null,
+              icon: category.icon,
+              sort_order: (last?.next ?? 0) + index,
+            },
+            context,
+          ),
+        ),
+      );
+      return missing.map((category) => category.key);
+    },
+
     async create(category: { name: string; kind: CategoryKind; icon?: string }): Promise<string> {
       const id = context.newId();
       const [row] = await driver.select<{ next: number }>(

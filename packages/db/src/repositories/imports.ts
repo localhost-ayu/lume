@@ -23,7 +23,13 @@ import {
 } from '@lume/core';
 import type { SqlValue, Statement } from '../driver';
 import type { RepositoryDeps } from '../store';
-import { insertRow, merchantMemoryStatements, softDeleteRow, updateRow } from '../sync';
+import {
+  insertRow,
+  merchantMemoryStatements,
+  settingStatements,
+  softDeleteRow,
+  updateRow,
+} from '../sync';
 import { categoriesRepository } from './categories';
 import { linkToRecurrences } from './recurrences';
 import { rulesRepository } from './rules';
@@ -783,8 +789,10 @@ export function importsRepository(deps: RepositoryDeps) {
         );
         return id;
       };
+      const createdIds: string[] = [];
       for (const [index, row] of rows.entries()) {
         const transactionId = context.newId();
+        createdIds.push(transactionId);
         const target = targetOf(row);
         const pairId = target && target !== row.accountId ? context.newId() : null;
         if (pairId && target) {
@@ -855,6 +863,17 @@ export function importsRepository(deps: RepositoryDeps) {
             sql: 'UPDATE import_rows SET transaction_id = ? WHERE id = ?',
             params: [transactionId, row.id],
           },
+        );
+      }
+      const declinedOwn = rows.flatMap((row, index) =>
+        row.suggested_own_transfer && !row.final_transfer_account_id
+          ? [createdIds[index] ?? '']
+          : [],
+      );
+      if (declinedOwn.length > 0) {
+        const dismissed = (await settings.get<string[]>('transfers.dismissedMoves')) ?? [];
+        statements.push(
+          ...settingStatements('transfers.dismissedMoves', [...dismissed, ...declinedOwn], context),
         );
       }
       for (const delta of memoryDeltas(rows).values()) {

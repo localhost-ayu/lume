@@ -536,6 +536,42 @@ describe('pix to yourself', () => {
   });
 });
 
+describe('pix to yourself declined in the review', () => {
+  const ownNames = ['Ana Beatriz Costa Lima'];
+  const names = { savings: 'Guardado', creditCard: 'Cartão', otherOwn: 'Outra conta minha' };
+
+  it('stops suggesting it only when the review said no', async () => {
+    const batchId = await store.imports.stage(
+      input(
+        [
+          line({ rawDescription: 'Pix recebido Ana Beatriz Costa Lima', amountCents: 2000 }),
+          line({
+            line: 3,
+            rawDescription: 'Pix recebido Ana Beatriz Costa Lima',
+            amountCents: 3000,
+          }),
+        ],
+        { ownNames },
+      ),
+    );
+    const [declined] = await store.imports.listRows(batchId);
+    await store.imports.updateRows([declined?.id ?? ''], { transferAccountId: null });
+    await store.imports.commit(batchId, names);
+
+    expect(await store.transfers.knownMoves(ownNames)).toEqual([]);
+  });
+
+  it('suggests it later when the names arrive after the import', async () => {
+    const batchId = await store.imports.stage(
+      input([line({ rawDescription: 'Pix recebido Ana Beatriz Costa Lima', amountCents: 2000 })]),
+    );
+    await store.imports.commit(batchId, names);
+
+    const moves = await store.transfers.knownMoves(ownNames);
+    expect(moves.map((row) => row.move)).toEqual(['own']);
+  });
+});
+
 describe('fingerprints', () => {
   it('lists the lines of every account in a range', async () => {
     const batchId = await store.imports.stage(input([line({ externalId: 'F1' })]));

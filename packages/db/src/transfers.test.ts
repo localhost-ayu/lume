@@ -215,3 +215,81 @@ describe('known moves already saved', () => {
     expect(await store.transfers.knownMoves()).toEqual([]);
   });
 });
+
+describe('pix on credit', () => {
+  const fees = async () => (await store.categories.list()).find((item) => item.key === 'fees');
+
+  it('pairs the card charge with the credit in the account and books the fee', async () => {
+    const charge = await add(card, '2026-12-05', -1634, 'Limite convertido em saldo na sua conta');
+    const credit = await add(checking, '2026-12-04', 1500, 'Crédito em conta');
+
+    const [suggestion] = await store.transfers.suggestions('2026-12-06');
+    expect(suggestion).toMatchObject({
+      outgoingId: charge,
+      incomingId: credit,
+      feeCents: 134,
+      replacesId: null,
+    });
+
+    const result = await store.transfers.pair(charge, credit, {
+      feeCents: 134,
+      feeDescription: 'Tarifa do Pix no crédito',
+    });
+    const after = await store.transactions.list();
+    expect(after.find((item) => item.id === charge)).toMatchObject({
+      amountCents: -1500,
+      isTransfer: true,
+    });
+    const fee = after.find((item) => item.id === result.feeId);
+    expect(fee).toMatchObject({ amountCents: -134, categoryId: (await fees())?.id });
+    expect((await store.accounts.balances('2026-12-31')).get(card)).toBe(-1634);
+
+    await store.transfers.undoPair(result);
+    const undone = await store.transactions.list();
+    expect(undone.find((item) => item.id === charge)).toMatchObject({
+      amountCents: -1634,
+      isTransfer: false,
+    });
+    expect(undone.some((item) => item.id === result.feeId)).toBe(false);
+  });
+
+  it('replaces the card side Lume made up when the bill brings the real one', async () => {
+    const added = await add(
+      checking,
+      '2026-12-04',
+      500,
+      'Valor adicionado na conta por cartão de crédito',
+    );
+    const applied = await store.transfers.applyMoves([added], {
+      savings: 'Guardado',
+      creditCard: 'Cartão',
+    });
+    const made = applied.counterparts[0]?.counterpartId ?? '';
+    const real = await add(card, '2026-12-04', -568, 'Pix no crédito Amanda Exemplo');
+
+    const suggestion = (await store.transfers.suggestions('2026-12-06')).find(
+      (item) => item.outgoingId === real,
+    );
+    expect(suggestion).toMatchObject({ incomingId: added, feeCents: 68, replacesId: made });
+
+    const result = await store.transfers.pair(real, added, {
+      feeCents: 68,
+      replacesId: made,
+    });
+    expect((await store.accounts.balances('2026-12-31')).get(card)).toBe(-568);
+    expect((await store.transactions.list()).some((item) => item.id === made)).toBe(false);
+
+    await store.transfers.undoPair(result);
+    const list = await store.transactions.list();
+    expect(list.find((item) => item.id === made)?.isTransfer).toBe(true);
+    expect(list.find((item) => item.id === added)?.isTransfer).toBe(true);
+    expect((await store.accounts.balances('2026-12-31')).get(card)).toBe(-1068);
+  });
+
+  it('adds the fees category to profiles made before it existed, once', async () => {
+    await driver.batch([{ sql: "DELETE FROM categories WHERE key = 'fees'" }]);
+    expect(await store.categories.seedMissing({ fees: 'Tarifas' })).toEqual(['fees']);
+    expect(await fees()).toMatchObject({ id: 'default-fees', name: 'Tarifas', kind: 'expense' });
+    expect(await store.categories.seedMissing({ fees: 'Tarifas' })).toEqual([]);
+  });
+});

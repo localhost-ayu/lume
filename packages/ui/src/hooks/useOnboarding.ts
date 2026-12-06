@@ -1,9 +1,19 @@
 import type { AccountKind, ImportRow } from '@lume/db';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { defaultCategoryNames } from '../i18n/translate';
 import { useSettings } from './settings';
 import { useStore } from './store';
 import { useStatementImport } from './useStatementImport';
+
+export function useMissingDefaultCategories() {
+  const store = useStore();
+  const { settings } = useSettings();
+  const locale = settings.locale;
+
+  useEffect(() => {
+    void store.categories.seedMissing(defaultCategoryNames(locale));
+  }, [store, locale]);
+}
 
 export const onboardingSteps = ['theme', 'account', 'statement', 'review'] as const;
 export type OnboardingStep = (typeof onboardingSteps)[number];
