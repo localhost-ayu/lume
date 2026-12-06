@@ -37,6 +37,7 @@ type DashboardProps = {
   onOpenPalette: () => void;
   onCloseMonth: (range: DateRange) => void;
   onOpenInbox: () => void;
+  onBalances: (accountIds: string[]) => void;
   onNavigate: (screen: Screen) => void;
 };
 
@@ -47,6 +48,7 @@ export function DashboardDesktop({
   onOpenPalette,
   onCloseMonth,
   onOpenInbox,
+  onBalances,
   onNavigate,
 }: DashboardProps) {
   const { t, settings, update } = useSettings();
@@ -147,7 +149,7 @@ export function DashboardDesktop({
       ) : (
         <>
           <div className="home-top">
-            <HomeHero home={home} range={month.range} />
+            <HomeHero home={home} range={month.range} onBalances={onBalances} />
             <InboxPanel inbox={home.inbox} onOpenInbox={onOpenInbox} onCloseMonth={onCloseMonth} />
           </div>
 

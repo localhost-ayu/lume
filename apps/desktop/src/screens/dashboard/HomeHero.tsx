@@ -1,4 +1,5 @@
 import {
+  balanceViews,
   dayPeriod,
   daysBetween,
   formatCompactMoney,
@@ -15,12 +16,95 @@ import {
   type useHome,
 } from '@lume/ui';
 import type { CSSProperties } from 'react';
-import { dayOfMonth, formatMonthName, shortcutLabel } from '../../format';
+import { dayOfMonth, formatDate, formatMonthName, shortcutLabel } from '../../format';
 
 type HomeHeroProps = {
   home: ReturnType<typeof useHome>;
   range: DateRange;
+  onBalances: (accountIds: string[]) => void;
 };
+
+function Sources({ home, onBalances }: Pick<HomeHeroProps, 'home' | 'onBalances'>) {
+  const { t, settings, update } = useSettings();
+  const locale = settings.locale;
+  const source = home.balanceSource;
+  return (
+    <div className="hero-sources">
+      {home.parts && (
+        <div className="segmented hero-view" role="radiogroup" aria-label={t('home.viewLabel')}>
+          {balanceViews.map((view) => (
+            <button
+              key={view}
+              type="button"
+              role="radio"
+              aria-checked={home.view === view}
+              onClick={() => void update('homeBalance', view)}
+            >
+              {t(`home.view.${view}`)}
+            </button>
+          ))}
+        </div>
+      )}
+      {home.parts && home.view === 'all' && (
+        <span>
+          {t('home.partAccount')} <Money cents={home.parts.accountCents} /> · {t('home.partSaved')}{' '}
+          <Money cents={home.parts.savedCents} />
+        </span>
+      )}
+      {source && source.partial.length > 0 ? (
+        <span className="hero-source" data-partial>
+          {source.partial.length === 1
+            ? t('home.partialOne', { account: source.partial[0]?.name ?? '' })
+            : t('home.partial', { count: source.partial.length })}{' '}
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => onBalances(source.partial.map((account) => account.id))}
+          >
+            {t('home.checkBalances')}
+          </button>
+        </span>
+      ) : (
+        source?.checkedOn && (
+          <span className="hero-source">
+            {t('home.checkedOn', { date: formatDate(source.checkedOn, locale) })}
+          </span>
+        )
+      )}
+    </div>
+  );
+}
+
+function Free({ home }: { home: HomeHeroProps['home'] }) {
+  const { t, settings } = useSettings();
+  const locale = settings.locale;
+  if (home.free === null) {
+    return null;
+  }
+  return (
+    <p className="hero-free">
+      <span>
+        {t('home.freeAfterBills')} <Money cents={home.free} />
+      </span>
+      {home.openBills.map((bill) => (
+        <span key={bill.accountId} className="muted">
+          {bill.dueOn
+            ? t('home.openBill', {
+                name: bill.name,
+                amount: formatMoney(bill.totalCents, { locale }),
+                closes: formatDate(bill.range.end, locale),
+                due: formatDate(bill.dueOn, locale),
+              })
+            : t('home.openBillNoDue', {
+                name: bill.name,
+                amount: formatMoney(bill.totalCents, { locale }),
+                closes: formatDate(bill.range.end, locale),
+              })}
+        </span>
+      ))}
+    </p>
+  );
+}
 
 function useCaption(home: HomeHeroProps['home'], range: DateRange): string {
   const { t, settings } = useSettings();
@@ -69,7 +153,7 @@ function Comparison({ home }: { home: HomeHeroProps['home'] }) {
   return <span className="hero-chip">{t(key as 'home.sameDayMore', { amount, month })}</span>;
 }
 
-export function HomeHero({ home, range }: HomeHeroProps) {
+export function HomeHero({ home, range, onBalances }: HomeHeroProps) {
   const { t, settings } = useSettings();
   const caption = useCaption(home, range);
   const firstName = settings.profile.name.trim().split(/\s+/)[0] ?? '';
@@ -121,6 +205,8 @@ export function HomeHero({ home, range }: HomeHeroProps) {
         </span>
         <HeroMoney cents={home.available} className="rise" />
       </span>
+      <Sources home={home} onBalances={onBalances} />
+      <Free home={home} />
       <Bills home={home} />
       <div className="hero-flow">
         <span className="hero-flow-label">{t('home.thisMonth')}</span>

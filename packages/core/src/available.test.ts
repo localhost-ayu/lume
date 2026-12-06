@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { availableTotal, balanceDaily, isAvailableAccount, type BalanceAccount } from './available';
+import {
+  availableTotal,
+  balanceDaily,
+  freeAfterBills,
+  isAvailableAccount,
+  viewTotal,
+  type BalanceAccount,
+} from './available';
 
 const account = (id: string, kind: BalanceAccount['kind'], extra = {}): BalanceAccount => ({
   id,
@@ -55,5 +62,31 @@ describe('available money', () => {
       { date: '2026-12-06', netCents: 0, cumulativeCents: 7500 },
       { date: '2026-12-07', netCents: 0, cumulativeCents: 7500 },
     ]);
+  });
+});
+
+describe('balance views', () => {
+  const accounts = [
+    { id: 'c', kind: 'checking', archivedAt: null, includeInTotal: true },
+    { id: 's', kind: 'savings', archivedAt: null, includeInTotal: true },
+    { id: 'k', kind: 'credit_card', archivedAt: null, includeInTotal: true },
+    { id: 'x', kind: 'cash', archivedAt: null, includeInTotal: false },
+  ] as const;
+  const balances = new Map([
+    ['c', 1000],
+    ['s', 50566],
+    ['k', -3722],
+    ['x', 900],
+  ]);
+
+  it('splits what is in the account from what is saved', () => {
+    expect(viewTotal(accounts, balances, 'all')).toBe(51566);
+    expect(viewTotal(accounts, balances, 'account')).toBe(1000);
+    expect(viewTotal(accounts, balances, 'saved')).toBe(50566);
+  });
+
+  it('takes closed bills out of what is free', () => {
+    expect(freeAfterBills(51566, [{ owedCents: 3722 }, { owedCents: 1000 }])).toBe(46844);
+    expect(freeAfterBills(51566, [])).toBe(51566);
   });
 });

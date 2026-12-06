@@ -98,7 +98,7 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
   const reminders = useBalanceReminders();
   const { data: accounts = [] } = useAccounts();
   const promptIds =
-    screen === 'review'
+    screen !== 'home' || quickAddOpen || paletteOpen || profilesOpen || pickedFile
       ? []
       : reminders.prompt
           .map((reminder) => reminder.accountId)
@@ -213,6 +213,7 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
             onOpenPalette={() => setPaletteOpen(true)}
             onCloseMonth={openMonthClose}
             onOpenInbox={() => setScreen('inbox')}
+            onBalances={setBalanceIds}
             onNavigate={setScreen}
           />
         )}

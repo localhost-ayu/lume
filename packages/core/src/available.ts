@@ -24,6 +24,34 @@ export function availableTotal(
     .reduce((sum, account) => sum + (balances.get(account.id) ?? 0), 0);
 }
 
+export const balanceViews = ['all', 'account', 'saved'] as const;
+
+export type BalanceView = (typeof balanceViews)[number];
+
+export function isInView(account: BalanceAccount, view: BalanceView): boolean {
+  if (!isAvailableAccount(account)) {
+    return false;
+  }
+  return view === 'all' || (view === 'saved') === (account.kind === 'savings');
+}
+
+export function viewTotal(
+  accounts: readonly BalanceAccount[],
+  balances: ReadonlyMap<string, Cents>,
+  view: BalanceView,
+): Cents {
+  return accounts
+    .filter((account) => isInView(account, view))
+    .reduce((sum, account) => sum + (balances.get(account.id) ?? 0), 0);
+}
+
+export function freeAfterBills(
+  availableCents: Cents,
+  bills: readonly { owedCents: Cents }[],
+): Cents {
+  return bills.reduce((free, bill) => free - bill.owedCents, availableCents);
+}
+
 export function balanceDaily(
   startCents: Cents,
   moves: readonly BalanceMove[],

@@ -34,9 +34,11 @@ export function useBalanceReminders(today: string = toIsoDate(new Date())) {
       return account ? [{ ...reminder, account }] : [];
     });
     const awake = views.filter((view) => !((snoozed[view.accountId] ?? '') > today));
+    const waiting = (view: BalanceReminderView) =>
+      !skipped.includes(view.accountId) && view.transactionsSince > 0;
     return {
-      prompt: views.filter((view) => !view.latest && !skipped.includes(view.accountId)),
-      unchecked: awake.filter((view) => !view.latest && skipped.includes(view.accountId)),
+      prompt: views.filter((view) => !view.latest && waiting(view)),
+      unchecked: awake.filter((view) => !view.latest && !waiting(view)),
       stale: awake.filter((view) => view.latest),
     };
   });
