@@ -4329,8 +4329,19 @@ p {
 
 .account-imports li {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
+}
+
+.account-imports li > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.account-imports .cell-select {
+  flex: none;
+  width: auto;
+  max-width: 180px;
 }
 
 .account-import-name {
@@ -4341,9 +4352,7 @@ p {
 }
 
 .account-import-name span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .account-editor-actions {
@@ -5442,7 +5451,8 @@ p {
 }
 
 .backup-title h2,
-.backup-export h2 {
+.backup-export h2,
+.backup-erase h2 {
   margin: 0;
   font-size: 17px;
 }
@@ -5866,6 +5876,90 @@ p {
 .backup-export > .button,
 .backup-prefs > .button {
   align-self: flex-start;
+}
+
+.backup-erase {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 22px;
+  border: 1px solid var(--panel-border);
+  border-radius: 24px;
+  background: var(--panel-bg);
+  backdrop-filter: var(--panel-filter);
+}
+
+.backup-erase p {
+  margin: 0;
+}
+
+.erase {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.erase p {
+  margin: 0;
+}
+
+.erase-always {
+  font-weight: 600;
+}
+
+.erase-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.erase-options:disabled {
+  opacity: 0.5;
+}
+
+.erase-options legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.erase-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.erase-option input {
+  margin: 3px 0 0;
+  accent-color: var(--color-accent);
+}
+
+.erase-option .money {
+  margin-left: auto;
+}
+
+.erase-profile {
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+
+.erase-profile > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.erase-hint {
+  font-size: 13px;
+}
+
+.erase-type {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .backup-formats {

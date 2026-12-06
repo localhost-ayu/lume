@@ -1,6 +1,6 @@
 import { toIsoDate, type IsoDate } from './dates';
 
-export type BackupReason = 'daily' | 'import' | 'update' | 'manual' | 'restore' | 'sync';
+export type BackupReason = 'daily' | 'import' | 'update' | 'manual' | 'restore' | 'sync' | 'erase';
 
 export type BackupEntry = {
   id: string;

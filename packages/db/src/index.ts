@@ -1,4 +1,5 @@
 export * from './backup';
+export * from './erase';
 export * from './snapshots';
 export * from './driver';
 export * from './errors';

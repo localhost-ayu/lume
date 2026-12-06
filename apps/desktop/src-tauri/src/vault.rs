@@ -29,6 +29,17 @@ pub fn load_keys(profile: &str, is_main: bool) -> Result<Keys, String> {
     })
 }
 
+pub fn forget_keys(profile: &str) -> Result<(), String> {
+    for base in [DATABASE_KEY, SNAPSHOT_KEY] {
+        let entry = Entry::new(SERVICE, &format!("{base}:{profile}")).map_err(|e| e.to_string())?;
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Ok(())
+}
+
 fn stored_key(service: &str, name: &str) -> Result<SecretKey, String> {
     let entry = Entry::new(service, name).map_err(|e| e.to_string())?;
     match entry.get_password() {

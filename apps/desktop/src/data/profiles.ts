@@ -25,6 +25,7 @@ type ProfileHost = {
     photo: string | null,
   ) => Promise<ProfileEntry>;
   switchTo: (id: string) => Promise<void>;
+  remove: (id: string) => Promise<void>;
 };
 
 const tauriHost: ProfileHost = {
@@ -32,6 +33,7 @@ const tauriHost: ProfileHost = {
   create: (name, color) => invoke('profile_create', { name, color }),
   update: (id, name, color, photo) => invoke('profile_update', { id, name, color, photo }),
   switchTo: (id) => invoke('profile_switch', { id }),
+  remove: (id) => invoke('profile_remove', { id }),
 };
 
 const devKey = 'lume:dev-profiles';
@@ -80,6 +82,13 @@ const devHost: ProfileHost = {
     return updated;
   },
   switchTo: async (id) => writeDevIndex({ ...readDevIndex(), active: id }),
+  remove: async (id) => {
+    const index = readDevIndex();
+    writeDevIndex({
+      active: index.active === id ? 'main' : index.active,
+      profiles: index.profiles.filter((profile) => profile.id !== id || id === 'main'),
+    });
+  },
 };
 
 const host: ProfileHost = isTauri() ? tauriHost : devHost;
@@ -116,7 +125,16 @@ export function useProfiles() {
     [switchTo],
   );
 
-  return { index, switching, switchTo, create, refresh };
+  const remove = useCallback(async (id: string) => {
+    setSwitching(true);
+    try {
+      await host.remove(id);
+    } finally {
+      window.location.reload();
+    }
+  }, []);
+
+  return { index, switching, switchTo, create, remove, refresh };
 }
 
 export function useProfileIndexSync() {

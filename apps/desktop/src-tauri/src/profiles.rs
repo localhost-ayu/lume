@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::State;
 
 use crate::database::{Database, Session};
-use crate::vault::{load_keys, new_key, to_hex};
+use crate::vault::{forget_keys, load_keys, new_key, to_hex};
 
 const INDEX_FILE: &str = "profiles.json";
 pub const MAIN: &str = "main";
@@ -186,6 +186,27 @@ impl Profiles {
         })
     }
 
+    pub fn remove(&self, id: &str) -> Result<(), String> {
+        if id == MAIN {
+            return Err("the main profile cannot be removed".to_string());
+        }
+        self.change(|index| {
+            if !index.profiles.iter().any(|profile| profile.id == id) {
+                return Err(format!("no profile {id}"));
+            }
+            index.profiles.retain(|profile| profile.id != id);
+            if index.active == id {
+                index.active = MAIN.to_string();
+            }
+            Ok(())
+        })?;
+        let dir = profile_dir(&self.root, id);
+        if dir.is_dir() {
+            fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
     pub fn set_active(&self, id: &str) -> Result<(), String> {
         self.change(|index| {
             if !index.profiles.iter().any(|profile| profile.id == id) {
@@ -236,6 +257,30 @@ pub async fn profile_switch(
     database.close()?;
     let dir = profile_dir(&profiles.root, &id);
     database.replace(&dir, open_session(&profiles.root, &id))
+}
+
+#[tauri::command]
+pub async fn profile_remove(
+    profiles: State<'_, Profiles>,
+    database: State<'_, Database>,
+    id: String,
+) -> Result<(), String> {
+    if id == MAIN {
+        return Err("the main profile cannot be removed".to_string());
+    }
+    let was_active = profiles.snapshot().active == id;
+    if was_active {
+        database.close()?;
+    }
+    profiles.remove(&id)?;
+    forget_keys(&id)?;
+    if was_active {
+        database.replace(
+            &profile_dir(&profiles.root, MAIN),
+            open_session(&profiles.root, MAIN),
+        )?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -292,6 +337,23 @@ mod tests {
             Profiles::load(&root).active_dir(),
             profile_dir(&root, &second.id)
         );
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn removes_a_profile_and_its_folder_but_never_main() {
+        let root = temp_root("remove");
+        let profiles = Profiles::load(&root);
+        let second = profiles.create("Bia", None).unwrap();
+        fs::write(profile_dir(&root, &second.id).join("lume.sqlite"), "x").unwrap();
+        profiles.set_active(&second.id).unwrap();
+        assert!(profiles.remove(MAIN).is_err());
+        profiles.remove(&second.id).unwrap();
+        assert!(!profile_dir(&root, &second.id).exists());
+        let index = read_index(&root);
+        assert_eq!(index.active, MAIN);
+        assert_eq!(index.profiles.len(), 1);
+        assert!(profiles.remove(&second.id).is_err());
         fs::remove_dir_all(&root).unwrap();
     }
 

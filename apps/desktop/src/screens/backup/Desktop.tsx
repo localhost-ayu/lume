@@ -20,6 +20,7 @@ import { useEffect, useRef, useState } from 'react';
 import { saveFile } from '../../data/saveFile';
 import { formatMonthName } from '../../format';
 import { ListSkeleton } from '../../shell/ListSkeleton';
+import { EraseData } from './EraseData';
 import { useToast } from '../../shell/useToast';
 
 type Props = { onBack: () => void };
@@ -529,6 +530,8 @@ export function BackupDesktop({ onBack }: Props) {
                 </div>
               )}
             </section>
+
+            <EraseData />
           </div>
         </div>
       )}
