@@ -13,6 +13,7 @@ import type { Account, LumeStore, Transaction, TransferSuggestion } from '@lume/
 import { useCallback, useMemo } from 'react';
 import { statementNames, useSettings } from './settings';
 import { usePendingMonthClose } from './useMonthClose';
+import { useBalanceReminders } from './useBalanceReminders';
 import { useLiveQuery, useStore } from './store';
 
 export type UncategorizedItem = {
@@ -62,6 +63,7 @@ export function useInbox(today: string = toIsoDate(new Date())) {
     s.transfers.knownMoves(ownNames),
   );
   const mismatches = useLiveQuery('inbox:mismatches', accountMismatches);
+  const reminders = useBalanceReminders(today);
   const candidates = useLiveQuery(`inbox:candidates:${today}`, (s) =>
     s.recurrences.candidates(today),
   );
@@ -187,7 +189,9 @@ export function useInbox(today: string = toIsoDate(new Date())) {
       0,
     ) +
     lonelyUncategorized.length +
-    ((moves.data?.length ?? 0) > 0 ? 1 : 0);
+    ((moves.data?.length ?? 0) > 0 ? 1 : 0) +
+    reminders.stale.length +
+    (reminders.unchecked.length > 0 ? 1 : 0);
 
   return {
     batches: batches.data ?? [],
@@ -197,6 +201,7 @@ export function useInbox(today: string = toIsoDate(new Date())) {
     moves: moves.data ?? [],
     ownNames,
     mismatches: mismatches.data ?? [],
+    reminders,
     payBill,
     undoBill,
     dismissBill,

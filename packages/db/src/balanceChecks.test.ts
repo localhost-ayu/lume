@@ -144,6 +144,36 @@ describe('yield estimates', () => {
   });
 });
 
+describe('reminders', () => {
+  it('asks about accounts never checked or checked over 30 days ago', async () => {
+    const savings = await store.accounts.create({ name: 'Guardado', kind: 'savings' });
+    const fresh = await store.accounts.create({ name: 'Nova', kind: 'checking' });
+    await add('2026-11-10', 30000);
+    await add('2026-11-20', -1000);
+    await store.balanceChecks.record({
+      accountId,
+      checkedOn: '2026-11-01',
+      amountCents: 5000,
+      source: 'user',
+    });
+    await store.balanceChecks.record({
+      accountId: fresh,
+      checkedOn: '2026-11-20',
+      amountCents: 0,
+      source: 'user',
+    });
+    expect(await store.balanceChecks.reminders('2026-12-06')).toEqual([
+      {
+        accountId,
+        latest: expect.objectContaining({ checkedOn: '2026-11-01' }),
+        lumeCents: 34000,
+        transactionsSince: 2,
+      },
+      { accountId: savings, latest: null, lumeCents: 0, transactionsSince: 0 },
+    ]);
+  });
+});
+
 describe('history', () => {
   it('lists checks newest first with the gap and the yield estimate', async () => {
     await store.accounts.update(accountId, { yieldCdiPercent: 100 });

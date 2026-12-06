@@ -4284,6 +4284,55 @@ p {
   flex: 1;
 }
 
+.balance-step {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.balance-step p {
+  margin: 0;
+}
+
+.balance-step-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 52vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.balance-step-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+}
+
+.balance-step-row > .field {
+  flex: 1 1 200px;
+}
+
+.balance-step-row .field > .muted {
+  font-size: 12px;
+}
+
+.balance-step-extra {
+  display: flex;
+  gap: 8px;
+}
+
+.balance-step-extra .select {
+  max-width: 200px;
+}
+
+.balance-step-later {
+  font-size: 12px;
+}
+
 .balance-history {
   display: flex;
   flex-direction: column;

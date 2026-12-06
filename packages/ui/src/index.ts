@@ -25,6 +25,7 @@ export * from './hooks/useInbox';
 export * from './hooks/useInboxQueue';
 export * from './hooks/useAccountsOverview';
 export * from './hooks/useAccountCheck';
+export * from './hooks/useBalanceReminders';
 export * from './hooks/useTagStories';
 export * from './hooks/useCategoryRules';
 export * from './hooks/useTransfers';

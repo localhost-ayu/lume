@@ -11,6 +11,9 @@ async function finishOnboarding(page: Page) {
   await page.getByRole('button', { name: 'Pular e adicionar à mão' }).click();
   await page.getByRole('button', { name: 'Abrir o Lume' }).click();
   await expect(page.getByRole('navigation', { name: 'Navegação principal' })).toBeVisible();
+  const balances = page.getByRole('dialog', { name: 'Quanto você tem hoje?' });
+  await balances.getByRole('button', { name: 'Pular por agora' }).click();
+  await expect(balances).toHaveCount(0);
 }
 
 async function importFile(page: Page, name: string) {

@@ -51,6 +51,7 @@ type Options = {
   onReview: (batchId: string) => void;
   onCloseMonth: (range: DateRange) => void;
   onImport: () => void;
+  onBalances: (accountIds: string[]) => void;
 };
 
 const chipCategories = 2;
@@ -69,6 +70,7 @@ export function useInboxQueue({
   onReview,
   onCloseMonth,
   onImport,
+  onBalances,
 }: Options) {
   const { t, settings } = useSettings();
   const store = useStore();
@@ -350,6 +352,82 @@ export function useInboxQueue({
       });
     }
 
+    const money = (cents: number) => formatMoney(cents, { locale: settings.locale });
+    for (const reminder of inbox.reminders.stale) {
+      const { account, latest } = reminder;
+      if (!latest) {
+        continue;
+      }
+      list.push({
+        id: `recheck:${account.id}`,
+        group: 'suggestions',
+        title: t('inbox.recheck', { account: account.name }),
+        amountCents: reminder.lumeCents,
+        sub: t('inbox.recheckMeta', {
+          date: formatDate(latest.checkedOn),
+          amount: money(latest.amountCents),
+          count: reminder.transactionsSince,
+          lume: money(reminder.lumeCents),
+        }),
+        actions: [
+          {
+            label: t('inbox.recheckMatches'),
+            tone: 'primary',
+            done: t('inbox.recheckConfirmed'),
+            run: () =>
+              inbox.reminders.save(
+                [{ accountId: account.id, cents: reminder.lumeCents }],
+                'confirmed',
+              ),
+          },
+          {
+            label: t('inbox.recheckOther'),
+            tone: 'chip',
+            run: opened(() => onBalances([account.id])),
+          },
+          {
+            label: t('inbox.notNow'),
+            tone: 'ghost',
+            done: t('inbox.done.dismissed'),
+            run: async () => {
+              await inbox.reminders.snooze([account.id]);
+              return null;
+            },
+          },
+        ],
+      });
+    }
+
+    const unchecked = inbox.reminders.unchecked.map((reminder) => reminder.accountId);
+    if (unchecked.length > 0) {
+      list.push({
+        id: 'balances:unchecked',
+        group: 'suggestions',
+        title:
+          unchecked.length === 1
+            ? t('inbox.uncheckedOne', { account: inbox.reminders.unchecked[0]?.account.name ?? '' })
+            : t('inbox.unchecked', { count: unchecked.length }),
+        amountCents: null,
+        sub: t('inbox.uncheckedMeta'),
+        actions: [
+          {
+            label: t('inbox.uncheckedOpen'),
+            tone: 'primary',
+            run: opened(() => onBalances(unchecked)),
+          },
+          {
+            label: t('inbox.notNow'),
+            tone: 'ghost',
+            done: t('inbox.done.dismissed'),
+            run: async () => {
+              await inbox.reminders.snooze(unchecked);
+              return null;
+            },
+          },
+        ],
+      });
+    }
+
     if (pendingMonth) {
       list.push({
         id: `close:${pendingMonth.start}`,
@@ -450,6 +528,7 @@ export function useInboxQueue({
     formatMonth,
     inbox,
     onCloseMonth,
+    onBalances,
     onImport,
     onReview,
     pendingMonth,
