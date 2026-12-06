@@ -79,6 +79,9 @@ export function AccountPillars({ views, selectedId, onPick }: Props) {
                   <Icon name={view.account.icon ?? view.account.kind} />
                 </span>
                 <span className="pillar-text">{view.account.name}</span>
+                {view.account.institution && (
+                  <span className="pillar-text pillar-bank muted">{view.account.institution}</span>
+                )}
               </span>
             </button>
           );

@@ -4016,6 +4016,11 @@ p {
   white-space: nowrap;
 }
 
+.pillar-bank {
+  margin-top: -4px;
+  font-size: 11px;
+}
+
 .accounts-archived {
   display: flex;
   flex-wrap: wrap;
