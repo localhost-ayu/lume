@@ -2697,6 +2697,23 @@ p {
   color: var(--color-text-muted);
 }
 
+.review-move {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.review-move .cell-select {
+  font-size: inherit;
+  color: var(--color-text);
+}
+
+.review-move-exclude {
+  cursor: pointer;
+}
+
 .tag-remove {
   display: inline-flex;
   align-items: center;
