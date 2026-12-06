@@ -2,6 +2,21 @@
 
 All notable changes to Lume are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.5] - 2026-12-06
+
+Start over without losing how the app is set up.
+
+### Added
+
+- Backup e exportar can erase your data: transactions and imports always go, while accounts, categories, theme, layout and settings stay. Rules and what Lume learned, recurring, tags, custom fields and the profile's backups can go too.
+- A backup is taken before erasing, and the toast can undo it. Erasing the backups or a whole profile has no undo and asks you to type the word to confirm.
+- With sync on, the other devices erase too.
+- Extra profiles can be removed from this device, keys included. The main profile stays.
+
+### Fixed
+
+- Import file names in the account panel no longer vanish behind the "Mover para" menu, and each import shows how many transactions it brought.
+
 ## [0.6.4] - 2026-12-06
 
 Every account knows its bank, and money you send to yourself stops looking like spending.
