@@ -135,3 +135,53 @@ describe('transfers', () => {
     expect(await store.transfers.suggestions('2026-12-01')).toEqual([]);
   });
 });
+
+describe('known moves already saved', () => {
+  const names = { savings: 'Guardado', creditCard: 'Cartão novo' };
+
+  it('turns old savings, card top-ups and loans into transfers, and undoes it', async () => {
+    const saved = await add(checking, '2026-11-02', -100000, 'Aplicação RDB');
+    const topUp = await add(
+      checking,
+      '2026-11-03',
+      8000,
+      'Valor adicionado na conta por cartão de crédito',
+    );
+    const loan = await add(checking, '2026-11-04', 136842, 'Depósito de empréstimo');
+    await add(checking, '2026-11-05', -2000, 'Padaria');
+
+    const moves = await store.transfers.knownMoves();
+    expect(moves.map((row) => [row.transactionId, row.move])).toEqual([
+      [loan, 'loan'],
+      [topUp, 'cardTopUp'],
+      [saved, 'savings'],
+    ]);
+
+    const applied = await store.transfers.applyMoves(
+      moves.map((row) => row.transactionId),
+      names,
+    );
+    expect(applied.accountIds).toHaveLength(1);
+    const accounts = await store.accounts.list();
+    const savings = accounts.find((account) => account.kind === 'savings');
+    expect(savings?.name).toBe('Guardado');
+    const balances = await store.accounts.balances('2026-12-31');
+    expect(balances.get(savings?.id ?? '')).toBe(100000);
+    expect(balances.get(card)).toBe(-8000);
+    const transactions = await store.transactions.list();
+    expect(transactions.find((item) => item.id === loan)?.excluded).toBe(true);
+    expect(transactions.find((item) => item.id === saved)?.isTransfer).toBe(true);
+    expect(await store.transfers.knownMoves()).toEqual([]);
+
+    await store.transfers.undoMoves(applied);
+    expect((await store.accounts.list()).some((account) => account.kind === 'savings')).toBe(false);
+    expect(await store.transfers.knownMoves()).toHaveLength(3);
+    expect((await store.accounts.balances('2026-12-31')).get(card)).toBe(0);
+  });
+
+  it('forgets moves the user says are not transfers', async () => {
+    const saved = await add(checking, '2026-11-02', -100000, 'Aplicação RDB');
+    await store.transfers.dismissMoves([saved]);
+    expect(await store.transfers.knownMoves()).toEqual([]);
+  });
+});

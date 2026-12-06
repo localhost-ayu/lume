@@ -2,12 +2,16 @@ import {
   addDays,
   findTransferPairs,
   isBillPayment,
+  knownMove,
   merchantKey,
   transferPairKey,
   type IsoDate,
+  type KnownMove,
   type TransferPair,
 } from '@lume/core';
 import type { RepositoryDeps } from '../store';
+import type { Statement } from '../driver';
+import type { NewAccountNames } from './imports';
 import { insertRow, softDeleteRow, updateRow } from '../sync';
 import { settingsRepository } from './settings';
 
@@ -42,7 +46,23 @@ export type BillPayment = {
   targetAccountIds: string[];
 };
 
+export type KnownMoveRow = {
+  transactionId: string;
+  accountId: string;
+  occurredOn: IsoDate;
+  amountCents: number;
+  description: string;
+  move: KnownMove;
+};
+
+export type AppliedMoves = {
+  accountIds: string[];
+  counterparts: { transactionId: string; counterpartId: string }[];
+  excludedIds: string[];
+};
+
 const dismissedKey = 'transfers.dismissedPairs';
+const dismissedMovesKey = 'transfers.dismissedMoves';
 const dismissedBillsKey = 'transfers.dismissedBills';
 const lookbackDays = 120;
 
@@ -233,6 +253,142 @@ export function transfersRepository(deps: RepositoryDeps) {
         ...updateRow('transactions', transactionId, { transfer_pair_id: null }, context),
         ...softDeleteRow('transactions', counterpartId, context),
       ]);
+    },
+
+    async knownMoves(): Promise<KnownMoveRow[]> {
+      const [rows, dismissed] = await Promise.all([
+        driver.select<SideRow>(
+          `SELECT t.id, t.account_id, t.occurred_on, t.amount_cents, t.description
+           FROM transactions t
+           WHERE t.deleted_at IS NULL AND t.transfer_pair_id IS NULL AND t.excluded = 0
+             AND NOT EXISTS (SELECT 1 FROM import_rows r
+                             WHERE r.transaction_id = t.id AND r.suggested_move IS NOT NULL)
+           ORDER BY t.occurred_on DESC, t.id`,
+        ),
+        settings.get<string[]>(dismissedMovesKey),
+      ]);
+      const skipped = new Set(dismissed ?? []);
+      return rows.flatMap((row) => {
+        const move = skipped.has(row.id) ? null : knownMove(row.description);
+        return move
+          ? [
+              {
+                transactionId: row.id,
+                accountId: row.account_id,
+                occurredOn: row.occurred_on,
+                amountCents: row.amount_cents,
+                description: row.description,
+                move,
+              },
+            ]
+          : [];
+      });
+    },
+
+    async applyMoves(transactionIds: string[], names: NewAccountNames): Promise<AppliedMoves> {
+      const wanted = new Set(transactionIds);
+      const moves = (await repository.knownMoves()).filter((row) => wanted.has(row.transactionId));
+      const accounts = await driver.select<{ id: string; kind: string }>(
+        `SELECT id, kind FROM accounts WHERE deleted_at IS NULL AND archived_at IS NULL
+         ORDER BY created_at`,
+      );
+      const applied: AppliedMoves = { accountIds: [], counterparts: [], excludedIds: [] };
+      const statements: Statement[] = [];
+      const created = new Map<string, string>();
+      const accountOfKind = (kind: 'savings' | 'credit_card', besides: string): string => {
+        const existing = accounts.find(
+          (account) => account.kind === kind && account.id !== besides,
+        );
+        if (existing) {
+          return existing.id;
+        }
+        const made = created.get(kind);
+        if (made) {
+          return made;
+        }
+        const id = context.newId();
+        created.set(kind, id);
+        applied.accountIds.push(id);
+        statements.push(
+          ...insertRow(
+            'accounts',
+            {
+              id,
+              name: kind === 'savings' ? names.savings : names.creditCard,
+              kind,
+              currency: 'BRL',
+              color: null,
+              icon: null,
+            },
+            context,
+          ),
+        );
+        return id;
+      };
+      for (const row of moves) {
+        if (row.move === 'loan') {
+          applied.excludedIds.push(row.transactionId);
+          statements.push(
+            ...updateRow('transactions', row.transactionId, { excluded: 1 }, context),
+          );
+          continue;
+        }
+        const target = accountOfKind(
+          row.move === 'savings' ? 'savings' : 'credit_card',
+          row.accountId,
+        );
+        const counterpartId = context.newId();
+        const pairId = context.newId();
+        applied.counterparts.push({ transactionId: row.transactionId, counterpartId });
+        statements.push(
+          ...insertRow(
+            'transactions',
+            {
+              id: counterpartId,
+              account_id: target,
+              category_id: null,
+              occurred_on: row.occurredOn,
+              amount_cents: -row.amountCents,
+              description: row.description,
+              merchant_key: merchantKey(row.description) || null,
+              source: 'manual',
+              transfer_pair_id: pairId,
+            },
+            context,
+          ),
+          ...updateRow(
+            'transactions',
+            row.transactionId,
+            { transfer_pair_id: pairId, category_id: null },
+            context,
+          ),
+        );
+      }
+      if (statements.length > 0) {
+        await write(statements);
+      }
+      return applied;
+    },
+
+    async undoMoves(applied: AppliedMoves): Promise<void> {
+      const statements: Statement[] = [
+        ...applied.counterparts.flatMap(({ transactionId, counterpartId }) => [
+          ...updateRow('transactions', transactionId, { transfer_pair_id: null }, context),
+          ...softDeleteRow('transactions', counterpartId, context),
+        ]),
+        ...applied.excludedIds.flatMap((id) =>
+          updateRow('transactions', id, { excluded: 0 }, context),
+        ),
+        ...applied.accountIds.flatMap((id) => softDeleteRow('accounts', id, context)),
+      ];
+      if (statements.length > 0) {
+        await write(statements);
+      }
+    },
+
+    async dismissMoves(transactionIds: string[]): Promise<void> {
+      const dismissed = (await settings.get<string[]>(dismissedMovesKey)) ?? [];
+      await settings.set(dismissedMovesKey, [...dismissed, ...transactionIds]);
     },
 
     async dismissBill(transactionId: string): Promise<void> {

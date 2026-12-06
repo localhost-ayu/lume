@@ -404,6 +404,16 @@ describe('statements, moves and one-sided transfers', () => {
     ]);
   });
 
+  it('does not ask again about a move the user said is not a transfer', async () => {
+    const batchId = await store.imports.stage(
+      input([line({ rawDescription: 'Aplicação RDB', amountCents: -50000 })]),
+    );
+    const [row] = await store.imports.listRows(batchId);
+    await store.imports.updateRows([row?.id ?? ''], { transferAccountId: null });
+    await store.imports.commit(batchId);
+    expect(await store.transfers.knownMoves()).toEqual([]);
+  });
+
   it('turns savings moves into transfers to a savings account and loans into uncounted rows', async () => {
     const batchId = await store.imports.stage(
       input([
