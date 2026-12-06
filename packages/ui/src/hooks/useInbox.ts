@@ -10,7 +10,8 @@ import {
   type RuleProposal,
 } from '@lume/core';
 import type { Account, LumeStore, Transaction } from '@lume/db';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
+import { statementNames, useSettings } from './settings';
 import { usePendingMonthClose } from './useMonthClose';
 import { useLiveQuery, useStore } from './store';
 
@@ -56,7 +57,10 @@ export async function accountMismatches(store: LumeStore): Promise<AccountMismat
 
 export function useInbox(today: string = toIsoDate(new Date())) {
   const store = useStore();
-  const moves = useLiveQuery('inbox:moves', (s) => s.transfers.knownMoves());
+  const ownNames = useOwnNames();
+  const moves = useLiveQuery(`inbox:moves:${ownNames.join('|')}`, (s) =>
+    s.transfers.knownMoves(ownNames),
+  );
   const mismatches = useLiveQuery('inbox:mismatches', accountMismatches);
   const candidates = useLiveQuery(`inbox:candidates:${today}`, (s) =>
     s.recurrences.candidates(today),
@@ -186,6 +190,7 @@ export function useInbox(today: string = toIsoDate(new Date())) {
     uncategorized: lonelyUncategorized,
     bills: bills.data ?? [],
     moves: moves.data ?? [],
+    ownNames,
     mismatches: mismatches.data ?? [],
     payBill,
     undoBill,
@@ -209,10 +214,16 @@ export function useInbox(today: string = toIsoDate(new Date())) {
   };
 }
 
+function useOwnNames(): string[] {
+  const { settings } = useSettings();
+  return useMemo(() => statementNames(settings.profile), [settings.profile]);
+}
+
 export function useInboxCount(today: string = toIsoDate(new Date())): number {
-  const { data } = useLiveQuery(`inbox:count:${today}`, async (s) => {
+  const ownNames = useOwnNames();
+  const { data } = useLiveQuery(`inbox:count:${today}:${ownNames.join('|')}`, async (s) => {
     const [moves, uncategorized, ...lists] = await Promise.all([
-      s.transfers.knownMoves(),
+      s.transfers.knownMoves(ownNames),
       s.transactions.listUncategorized(),
       s.imports.listBatches('staged'),
       s.imports.ruleProposals(),

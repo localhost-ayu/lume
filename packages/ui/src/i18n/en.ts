@@ -911,6 +911,7 @@ export const en: Record<MessageKey, string> = {
   'inbox.billMeta': '{account} · {date}',
   'inbox.moves': '{count} moves look like transfers',
   'inbox.movesOne': '1 move looks like a transfer',
+  'inbox.moves.own': 'Pix with your name goes to Another account of mine',
   'inbox.moves.savings': 'savings go to Savings',
   'inbox.moves.cardTopUp': 'card → account becomes a bill',
   'inbox.moves.loan': 'loans stop counting as income',

@@ -911,6 +911,7 @@ export const ptBR = {
   'inbox.billMeta': '{account} · {date}',
   'inbox.moves': '{count} movimentações parecem transferências',
   'inbox.movesOne': '1 movimentação parece transferência',
+  'inbox.moves.own': 'Pix com seu nome vai para Outra conta minha',
   'inbox.moves.savings': 'caixinha vai para Guardado',
   'inbox.moves.cardTopUp': 'cartão → conta vira fatura',
   'inbox.moves.loan': 'empréstimo deixa de contar como entrada',
