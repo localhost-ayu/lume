@@ -1,6 +1,7 @@
 import {
   balanceAt,
   checkGap,
+  estimateYield,
   type BalanceAnchor,
   type CheckGap,
   type DayMoves,
@@ -34,6 +35,8 @@ export type NewBalanceCheck = {
 export type RecordedCheck = CheckGap & { id: string };
 
 export type AccountBalance = { cents: number; anchored: boolean };
+
+export type YieldEstimate = { sinceOn: IsoDate; cents: number };
 
 type CheckRow = {
   id: string;
@@ -146,6 +149,37 @@ export function balanceChecksRepository({ driver, context, write }: RepositoryDe
 
     async states(date: IsoDate): Promise<Map<string, AccountBalance>> {
       return accountBalances(driver, date);
+    },
+
+    async yieldEstimates(
+      until: IsoDate,
+      annualCdiPercent: number,
+    ): Promise<Map<string, YieldEstimate>> {
+      const [accounts, checks, moves] = await Promise.all([
+        driver.select<{ id: string; yield_cdi_percent: number }>(
+          `SELECT id, yield_cdi_percent FROM accounts
+           WHERE deleted_at IS NULL AND yield_cdi_percent > 0`,
+        ),
+        liveChecks(driver),
+        dayMoves(driver),
+      ]);
+      const estimates = new Map<string, YieldEstimate>();
+      for (const account of accounts) {
+        const anchor = anchors(checks, account.id).findLast((check) => check.checkedOn < until);
+        if (anchor) {
+          estimates.set(account.id, {
+            sinceOn: anchor.checkedOn,
+            cents: estimateYield(
+              anchor,
+              moves.get(account.id) ?? [],
+              until,
+              account.yield_cdi_percent,
+              annualCdiPercent,
+            ),
+          });
+        }
+      }
+      return estimates;
     },
 
     preview(accountId: string, checkedOn: IsoDate, amountCents: number): Promise<CheckGap> {
