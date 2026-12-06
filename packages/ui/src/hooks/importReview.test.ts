@@ -29,6 +29,7 @@ function row(overrides: Partial<ImportRow>): ImportRow {
     accountId: null,
     transactionId: null,
     move: null,
+    ownTransfer: null,
     transferAccountId: null,
     excluded: false,
     ...overrides,
