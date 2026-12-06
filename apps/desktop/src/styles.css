@@ -4329,8 +4329,19 @@ p {
 
 .account-imports li {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
+}
+
+.account-imports li > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.account-imports .cell-select {
+  flex: none;
+  width: auto;
+  max-width: 180px;
 }
 
 .account-import-name {
@@ -4341,9 +4352,7 @@ p {
 }
 
 .account-import-name span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .account-editor-actions {

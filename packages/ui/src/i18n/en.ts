@@ -316,6 +316,8 @@ export const en: Record<MessageKey, string> = {
   'accounts.check.currentValue': 'How much is here today?',
   'accounts.check.valueSet': 'Today’s value: {amount}',
   'accounts.check.noBalance': 'These statements don’t carry the bank balance.',
+  'accounts.check.importRows': '{count} transactions',
+  'accounts.check.importRowsOne': '1 transaction',
   'accounts.check.imports': 'Imports',
   'accounts.check.moveTo': 'Move to…',
   'accounts.check.moveImport': 'Move {file} to another account',

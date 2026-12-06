@@ -94,7 +94,12 @@ function ImportItem({
       <FileText size={14} aria-hidden="true" />
       <span className="account-import-name">
         <span>{batch.fileName}</span>
-        <span className="muted">{when}</span>
+        <span className="muted">
+          {when} ·{' '}
+          {batch.rowCount === 1
+            ? t('accounts.check.importRowsOne')
+            : t('accounts.check.importRows', { count: batch.rowCount })}
+        </span>
       </span>
       {otherAccounts.length > 0 && (
         <select

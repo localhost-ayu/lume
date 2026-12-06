@@ -315,6 +315,8 @@ export const ptBR = {
   'accounts.check.currentValue': 'Quanto tem aqui hoje?',
   'accounts.check.valueSet': 'Valor de hoje: {amount}',
   'accounts.check.noBalance': 'Os extratos daqui não trazem o saldo do banco.',
+  'accounts.check.importRows': '{count} transações',
+  'accounts.check.importRowsOne': '1 transação',
   'accounts.check.imports': 'Importações',
   'accounts.check.moveTo': 'Mover para…',
   'accounts.check.moveImport': 'Mover {file} para outra conta',
