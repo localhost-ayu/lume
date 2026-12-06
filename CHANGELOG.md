@@ -2,6 +2,28 @@
 
 All notable changes to Lume are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.3] - 2026-12-06
+
+The money now closes with the bank.
+
+### Added
+
+- Home shows "Disponível agora": the balance carried over from earlier months in checking, savings and cash accounts. Card bills appear below it as an amount to pay, and the month's in and out become a small line.
+- The month river starts from the real balance, and the projection counts card bills due this month.
+- OFX and taught CSV statements keep their period, the bank balance and whether they are a card bill. Card bills go to a card account.
+- The import review recognises savings (caixinha, RDB), money added from the credit card and loans. Savings and card top-ups become transfers to a savings or card account, created when missing; loans stay in the balance but don't count as income.
+- Each account compares its balance with the bank's, explains the difference (a missing statement, the balance before the first statement, a bill from before Lume) and offers the fix, with undo.
+- A whole import can be moved to another account, with undo.
+- Savings accounts without statements can take today's value.
+- The inbox finds savings, card top-ups and loans saved before this version and fixes them in one go, with undo, and lists accounts that don't match the bank. Nothing needs to be imported again.
+- The month close shows the balance the month started and ended with.
+
+### Fixed
+
+- Applying line fixes before an import no longer drops the statement period and bank balance.
+- A card bill imported during onboarding goes to a card account.
+- Loans left out of income no longer show up as uncategorized.
+
 ## [0.6.2] - 2026-12-05
 
 ### Added
