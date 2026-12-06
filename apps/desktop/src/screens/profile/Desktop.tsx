@@ -89,6 +89,7 @@ export function ProfileDesktop({
   const systemDark = useSystemDark();
   const active = resolvePreset(theme, systemDark);
   const [name, setName] = useState(profile.name);
+  const [ownNames, setOwnNames] = useState(profile.statementNames.join('\n'));
   const [photoFailed, setPhotoFailed] = useState(false);
   const [markFailed, setMarkFailed] = useState(false);
   const [pictureFailed, setPictureFailed] = useState(false);
@@ -385,6 +386,26 @@ export function ProfileDesktop({
               </div>
               {markFailed && <p className="error-text">{t('settings.profile.photoFailed')}</p>}
             </div>
+            <label className="profile-mark">
+              <span className="profile-row-title">{t('profile.statementNames')}</span>
+              <textarea
+                className="input profile-statement-names"
+                rows={2}
+                placeholder={profile.name.trim() || t('profile.statementNamesPlaceholder')}
+                value={ownNames}
+                onChange={(event) => setOwnNames(event.target.value)}
+                onBlur={() =>
+                  void update('profile', {
+                    ...profile,
+                    statementNames: ownNames
+                      .split('\n')
+                      .map((item) => item.trim())
+                      .filter(Boolean),
+                  })
+                }
+              />
+              <span className="muted profile-hint">{t('profile.statementNamesHint')}</span>
+            </label>
             <p className="muted profile-facts">
               {t('profile.facts', {
                 day: settings.monthStartDay,

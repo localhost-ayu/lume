@@ -8169,6 +8169,16 @@ p {
   gap: 10px;
 }
 
+.profile-statement-names {
+  resize: vertical;
+  min-height: 56px;
+  font: inherit;
+}
+
+.profile-hint {
+  font-size: 13px;
+}
+
 .profile-row-title {
   color: var(--color-text);
   font-size: 15px;
