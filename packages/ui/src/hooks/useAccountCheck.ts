@@ -13,7 +13,7 @@ export type AccountCheck = {
 export function useAccountCheck(account: Account, today: string = toIsoDate(new Date())) {
   const store = useStore();
   const query = useLiveQuery(
-    `accounts:check:${account.id}:${account.openingBalanceCents}:${today}`,
+    `accounts:check:${account.id}:${today}`,
     async (s): Promise<AccountCheck> => {
       const [statements, batches] = await Promise.all([
         s.imports.accountStatements(),
@@ -43,17 +43,32 @@ export function useAccountCheck(account: Account, today: string = toIsoDate(new 
     },
   );
 
-  const setOpening = useCallback(
-    (cents: number) => store.accounts.setOpeningBalance(account.id, cents),
-    [account.id, store],
-  );
+  const bank = query.data?.bank ?? null;
+
+  const recordBank = useCallback(async () => {
+    if (!bank) {
+      return null;
+    }
+    const recorded = await store.balanceChecks.record({
+      accountId: account.id,
+      checkedOn: bank.on,
+      amountCents: bank.cents,
+      source: 'statement',
+    });
+    return () => store.balanceChecks.remove(recorded.id);
+  }, [account.id, bank, store]);
 
   const setCurrentValue = useCallback(
-    (cents: number) => {
-      const movesCents = (query.data?.lumeCents ?? 0) - account.openingBalanceCents;
-      return store.accounts.setOpeningBalance(account.id, cents - movesCents);
+    async (cents: number) => {
+      const recorded = await store.balanceChecks.record({
+        accountId: account.id,
+        checkedOn: today,
+        amountCents: cents,
+        source: 'user',
+      });
+      return () => store.balanceChecks.remove(recorded.id);
     },
-    [account.id, account.openingBalanceCents, query.data?.lumeCents, store],
+    [account.id, today, store],
   );
 
   const moveImport = useCallback(
@@ -64,7 +79,7 @@ export function useAccountCheck(account: Account, today: string = toIsoDate(new 
   return {
     ...(query.data ?? { bank: null, lumeCents: 0, check: null, imports: [] }),
     loading: query.loading,
-    setOpening,
+    recordBank,
     setCurrentValue,
     moveImport,
   };

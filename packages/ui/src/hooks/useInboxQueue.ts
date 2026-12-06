@@ -326,18 +326,23 @@ export function useInboxQueue({
           cause && cause.kind !== 'missing-period'
             ? [
                 {
-                  label: t('accounts.check.useOpening', {
-                    from: money(account.openingBalanceCents),
-                    to: money(cause.suggestedOpeningCents),
+                  label: t('accounts.check.useBank', {
+                    amount: money(bank.cents),
+                    date: formatDate(bank.on),
                   }),
                   tone: 'primary',
-                  done: t('accounts.check.openingSet', {
-                    amount: money(cause.suggestedOpeningCents),
+                  done: t('accounts.check.bankSet', {
+                    amount: money(bank.cents),
+                    date: formatDate(bank.on),
                   }),
                   run: async () => {
-                    const previous = account.openingBalanceCents;
-                    await store.accounts.setOpeningBalance(account.id, cause.suggestedOpeningCents);
-                    return () => store.accounts.setOpeningBalance(account.id, previous);
+                    const recorded = await store.balanceChecks.record({
+                      accountId: account.id,
+                      checkedOn: bank.on,
+                      amountCents: bank.cents,
+                      source: 'statement',
+                    });
+                    return () => store.balanceChecks.remove(recorded.id);
                   },
                 },
               ]

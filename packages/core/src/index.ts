@@ -24,6 +24,7 @@ export * from './quickAdd';
 export * from './splits';
 export * from './splitBar';
 export * from './available';
+export * from './balances';
 export * from './balanceCheck';
 export * from './backupTimeline';
 export * from './search';

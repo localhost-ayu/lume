@@ -15,6 +15,8 @@ function account(id: string, kind: Account['kind'], archivedAt: string | null = 
     openingBalanceCents: 0,
     includeInTotal: true,
     institution: null,
+    yieldCdiPercent: null,
+    yieldProduct: null,
     closingDay: null,
     dueDay: null,
   };

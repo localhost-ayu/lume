@@ -311,8 +311,8 @@ export const ptBR = {
   'accounts.check.earlierBill': 'O primeiro extrato paga uma fatura de {amount} de antes do Lume.',
   'accounts.check.fromStatement': 'O primeiro extrato mostra o saldo de antes dele.',
   'accounts.check.opening': 'Pode ser o saldo de antes do primeiro extrato.',
-  'accounts.check.useOpening': 'Saldo inicial: {from} → {to}',
-  'accounts.check.openingSet': 'Saldo inicial agora é {amount}',
+  'accounts.check.useBank': 'Registrar {amount} em {date}',
+  'accounts.check.bankSet': 'Saldo de {amount} em {date} registrado',
   'accounts.check.currentValue': 'Quanto tem aqui hoje?',
   'accounts.check.valueSet': 'Valor de hoje: {amount}',
   'accounts.check.noBalance': 'Os extratos daqui não trazem o saldo do banco.',
@@ -930,7 +930,9 @@ export const ptBR = {
   'inbox.payCard': 'Fatura de {account}',
   'inbox.paidFrom': 'Pago por {account}',
   'inbox.billPaired': 'Pagamento de fatura registrado como transferência',
-  'account.openingBalance': 'Saldo antes da primeira transação',
+  'account.balanceToday': 'Saldo hoje',
+  'account.balanceTodayHint':
+    'Se não bater com o banco, corrija aqui. Fica registrado com a data de hoje.',
   'account.openingBalanceInvalid': 'Use um valor como 1.234,56 ou -50,00.',
   'settings.subscriptions': 'Assinaturas que o Lume reconhece',
   'settings.subscriptions.hint':

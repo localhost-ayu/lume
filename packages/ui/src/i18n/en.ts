@@ -312,8 +312,8 @@ export const en: Record<MessageKey, string> = {
   'accounts.check.earlierBill': 'The first statement pays a {amount} bill from before Lume.',
   'accounts.check.fromStatement': 'The first statement shows the balance before it.',
   'accounts.check.opening': 'It may be the balance before the first statement.',
-  'accounts.check.useOpening': 'Opening balance: {from} → {to}',
-  'accounts.check.openingSet': 'Opening balance is now {amount}',
+  'accounts.check.useBank': 'Record {amount} on {date}',
+  'accounts.check.bankSet': 'Balance of {amount} on {date} recorded',
   'accounts.check.currentValue': 'How much is here today?',
   'accounts.check.valueSet': 'Today’s value: {amount}',
   'accounts.check.noBalance': 'These statements don’t carry the bank balance.',
@@ -930,7 +930,9 @@ export const en: Record<MessageKey, string> = {
   'inbox.payCard': '{account} bill',
   'inbox.paidFrom': 'Paid from {account}',
   'inbox.billPaired': 'Bill payment recorded as a transfer',
-  'account.openingBalance': 'Balance before the first transaction',
+  'account.balanceToday': 'Balance today',
+  'account.balanceTodayHint':
+    'If it doesn’t match the bank, fix it here. It’s recorded with today’s date.',
   'account.openingBalanceInvalid': 'Use an amount like 1,234.56 or -50.00.',
   'settings.subscriptions': 'Subscriptions Lume recognizes',
   'settings.subscriptions.hint':

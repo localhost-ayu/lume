@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { formatDate, formatMonthName } from '../../format';
 import { useToast } from '../../shell/useToast';
 import { CardDetailsFields } from '../settings/CardDetailsFields';
-import { OpeningBalanceField } from '../settings/OpeningBalanceField';
+import { BalanceTodayField } from '../settings/BalanceTodayField';
 import { AccountCheck } from './AccountCheck';
 import { AccountPillars } from './AccountPillars';
 
@@ -300,10 +300,7 @@ export function AccountsDesktop({ onBack, onImport }: Props) {
                   <CardDetailsFields account={selected.account} />
                 </>
               ) : (
-                <OpeningBalanceField
-                  key={`${selected.account.id}:${selected.account.openingBalanceCents}`}
-                  account={selected.account}
-                />
+                <BalanceTodayField key={selected.account.id} account={selected.account} />
               )}
 
               <div className="account-switch">

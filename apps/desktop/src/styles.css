@@ -2653,7 +2653,7 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
-.opening-balance .input {
+.balance-today .input {
   width: 160px;
 }
 

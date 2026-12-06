@@ -288,6 +288,41 @@ export const migrations: readonly Migration[] = [
       `ALTER TABLE import_rows ADD COLUMN suggested_own_transfer TEXT NULL`,
     ],
   },
+  {
+    version: 16,
+    name: 'balance checks and yield',
+    statements: [
+      `CREATE TABLE balance_checks (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts(id),
+        checked_on TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL,
+        computed_cents INTEGER NOT NULL,
+        source TEXT NOT NULL,
+        note TEXT,
+        ${syncColumns}
+      )`,
+      `CREATE INDEX balance_checks_account ON balance_checks (account_id, checked_on)`,
+      `ALTER TABLE accounts ADD COLUMN yield_cdi_percent REAL NULL`,
+      `ALTER TABLE accounts ADD COLUMN yield_product TEXT NULL`,
+      `INSERT INTO balance_checks (id, account_id, checked_on, amount_cents, computed_cents,
+         source, note, created_at, updated_at, deleted_at, device_id)
+       SELECT 'opening-' || a.id, a.id, day, total, total, 'user', NULL,
+              a.updated_at, a.updated_at, NULL, a.device_id
+       FROM (
+         SELECT a.*,
+           COALESCE(
+             (SELECT MAX(t.occurred_on) FROM transactions t
+              WHERE t.account_id = a.id AND t.deleted_at IS NULL),
+             substr(a.created_at, 1, 10)) AS day,
+           a.opening_balance_cents + COALESCE(
+             (SELECT SUM(t.amount_cents) FROM transactions t
+              WHERE t.account_id = a.id AND t.deleted_at IS NULL), 0) AS total
+         FROM accounts a
+         WHERE a.deleted_at IS NULL AND a.opening_balance_cents <> 0
+       ) a`,
+    ],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (
