@@ -15,6 +15,7 @@ import {
   type DateRange,
   type IsoDate,
   type KnownMove,
+  type LineFingerprint,
   type OwnTransferDirection,
   type RuleProposal,
   type SplitPart,
@@ -984,6 +985,28 @@ export function importsRepository(deps: RepositoryDeps) {
       });
       await write(statements);
       return from;
+    },
+
+    async fingerprints(range: DateRange): Promise<(LineFingerprint & { accountId: string })[]> {
+      const rows = await driver.select<{
+        account_id: string;
+        occurred_on: string;
+        amount_cents: number;
+        merchant_key: string | null;
+        external_id: string | null;
+      }>(
+        `SELECT account_id, occurred_on, amount_cents, merchant_key, external_id
+         FROM transactions
+         WHERE deleted_at IS NULL AND occurred_on >= ? AND occurred_on < ?`,
+        [range.start, range.end],
+      );
+      return rows.map((row) => ({
+        accountId: row.account_id,
+        occurredOn: row.occurred_on,
+        amountCents: row.amount_cents,
+        merchantKey: row.merchant_key ?? '',
+        externalId: row.external_id,
+      }));
     },
 
     async accountStatements(): Promise<AccountStatements[]> {

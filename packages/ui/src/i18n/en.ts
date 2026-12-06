@@ -1152,6 +1152,16 @@ export const en: Record<MessageKey, string> = {
   'import.repeated.body':
     'You imported {file} on {date} at {time}. Its {count} transactions are already in the app.',
   'import.repeated.note': 'If you import it again, repeated lines arrive unchecked in the review.',
+  'import.repeated.account': 'It went into {account}.',
+  'import.repeated.undo': 'Undo that import',
+  'import.warning.bank':
+    'This statement looks like it is from {bank}, but the chosen account is from {chosen}.',
+  'import.warning.use': 'Use {account}',
+  'import.warning.create': 'Create a {bank} account',
+  'import.warning.cross': '{count} lines of this file are already in {account}.',
+  'import.warning.importThere': 'Import there',
+  'account.institution': 'Bank',
+  'account.institutionPlaceholder': 'Nubank, Santander, other…',
   'import.repeated.see': 'See transactions',
   'import.repeated.continue': 'Import anyway',
   'import.issue.useDate': 'Use {date}',

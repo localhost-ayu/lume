@@ -4230,6 +4230,27 @@ p {
   text-align: right;
 }
 
+.import-new-account {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.import-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  font-size: 13px;
+}
+
+.import-warning span {
+  flex: 1;
+}
+
 .account-check {
   display: flex;
   flex-direction: column;

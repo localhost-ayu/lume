@@ -535,3 +535,22 @@ describe('pix to yourself', () => {
     expect([row?.ownTransfer, row?.transferAccountId]).toEqual(['in', kept]);
   });
 });
+
+describe('fingerprints', () => {
+  it('lists the lines of every account in a range', async () => {
+    const batchId = await store.imports.stage(input([line({ externalId: 'F1' })]));
+    await store.imports.commit(batchId);
+    expect(await store.imports.fingerprints({ start: '2026-11-01', end: '2026-12-01' })).toEqual([
+      {
+        accountId,
+        occurredOn: '2026-11-02',
+        amountCents: -3290,
+        merchantKey: 'ifood restaurante',
+        externalId: 'F1',
+      },
+    ]);
+    expect(await store.imports.fingerprints({ start: '2026-12-01', end: '2027-01-01' })).toEqual(
+      [],
+    );
+  });
+});

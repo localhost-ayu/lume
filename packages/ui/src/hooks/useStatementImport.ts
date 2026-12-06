@@ -1,3 +1,10 @@
+import {
+  addDays,
+  crossAccountMatches,
+  merchantKey,
+  sameInstitution,
+  type CrossAccountMatch,
+} from '@lume/core';
 import type { Account, ImportBatch } from '@lume/db';
 import {
   customCsvParser,
@@ -11,13 +18,15 @@ import {
   type ParseResult,
   type StatementParser,
 } from '@lume/importers';
-import { useCallback } from 'react';
-import { useStore } from './store';
+import { useCallback, useMemo } from 'react';
+import { statementNames, useSettings } from './settings';
+import { useLiveQuery, useStore } from './store';
 
 export type PreparedImport = {
   fileName: string;
   fileHash: string;
   parser: Pick<StatementParser, 'id' | 'label' | 'accountKind'>;
+  institution: string | null;
   result: ParseResult;
   alreadyImported: ImportBatch | null;
 };
@@ -69,14 +78,27 @@ function fitsKind(account: Account, kind: StatementParser['accountKind']): boole
   return (account.kind === 'credit_card') === (kind === 'credit_card');
 }
 
+function fitsBank(account: Account, institution: string | null): boolean {
+  return !institution || !account.institution || sameInstitution(account.institution, institution);
+}
+
 export function pickAccount(
   accounts: readonly Account[],
   kind: StatementParser['accountKind'],
   lastAccountId: string | undefined,
+  institution: string | null = null,
 ): string | null {
   const active = accounts.filter((account) => !account.archivedAt);
   return (
-    active.find((account) => account.id === lastAccountId && fitsKind(account, kind))?.id ??
+    active.find(
+      (account) =>
+        account.id === lastAccountId && fitsKind(account, kind) && fitsBank(account, institution),
+    )?.id ??
+    (institution
+      ? active.find(
+          (account) => fitsKind(account, kind) && sameInstitution(account.institution, institution),
+        )?.id
+      : undefined) ??
     active.find((account) => account.kind === kind)?.id ??
     (kind === 'credit_card' ? null : active[0]?.id) ??
     null
@@ -85,6 +107,8 @@ export function pickAccount(
 
 export function useStatementImport() {
   const store = useStore();
+  const { settings } = useSettings();
+  const ownNames = useMemo(() => statementNames(settings.profile), [settings.profile]);
 
   const prepare = useCallback(
     async (name: string, bytes: Uint8Array): Promise<PrepareResult> => {
@@ -117,6 +141,7 @@ export function useStatementImport() {
             label: parser.label,
             accountKind: result.statement?.accountKind ?? parser.accountKind,
           },
+          institution: result.statement?.institution ?? parser.institution ?? null,
           result,
           alreadyImported: await store.imports.findCommittedByHash(fileHash),
         },
@@ -133,7 +158,29 @@ export function useStatementImport() {
         await store.settings.get<string>(
           lastAccountKey(prepared.parser.id, prepared.parser.accountKind),
         ),
+        prepared.institution,
       ),
+    [store],
+  );
+
+  const rememberFormatBank = useCallback(
+    async (prepared: PreparedImport, accountId: string) => {
+      if (!prepared.parser.id.startsWith('custom:') || prepared.institution) {
+        return;
+      }
+      const account = (await store.accounts.list()).find((item) => item.id === accountId);
+      if (!account?.institution) {
+        return;
+      }
+      const formats = (await store.settings.get<CustomCsvFormat[]>(customFormatsKey)) ?? [];
+      const id = prepared.parser.id.slice('custom:'.length);
+      await store.settings.set(
+        customFormatsKey,
+        formats.map((format) =>
+          format.id === id ? { ...format, institution: account.institution ?? undefined } : format,
+        ),
+      );
+    },
     [store],
   );
 
@@ -147,14 +194,16 @@ export function useStatementImport() {
         lines: prepared.result.transactions,
         issues: prepared.result.issues.filter((issue) => issue.reason !== 'broken-text'),
         ...(prepared.result.statement ? { statement: prepared.result.statement } : {}),
+        ownNames,
       });
       await store.settings.set(
         lastAccountKey(prepared.parser.id, prepared.parser.accountKind),
         accountId,
       );
+      await rememberFormatBank(prepared, accountId);
       return batchId;
     },
-    [store],
+    [ownNames, rememberFormatBank, store],
   );
 
   const teach = useCallback(
@@ -169,4 +218,31 @@ export function useStatementImport() {
   );
 
   return { prepare, suggestedAccount, stage, teach };
+}
+
+export function useCrossAccountMatch(
+  prepared: PreparedImport,
+  accountId: string,
+): CrossAccountMatch | null {
+  const lines = prepared.result.transactions;
+  const dates = lines.map((line) => line.occurredOn).sort();
+  const start = dates[0];
+  const last = dates.at(-1);
+  const { data } = useLiveQuery(`import:cross:${prepared.fileHash}:${accountId}`, async (s) => {
+    if (!start || !last) {
+      return null;
+    }
+    const existing = await s.imports.fingerprints({ start, end: addDays(last, 1) });
+    return crossAccountMatches(
+      lines.map((line) => ({
+        occurredOn: line.occurredOn,
+        amountCents: line.amountCents,
+        merchantKey: merchantKey(line.rawDescription),
+        externalId: line.externalId,
+      })),
+      existing,
+      accountId,
+    );
+  });
+  return data ?? null;
 }

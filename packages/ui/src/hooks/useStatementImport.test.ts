@@ -35,6 +35,16 @@ describe('pickAccount', () => {
     expect(pickAccount(accounts, 'checking', undefined)).toBe('checking');
   });
 
+  it('prefers an account of the same bank and skips a last account of another bank', () => {
+    const banked = [
+      { ...account('checking', 'checking'), institution: 'Nubank' },
+      { ...account('other', 'checking'), institution: 'Santander' },
+    ];
+    expect(pickAccount(banked, 'checking', 'checking', 'Santander')).toBe('other');
+    expect(pickAccount(banked, 'checking', 'checking', 'nubank')).toBe('checking');
+    expect(pickAccount(banked, 'checking', undefined, null)).toBe('checking');
+  });
+
   it('suggests a new account for card statements without a card account', () => {
     expect(pickAccount(accounts, 'credit_card', 'old-card')).toBeNull();
   });

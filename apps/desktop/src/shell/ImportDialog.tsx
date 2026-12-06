@@ -1,5 +1,5 @@
-import { createUlid, formatMoney } from '@lume/core';
-import type { AccountKind } from '@lume/db';
+import { createUlid, formatMoney, institutions, sameInstitution } from '@lume/core';
+import type { Account, AccountKind } from '@lume/db';
 import {
   acceptedFormats,
   applyIssueFixes,
@@ -10,13 +10,14 @@ import {
   type CsvSketch,
   type ParseIssue,
   useAccounts,
+  useCrossAccountMatch,
   useSettings,
   useStatementImport,
   useStore,
   type PreparedImport,
   type TriedParser,
 } from '@lume/ui';
-import { Check, CircleMinus, FileText } from 'lucide-react';
+import { Check, CircleMinus, FileText, Info } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatDate } from '../format';
 import { Overlay } from './Overlay';
@@ -25,6 +26,10 @@ import { useToast } from './useToast';
 export type PickedFile = { id: number; name: string; bytes: Uint8Array; accountId?: string };
 
 const newAccount = '__new__';
+
+function accountLabel(account: Account): string {
+  return account.institution ? `${account.institution} · ${account.name}` : account.name;
+}
 
 type Stage =
   | { kind: 'reading' }
@@ -106,6 +111,7 @@ export function ImportDialog({
       {stage.kind === 'repeated' && (
         <RepeatedFile
           prepared={stage.prepared}
+          onUndone={() => setStage({ kind: 'ready', prepared: stage.prepared })}
           onSee={() => {
             onClose();
             onSeeTransactions();
@@ -282,13 +288,19 @@ function RepeatedFile({
   prepared,
   onSee,
   onContinue,
+  onUndone,
 }: {
   prepared: PreparedImport;
   onSee: () => void;
   onContinue: () => void;
+  onUndone: () => void;
 }) {
   const { t, settings } = useSettings();
+  const store = useStore();
+  const { data: accounts = [] } = useAccounts();
+  const [busy, setBusy] = useState(false);
   const batch = prepared.alreadyImported;
+  const account = accounts.find((item) => item.id === batch?.accountId);
   if (!batch) {
     return null;
   }
@@ -309,8 +321,24 @@ function RepeatedFile({
           count: batch.rowCount,
         })}
       </p>
+      {account && (
+        <p className="muted import-hint">
+          {t('import.repeated.account', { account: accountLabel(account) })}
+        </p>
+      )}
       <p className="muted import-hint">{t('import.repeated.note')}</p>
       <div className="dialog-actions">
+        <button
+          className="button"
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            void store.imports.revert(batch.id).then(onUndone);
+          }}
+        >
+          {t('import.repeated.undo')}
+        </button>
         <button className="button" type="button" onClick={onContinue}>
           {t('import.repeated.continue')}
         </button>
@@ -393,6 +421,26 @@ function ImportForm({
   const { data: accounts = [] } = useAccounts();
   const [accountId, setAccountId] = useState<string>(initialAccountId ?? '');
   const [newName, setNewName] = useState(t(`account.kind.${prepared.parser.accountKind}`));
+  const [newBank, setNewBank] = useState(prepared.institution ?? '');
+  const cross = useCrossAccountMatch(prepared, accountId === newAccount ? '' : accountId);
+  const chosen = accounts.find((account) => account.id === accountId);
+  const bankMismatch =
+    prepared.institution &&
+    chosen?.institution &&
+    !sameInstitution(chosen.institution, prepared.institution)
+      ? prepared.institution
+      : null;
+  const sameBankAccount = bankMismatch
+    ? accounts.find(
+        (account) =>
+          !account.archivedAt &&
+          (account.kind === 'credit_card') === (prepared.parser.accountKind === 'credit_card') &&
+          sameInstitution(account.institution, bankMismatch),
+      )
+    : undefined;
+  const crossAccount = cross
+    ? accounts.find((account) => account.id === cross.accountId)
+    : undefined;
   const [busy, setBusy] = useState(false);
   const [fixedLines, setFixedLines] = useState<ReadonlySet<number>>(new Set());
 
@@ -427,6 +475,7 @@ function ImportForm({
       target = await store.accounts.create({
         name: newName.trim() || t(`account.kind.${kind}`),
         kind,
+        institution: newBank.trim() || null,
       });
     }
     const batchId = await stage({ ...prepared, result }, target);
@@ -491,21 +540,80 @@ function ImportForm({
         >
           {accounts.map((account) => (
             <option key={account.id} value={account.id}>
-              {account.name}
+              {accountLabel(account)}
             </option>
           ))}
           <option value={newAccount}>{t('import.dialog.newAccount')}</option>
         </select>
       </label>
       {accountId === newAccount && (
-        <label className="field">
-          <span>{t('import.dialog.newAccountName')}</span>
-          <input
-            className="input"
-            value={newName}
-            onChange={(event) => setNewName(event.target.value)}
-          />
-        </label>
+        <div className="import-new-account">
+          <label className="field">
+            <span>{t('account.institution')}</span>
+            <input
+              className="input"
+              list="import-banks"
+              placeholder={t('account.institutionPlaceholder')}
+              value={newBank}
+              onChange={(event) => setNewBank(event.target.value)}
+            />
+            <datalist id="import-banks">
+              {institutions.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          </label>
+          <label className="field">
+            <span>{t('import.dialog.newAccountName')}</span>
+            <input
+              className="input"
+              value={newName}
+              onChange={(event) => setNewName(event.target.value)}
+            />
+          </label>
+        </div>
+      )}
+      {bankMismatch && chosen?.institution && (
+        <p className="import-warning" role="status">
+          <Info size={16} aria-hidden="true" />
+          <span>
+            {t('import.warning.bank', { bank: bankMismatch, chosen: chosen.institution })}
+          </span>
+          <button
+            className="link-button"
+            type="button"
+            onClick={() => {
+              if (sameBankAccount) {
+                setAccountId(sameBankAccount.id);
+              } else {
+                setNewBank(bankMismatch);
+                setAccountId(newAccount);
+              }
+            }}
+          >
+            {sameBankAccount
+              ? t('import.warning.use', { account: accountLabel(sameBankAccount) })
+              : t('import.warning.create', { bank: bankMismatch })}
+          </button>
+        </p>
+      )}
+      {cross && crossAccount && (
+        <p className="import-warning" role="status">
+          <Info size={16} aria-hidden="true" />
+          <span>
+            {t('import.warning.cross', {
+              count: cross.count,
+              account: accountLabel(crossAccount),
+            })}
+          </span>
+          <button
+            className="link-button"
+            type="button"
+            onClick={() => setAccountId(crossAccount.id)}
+          >
+            {t('import.warning.importThere')}
+          </button>
+        </p>
       )}
       <div className="dialog-actions">
         <button className="button" type="button" onClick={onClose}>
