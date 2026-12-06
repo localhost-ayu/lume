@@ -1,4 +1,6 @@
 import {
+  addDays,
+  availableTotal,
   financialMonth,
   frequentPlace,
   isInRange,
@@ -11,7 +13,7 @@ import {
 } from '@lume/core';
 import type { Transaction } from '@lume/db';
 import { useCallback, useMemo } from 'react';
-import { useRecurrences, useTransactions } from './data';
+import { useAccountBalances, useAccounts, useRecurrences, useTransactions } from './data';
 import { useSettings } from './settings';
 import { useLiveQuery, useStore } from './store';
 
@@ -38,6 +40,9 @@ export function useMonthClose(range: DateRange) {
   );
   const current = useTransactions(range);
   const previous = useTransactions(previousRange);
+  const { data: accounts = [] } = useAccounts();
+  const { data: balancesBefore } = useAccountBalances(addDays(range.start, -1));
+  const { data: balancesAtEnd } = useAccountBalances(addDays(range.end, -1));
   const { data: recurrences = [] } = useRecurrences();
 
   const review = useMemo(
@@ -109,6 +114,8 @@ export function useMonthClose(range: DateRange) {
 
   return {
     review,
+    startCents: balancesBefore ? availableTotal(accounts, balancesBefore) : null,
+    endCents: balancesAtEnd ? availableTotal(accounts, balancesAtEnd) : null,
     previousRange,
     newRecurrences,
     map,

@@ -364,7 +364,7 @@ export function OnboardingDesktop({
 
           <aside className="onboarding-preview" aria-label={t('onboarding.previewLabel')}>
             <div className="onboarding-preview-head muted">
-              <span>{accountLine}</span>
+              <span>{done?.isCard ? t('account.kind.credit_card') : accountLine}</span>
               <span>{t('onboarding.previewTag')}</span>
             </div>
             <p className="onboarding-preview-label muted">

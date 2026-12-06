@@ -2,13 +2,16 @@ import {
   addDays,
   dedupeHashes,
   friendlyDescription,
+  knownMove,
   matchManualDuplicates,
   merchantKey,
   proposeLearnedRules,
   splitProblem,
   suggestForRow,
   type Cents,
+  type DateRange,
   type IsoDate,
+  type KnownMove,
   type RuleProposal,
   type SplitPart,
   type SuggestionSource,
@@ -35,6 +38,12 @@ export type ImportIssue = {
   content: string;
 };
 
+export type StatementFacts = {
+  period: DateRange | null;
+  balance: { cents: Cents; on: IsoDate } | null;
+  openingCents: Cents | null;
+};
+
 export type StageInput = {
   accountId: string;
   parserId: string;
@@ -42,6 +51,18 @@ export type StageInput = {
   fileHash: string;
   lines: readonly StatementLine[];
   issues: readonly ImportIssue[];
+  statement?: StatementFacts;
+};
+
+export const newSavingsAccount = 'new:savings';
+export const newCardAccount = 'new:credit_card';
+
+export type AccountStatements = {
+  accountId: string;
+  periods: DateRange[];
+  bank: { cents: Cents; on: IsoDate } | null;
+  statementOpeningCents: Cents | null;
+  earlierBillPaymentCents: Cents | null;
 };
 
 export type ImportBatchStatus = 'staged' | 'committed' | 'discarded';
@@ -58,6 +79,8 @@ export type ImportBatch = {
   createdAt: string;
   committedAt: string | null;
   rowCount: number;
+  period: DateRange | null;
+  bank: { cents: Cents; on: IsoDate } | null;
 };
 
 export type ImportSuggestion = {
@@ -84,6 +107,9 @@ export type ImportRow = {
   accountId: string | null;
   status: ImportRowStatus;
   transactionId: string | null;
+  move: KnownMove | null;
+  transferAccountId: string | null;
+  excluded: boolean;
 };
 
 export type ImportRowPatch = {
@@ -91,6 +117,8 @@ export type ImportRowPatch = {
   accountId?: string | null;
   description?: string;
   status?: ImportRowStatus;
+  transferAccountId?: string | null;
+  excluded?: boolean;
 };
 
 type BatchRow = {
@@ -104,6 +132,10 @@ type BatchRow = {
   created_at: string;
   committed_at: string | null;
   row_count: number;
+  period_start: string | null;
+  period_end: string | null;
+  bank_balance_cents: number | null;
+  bank_balance_on: string | null;
 };
 
 type RowRow = {
@@ -128,6 +160,9 @@ type RowRow = {
   final_account_id: string | null;
   status: ImportRowStatus;
   transaction_id: string | null;
+  suggested_move: KnownMove | null;
+  final_transfer_account_id: string | null;
+  final_excluded: number;
 };
 
 function toBatch(row: BatchRow): ImportBatch {
@@ -142,6 +177,12 @@ function toBatch(row: BatchRow): ImportBatch {
     createdAt: row.created_at,
     committedAt: row.committed_at,
     rowCount: row.row_count,
+    period:
+      row.period_start && row.period_end ? { start: row.period_start, end: row.period_end } : null,
+    bank:
+      row.bank_balance_cents !== null && row.bank_balance_on
+        ? { cents: row.bank_balance_cents, on: row.bank_balance_on }
+        : null,
   };
 }
 
@@ -159,6 +200,13 @@ function readTagIds(json: string | null): string[] {
 }
 
 type PlacedRow = RowRow & { accountId: string; dedupeHash: string };
+
+export type NewAccountNames = { savings: string; creditCard: string };
+
+const defaultAccountNames: NewAccountNames = {
+  savings: 'Guardado',
+  creditCard: 'Cartão de crédito',
+};
 
 function placeRows(rows: readonly RowRow[], batchAccountId: string): PlacedRow[] {
   const moved = rows.filter(
@@ -210,11 +258,15 @@ function toImportRow(row: RowRow): ImportRow {
     accountId: row.final_account_id,
     status: row.status,
     transactionId: row.transaction_id,
+    move: row.suggested_move,
+    transferAccountId: row.final_transfer_account_id,
+    excluded: row.final_excluded !== 0,
   };
 }
 
 const batchColumns = `b.id, b.account_id, b.parser_id, b.file_name, b.file_hash, b.status,
-  b.issues_json, b.created_at, b.committed_at,
+  b.issues_json, b.created_at, b.committed_at, b.period_start, b.period_end,
+  b.bank_balance_cents, b.bank_balance_on,
   (SELECT COUNT(*) FROM import_rows r WHERE r.batch_id = b.id) AS row_count`;
 
 const dismissedProposalsKey = 'import.dismissedRuleProposals';
@@ -342,16 +394,28 @@ export function importsRepository(deps: RepositoryDeps) {
         rules.list(),
         rules.memory(),
         rules.heuristics(),
-        driver.select<{ id: string; external_id: string | null; dedupe_hash: string | null }>(
-          `SELECT id, external_id, dedupe_hash FROM transactions
+        driver.select<{
+          id: string;
+          external_id: string | null;
+          dedupe_hash: string | null;
+          amount_cents: number;
+        }>(
+          `SELECT id, external_id, dedupe_hash, amount_cents FROM transactions
            WHERE account_id = ? AND deleted_at IS NULL
              AND (external_id IS NOT NULL OR dedupe_hash IS NOT NULL)`,
           [input.accountId],
         ),
       ]);
       const byExternalId = new Map(
-        existing.filter((row) => row.external_id).map((row) => [row.external_id, row.id]),
+        existing.filter((row) => row.external_id).map((row) => [row.external_id ?? '', row.id]),
       );
+      const accounts = await driver.select<{ id: string; kind: string }>(
+        `SELECT id, kind FROM accounts WHERE deleted_at IS NULL AND archived_at IS NULL
+         ORDER BY created_at`,
+      );
+      const firstOfKind = (kind: string, fallback: string) =>
+        accounts.find((account) => account.kind === kind && account.id !== input.accountId)?.id ??
+        fallback;
       const byHash = new Map(
         existing.filter((row) => row.dedupe_hash).map((row) => [row.dedupe_hash, row.id]),
       );
@@ -388,8 +452,10 @@ export function importsRepository(deps: RepositoryDeps) {
       const statements: Statement[] = [
         {
           sql: `INSERT INTO import_batches
-                (id, account_id, parser_id, file_name, file_hash, status, issues_json, created_at)
-                VALUES (?, ?, ?, ?, ?, 'staged', ?, ?)`,
+                (id, account_id, parser_id, file_name, file_hash, status, issues_json, created_at,
+                 period_start, period_end, bank_balance_cents, bank_balance_on,
+                 statement_opening_cents)
+                VALUES (?, ?, ?, ?, ?, 'staged', ?, ?, ?, ?, ?, ?, ?)`,
           params: [
             batchId,
             input.accountId,
@@ -398,6 +464,11 @@ export function importsRepository(deps: RepositoryDeps) {
             input.fileHash,
             JSON.stringify(input.issues),
             context.now(),
+            input.statement?.period?.start ?? null,
+            input.statement?.period?.end ?? null,
+            input.statement?.balance?.cents ?? null,
+            input.statement?.balance?.on ?? null,
+            input.statement?.openingCents ?? null,
           ],
         },
       ];
@@ -405,16 +476,26 @@ export function importsRepository(deps: RepositoryDeps) {
         const key = keys[index] ?? '';
         const hash = hashes[index] ?? '';
         const duplicateOf = duplicates[index] ?? null;
-        const suggestion = suggestForRow(
-          { description: line.rawDescription, merchantKey: key, amountCents: line.amountCents },
-          categorize,
-        );
+        const move = knownMove(line.rawDescription);
+        const transferAccountId =
+          move === 'savings'
+            ? firstOfKind('savings', newSavingsAccount)
+            : move === 'cardTopUp'
+              ? firstOfKind('credit_card', newCardAccount)
+              : null;
+        const suggestion = move
+          ? null
+          : suggestForRow(
+              { description: line.rawDescription, merchantKey: key, amountCents: line.amountCents },
+              categorize,
+            );
         statements.push({
           sql: `INSERT INTO import_rows
                 (id, batch_id, line, occurred_on, amount_cents, raw_description, merchant_key,
                  external_id, dedupe_hash, duplicate_of, suggested_category_id, suggestion_source,
-                 suggestion_detail, suggested_rule_id, final_category_id, final_description, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                 suggestion_detail, suggested_rule_id, final_category_id, final_description, status,
+                 suggested_move, final_transfer_account_id, final_excluded)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           params: [
             context.newId(),
             batchId,
@@ -433,6 +514,9 @@ export function importsRepository(deps: RepositoryDeps) {
             suggestion?.categoryId ?? null,
             friendlyDescription(line.rawDescription),
             duplicateOf ? 'duplicate' : 'new',
+            move,
+            transferAccountId,
+            move === 'loan' ? 1 : 0,
           ],
         });
       });
@@ -491,6 +575,17 @@ export function importsRepository(deps: RepositoryDeps) {
         assignments.push('status = ?');
         params.push(patch.status);
       }
+      if (patch.transferAccountId !== undefined) {
+        assignments.push('final_transfer_account_id = ?');
+        params.push(patch.transferAccountId);
+        if (patch.transferAccountId) {
+          assignments.push('final_category_id = NULL', 'final_splits_json = NULL');
+        }
+      }
+      if (patch.excluded !== undefined) {
+        assignments.push('final_excluded = ?');
+        params.push(patch.excluded ? 1 : 0);
+      }
       if (assignments.length === 0 || ids.length === 0) {
         return;
       }
@@ -546,7 +641,7 @@ export function importsRepository(deps: RepositoryDeps) {
       ]);
     },
 
-    async commit(batchId: string): Promise<number> {
+    async commit(batchId: string, names: NewAccountNames = defaultAccountNames): Promise<number> {
       const [batch] = await driver.select<{
         account_id: string;
         status: ImportBatchStatus;
@@ -565,8 +660,9 @@ export function importsRepository(deps: RepositoryDeps) {
         account_id: string;
         external_id: string | null;
         dedupe_hash: string | null;
+        amount_cents: number;
       }>(
-        `SELECT account_id, external_id, dedupe_hash FROM transactions
+        `SELECT account_id, external_id, dedupe_hash, amount_cents FROM transactions
          WHERE account_id IN (${accountIds.map(() => '?').join(', ')}) AND deleted_at IS NULL`,
         accountIds,
       );
@@ -597,15 +693,67 @@ export function importsRepository(deps: RepositoryDeps) {
         ),
       );
       const statements: Statement[] = [];
+      const createdAccounts = new Map<string, string>();
+      const targetOf = (row: RowRow): string | null => {
+        const target = row.final_transfer_account_id;
+        if (target !== newSavingsAccount && target !== newCardAccount) {
+          return target;
+        }
+        const existingId = createdAccounts.get(target);
+        if (existingId) {
+          return existingId;
+        }
+        const id = context.newId();
+        createdAccounts.set(target, id);
+        statements.push(
+          ...insertRow(
+            'accounts',
+            {
+              id,
+              name: target === newSavingsAccount ? names.savings : names.creditCard,
+              kind: target === newSavingsAccount ? 'savings' : 'credit_card',
+              currency: 'BRL',
+              color: null,
+              icon: null,
+            },
+            context,
+          ),
+        );
+        return id;
+      };
       for (const [index, row] of rows.entries()) {
         const transactionId = context.newId();
+        const target = targetOf(row);
+        const pairId = target && target !== row.accountId ? context.newId() : null;
+        if (pairId && target) {
+          statements.push(
+            ...insertRow(
+              'transactions',
+              {
+                id: context.newId(),
+                account_id: target,
+                category_id: null,
+                occurred_on: row.occurred_on,
+                amount_cents: -row.amount_cents,
+                description: row.final_description,
+                merchant_key: row.merchant_key || null,
+                source: 'manual',
+                import_batch_id: batchId,
+                transfer_pair_id: pairId,
+              },
+              context,
+            ),
+          );
+        }
         statements.push(
           ...insertRow(
             'transactions',
             {
               id: transactionId,
               account_id: row.accountId,
-              category_id: row.final_category_id,
+              category_id: pairId ? null : row.final_category_id,
+              transfer_pair_id: pairId,
+              excluded: row.final_excluded,
               occurred_on: row.occurred_on,
               amount_cents: row.amount_cents,
               description: row.final_description,
@@ -701,6 +849,145 @@ export function importsRepository(deps: RepositoryDeps) {
           params: [batchId],
         },
       ]);
+    },
+
+    async moveBatch(batchId: string, accountId: string): Promise<string> {
+      const [batch] = await driver.select<{ account_id: string }>(
+        `SELECT account_id FROM import_batches WHERE id = ? AND status = 'committed'`,
+        [batchId],
+      );
+      if (!batch) {
+        throw new Error(`Batch ${batchId} is not committed`);
+      }
+      const from = batch.account_id;
+      if (from === accountId) {
+        return from;
+      }
+      const moving = await driver.select<{
+        id: string;
+        occurred_on: string;
+        amount_cents: number;
+        merchant_key: string | null;
+        transfer_pair_id: string | null;
+      }>(
+        `SELECT id, occurred_on, amount_cents, merchant_key, transfer_pair_id FROM transactions
+         WHERE import_batch_id = ? AND account_id = ? AND deleted_at IS NULL
+         ORDER BY occurred_on, id`,
+        [batchId, from],
+      );
+      const hashes = dedupeHashes(
+        moving.map((row) => ({
+          accountId,
+          occurredOn: row.occurred_on,
+          amountCents: row.amount_cents,
+          merchantKey: row.merchant_key ?? '',
+        })),
+      );
+      const pairIds = moving.flatMap((row) => (row.transfer_pair_id ? [row.transfer_pair_id] : []));
+      const partners =
+        pairIds.length === 0
+          ? []
+          : await driver.select<{ id: string; account_id: string; transfer_pair_id: string }>(
+              `SELECT id, account_id, transfer_pair_id FROM transactions
+               WHERE deleted_at IS NULL AND transfer_pair_id IN (${pairIds.map(() => '?').join(', ')})
+                 AND id NOT IN (${moving.map(() => '?').join(', ')})`,
+              [...pairIds, ...moving.map((row) => row.id)],
+            );
+      const broken = new Set(
+        partners
+          .filter((partner) => partner.account_id === accountId)
+          .map((partner) => partner.transfer_pair_id),
+      );
+      const statements: Statement[] = moving.flatMap((row, index) =>
+        updateRow(
+          'transactions',
+          row.id,
+          {
+            account_id: accountId,
+            dedupe_hash: hashes[index] ?? null,
+            ...(row.transfer_pair_id && broken.has(row.transfer_pair_id)
+              ? { transfer_pair_id: null }
+              : {}),
+          },
+          context,
+        ),
+      );
+      for (const partner of partners.filter((item) => broken.has(item.transfer_pair_id))) {
+        statements.push(
+          ...updateRow('transactions', partner.id, { transfer_pair_id: null }, context),
+        );
+      }
+      statements.push({
+        sql: 'UPDATE import_batches SET account_id = ? WHERE id = ?',
+        params: [accountId, batchId],
+      });
+      await write(statements);
+      return from;
+    },
+
+    async accountStatements(): Promise<AccountStatements[]> {
+      const batches = await driver.select<{
+        id: string;
+        account_id: string;
+        period_start: string | null;
+        period_end: string | null;
+        bank_balance_cents: number | null;
+        bank_balance_on: string | null;
+        statement_opening_cents: number | null;
+        created_at: string;
+      }>(
+        `SELECT id, account_id, period_start, period_end, bank_balance_cents, bank_balance_on,
+                statement_opening_cents, created_at
+         FROM import_batches WHERE status = 'committed'
+         ORDER BY period_start, created_at`,
+      );
+      const payments = await driver.select<{
+        import_batch_id: string;
+        occurred_on: string;
+        amount_cents: number;
+        description: string;
+      }>(
+        `SELECT t.import_batch_id, t.occurred_on, t.amount_cents, t.description
+         FROM transactions t JOIN accounts a ON a.id = t.account_id
+         WHERE t.deleted_at IS NULL AND a.kind = 'credit_card' AND t.amount_cents > 0
+           AND t.import_batch_id IS NOT NULL
+         ORDER BY t.occurred_on`,
+      );
+      const byAccount = new Map<string, typeof batches>();
+      for (const batch of batches) {
+        byAccount.set(batch.account_id, [...(byAccount.get(batch.account_id) ?? []), batch]);
+      }
+      return [...byAccount].map(([accountId, list]) => {
+        const dated = list.filter((batch) => batch.period_start && batch.period_end);
+        const withBalance = list
+          .filter((batch) => batch.bank_balance_cents !== null && batch.bank_balance_on)
+          .sort(
+            (a, b) =>
+              (a.bank_balance_on ?? '').localeCompare(b.bank_balance_on ?? '') ||
+              a.created_at.localeCompare(b.created_at),
+          )
+          .at(-1);
+        const first = dated[0];
+        const firstPayment = first
+          ? payments.find(
+              (payment) =>
+                payment.import_batch_id === first.id && /pagamento/i.test(payment.description),
+            )
+          : undefined;
+        return {
+          accountId,
+          periods: dated.map((batch) => ({
+            start: batch.period_start ?? '',
+            end: batch.period_end ?? '',
+          })),
+          bank:
+            withBalance?.bank_balance_cents != null && withBalance.bank_balance_on
+              ? { cents: withBalance.bank_balance_cents, on: withBalance.bank_balance_on }
+              : null,
+          statementOpeningCents: first?.statement_opening_cents ?? null,
+          earlierBillPaymentCents: firstPayment?.amount_cents ?? null,
+        };
+      });
     },
 
     async ruleProposals(): Promise<RuleProposal[]> {

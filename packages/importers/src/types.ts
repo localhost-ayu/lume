@@ -1,4 +1,4 @@
-import type { Cents, IsoDate } from '@lume/core';
+import type { Cents, DateRange, IsoDate } from '@lume/core';
 
 export type FileInput = {
   name: string;
@@ -29,9 +29,17 @@ export type ParseIssue = {
   fix?: RawTransaction;
 };
 
+export type StatementInfo = {
+  accountKind?: 'checking' | 'credit_card';
+  period: DateRange | null;
+  balance: { cents: Cents; on: IsoDate } | null;
+  openingCents: Cents | null;
+};
+
 export type ParseResult = {
   transactions: RawTransaction[];
   issues: ParseIssue[];
+  statement?: StatementInfo;
 };
 
 export interface StatementParser {

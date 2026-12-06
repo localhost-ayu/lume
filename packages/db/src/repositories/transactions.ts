@@ -177,7 +177,7 @@ export function transactionsRepository({ driver, context, write }: RepositoryDep
     async listUncategorized(): Promise<Transaction[]> {
       const rows = await driver.select<TransactionRow>(
         `SELECT ${columns} ${fromClause}
-         AND c.id IS NULL AND t.transfer_pair_id IS NULL
+         AND c.id IS NULL AND t.transfer_pair_id IS NULL AND t.excluded = 0
          AND NOT EXISTS (SELECT 1 FROM transaction_splits s
                          WHERE s.transaction_id = t.id AND s.deleted_at IS NULL)
          ORDER BY t.occurred_on DESC, t.created_at DESC, t.id DESC`,

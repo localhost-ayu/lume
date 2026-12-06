@@ -1919,6 +1919,11 @@ p {
   color: var(--color-accent);
 }
 
+.close-balances {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .close-flow {
   max-width: 340px;
   font-size: 15px;
@@ -2695,6 +2700,23 @@ p {
   font-family: var(--font-number);
   font-size: 11px;
   color: var(--color-text-muted);
+}
+
+.review-move {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.review-move .cell-select {
+  font-size: inherit;
+  color: var(--color-text);
+}
+
+.review-move-exclude {
+  cursor: pointer;
 }
 
 .tag-remove {
@@ -4206,6 +4228,73 @@ p {
 .account-facts dd {
   margin: 0;
   text-align: right;
+}
+
+.account-check {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+  font-size: 13px;
+}
+
+.account-check h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.account-check h4 {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.account-check p {
+  margin: 0;
+}
+
+.account-check-ok {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.account-check-causes,
+.account-imports {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-check-causes li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.account-imports li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-import-name {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.account-import-name span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .account-editor-actions {
@@ -11275,4 +11364,17 @@ button.quick-field:disabled {
 .crop-hint {
   margin: 8px 0 12px;
   font-size: 13px;
+}
+
+.hero-bills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--color-text);
+}
+
+.hero-flow-label {
+  font-weight: 600;
 }

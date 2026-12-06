@@ -1,10 +1,11 @@
+import { addDays } from '@lume/core';
 import {
   closestStatementAmount,
   parseStatementAmount,
   parseStatementDate,
   repairBrokenText,
 } from '../values';
-import type { ParseIssue, RawTransaction, StatementParser } from '../types';
+import type { ParseIssue, RawTransaction, StatementInfo, StatementParser } from '../types';
 
 function lineAt(text: string, index: number): number {
   let line = 1;
@@ -28,6 +29,24 @@ function decodeEntities(text: string): string {
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&amp;/g, '&');
+}
+
+function headerDate(text: string, tag: string) {
+  return parseStatementDate(field(text, tag).slice(0, 8));
+}
+
+function statementInfo(text: string): StatementInfo {
+  const start = headerDate(text, 'DTSTART');
+  const end = headerDate(text, 'DTEND');
+  const ledger = /<LEDGERBAL>([\s\S]*?)(?:<\/LEDGERBAL>|$)/i.exec(text)?.[1] ?? '';
+  const balanceCents = parseStatementAmount(field(ledger, 'BALAMT'));
+  const balanceOn = headerDate(ledger, 'DTASOF');
+  return {
+    accountKind: /<CCSTMTRS>/i.test(text) ? 'credit_card' : 'checking',
+    period: start && end && start <= end ? { start, end: addDays(end, 1) } : null,
+    balance: balanceCents !== null && balanceOn ? { cents: balanceCents, on: balanceOn } : null,
+    openingCents: null,
+  };
 }
 
 export const ofx: StatementParser = {
@@ -77,6 +96,6 @@ export const ofx: StatementParser = {
         issues.push({ line, reason: 'broken-text', content, fix: build(amountCents, repaired) });
       }
     }
-    return { transactions, issues };
+    return { transactions, issues, statement: statementInfo(text) };
   },
 };

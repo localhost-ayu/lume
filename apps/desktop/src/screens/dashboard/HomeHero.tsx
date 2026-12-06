@@ -25,14 +25,35 @@ type HomeHeroProps = {
 function useCaption(home: HomeHeroProps['home'], range: DateRange): string {
   const { t, settings } = useSettings();
   const month = formatMonthName(range.start, settings.locale);
-  if (home.dayCount === 0) {
-    return t('home.ahead', { month });
+  if (!home.isCurrent && range.start < home.today) {
+    return t('home.availableEnd', { month });
   }
-  const short = home.summary.netCents < 0;
-  if (home.isCurrent) {
-    return t(short ? 'home.overSoFar' : 'home.leftSoFar', { month });
+  return t('home.available');
+}
+
+function Bills({ home }: { home: HomeHeroProps['home'] }) {
+  const { t, settings } = useSettings();
+  if (home.bills.length === 0) {
+    return null;
   }
-  return t(short ? 'home.over' : 'home.left', { month });
+  return (
+    <p className="hero-bills">
+      {home.bills.map((bill) => {
+        const amount = formatMoney(bill.owedCents, { locale: settings.locale });
+        return (
+          <span key={bill.accountId}>
+            {bill.dueOn
+              ? t('home.billDue', {
+                  name: bill.name,
+                  amount,
+                  day: Number(dayOfMonth(bill.dueOn)),
+                })
+              : t('home.billOwed', { name: bill.name, amount })}
+          </span>
+        );
+      })}
+    </p>
+  );
 }
 
 function Comparison({ home }: { home: HomeHeroProps['home'] }) {
@@ -57,7 +78,7 @@ export function HomeHero({ home, range }: HomeHeroProps) {
     ? t(`greeting.${period}.named`, { name: firstName })
     : t(`greeting.${period}`);
 
-  const actual = home.summary.daily.slice(0, home.dayCount).map((day) => day.cumulativeCents);
+  const actual = home.daily.slice(0, home.dayCount).map((day) => day.cumulativeCents);
   const projected = home.projection?.days.map((day) => day.cumulativeCents) ?? [];
   const end = home.projection?.endCents;
   const markers: RiverMarker[] = home.notable.map((transaction) => ({
@@ -78,7 +99,8 @@ export function HomeHero({ home, range }: HomeHeroProps) {
     });
   }
   const endAmount = end === undefined ? '' : formatMoney(end, { locale: settings.locale });
-  const isEmpty = home.summary.transactionCount === 0 && projected.length < 2;
+  const isEmpty =
+    home.summary.transactionCount === 0 && projected.length < 2 && home.available === 0;
 
   return (
     <section className="home-hero" aria-busy={home.loading}>
@@ -97,9 +119,11 @@ export function HomeHero({ home, range }: HomeHeroProps) {
         >
           <span />
         </span>
-        <HeroMoney cents={home.summary.netCents} className="rise" />
+        <HeroMoney cents={home.available} className="rise" />
       </span>
+      <Bills home={home} />
       <div className="hero-flow">
+        <span className="hero-flow-label">{t('home.thisMonth')}</span>
         <span>
           {t('home.in')} <Money cents={home.summary.incomeCents} />
         </span>

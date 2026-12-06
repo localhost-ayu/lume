@@ -1,6 +1,9 @@
 import {
   addDays,
   addMonths,
+  availableTotal,
+  balanceDaily,
+  isAvailableAccount,
   biggestExpenses,
   categoryReason,
   changeRatio,
@@ -23,7 +26,8 @@ import {
 } from '@lume/core';
 import type { ImportBatch, Recurrence, Transaction } from '@lume/db';
 import { useMemo } from 'react';
-import { useMonthSummary, useRecurrences } from './data';
+import { useAccountBalances, useAccounts, useMonthSummary, useRecurrences } from './data';
+import { useCardBills } from './useCardStatements';
 import { useInbox } from './useInbox';
 import { usePendingMonthClose } from './useMonthClose';
 import { useSettings } from './settings';
@@ -117,13 +121,39 @@ export function useHome(range: DateRange, today: string = toIsoDate(new Date()))
     [recurrences],
   );
 
+  const { data: accounts = [] } = useAccounts();
+  const availableIds = useMemo(
+    () => new Set(accounts.filter(isAvailableAccount).map((account) => account.id)),
+    [accounts],
+  );
+  const balanceDay = isCurrent || range.start > today ? today : addDays(range.end, -1);
+  const { data: balancesNow } = useAccountBalances(balanceDay);
+  const { data: balancesBefore } = useAccountBalances(addDays(range.start, -1));
+  const available = balancesNow ? availableTotal(accounts, balancesNow) : 0;
+  const startCents = balancesBefore ? availableTotal(accounts, balancesBefore) : 0;
+  const bills = useCardBills(today);
+
+  const daily = useMemo(
+    () => balanceDaily(startCents, current.transactions, range, availableIds),
+    [availableIds, current.transactions, range, startCents],
+  );
+
   const projection = useMemo(() => {
     if (!isCurrent) {
       return null;
     }
-    const expected = expectedEntries(active, today, range.end);
-    return projectMonth(current.summary.daily, today, expected);
-  }, [active, current.summary.daily, isCurrent, range.end, today]);
+    const expected = [
+      ...expectedEntries(
+        active.filter((recurrence) => availableIds.has(recurrence.accountId)),
+        today,
+        range.end,
+      ),
+      ...bills
+        .filter((bill) => bill.dueOn && bill.dueOn > today && bill.dueOn < range.end)
+        .map((bill) => ({ date: bill.dueOn ?? today, amountCents: -bill.owedCents, source: bill })),
+    ];
+    return projectMonth(daily, today, expected);
+  }, [active, availableIds, bills, daily, isCurrent, range.end, today]);
 
   const upcoming: ExpectedEntry<Recurrence>[] = useMemo(() => {
     if (!isCurrent && range.start < today) {
@@ -203,6 +233,10 @@ export function useHome(range: DateRange, today: string = toIsoDate(new Date()))
     totalDays,
     previousRange,
     summary: current.summary,
+    available,
+    startCents,
+    daily,
+    bills,
     transactions: current.transactions,
     loading: current.loading,
     error: current.error,

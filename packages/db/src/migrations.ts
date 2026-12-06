@@ -266,6 +266,20 @@ export const migrations: readonly Migration[] = [
       )`,
     ],
   },
+  {
+    version: 14,
+    name: 'statement balance and one-sided moves',
+    statements: [
+      `ALTER TABLE import_batches ADD COLUMN period_start TEXT NULL`,
+      `ALTER TABLE import_batches ADD COLUMN period_end TEXT NULL`,
+      `ALTER TABLE import_batches ADD COLUMN bank_balance_cents INTEGER NULL`,
+      `ALTER TABLE import_batches ADD COLUMN bank_balance_on TEXT NULL`,
+      `ALTER TABLE import_batches ADD COLUMN statement_opening_cents INTEGER NULL`,
+      `ALTER TABLE import_rows ADD COLUMN suggested_move TEXT NULL`,
+      `ALTER TABLE import_rows ADD COLUMN final_transfer_account_id TEXT NULL`,
+      `ALTER TABLE import_rows ADD COLUMN final_excluded INTEGER NOT NULL DEFAULT 0`,
+    ],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (

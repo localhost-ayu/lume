@@ -12,6 +12,7 @@ import {
   type ImportReview,
   useDelayedFlag,
 } from '@lume/ui';
+import { newCardAccount, newSavingsAccount } from '@lume/db';
 import { formatMoney } from '@lume/core';
 import type { Account } from '@lume/db';
 import { Check, ChevronDown, FileText, Repeat2, Sparkles, Split, X } from 'lucide-react';
@@ -354,6 +355,9 @@ export function ReviewDesktop({ batchId, onDone, onBack, onOpenBackups }: Props)
                         .accountId
                     }
                     accountName={accountName}
+                    otherAccounts={movableAccounts.filter(
+                      (account) => account.id !== batch?.accountId,
+                    )}
                     editing={editingId === row.id}
                     onEdit={setEditingId}
                     onSplit={setSplittingId}
@@ -461,6 +465,7 @@ function ReviewRow({
   categories,
   transferAccount,
   accountName,
+  otherAccounts,
   editing,
   onEdit,
   onSplit,
@@ -473,6 +478,7 @@ function ReviewRow({
   categories: CategoryView[];
   transferAccount: string | undefined;
   accountName: (id: string) => string;
+  otherAccounts: Account[];
   editing: boolean;
   onEdit: (id: string) => void;
   onSplit: (id: string) => void;
@@ -482,6 +488,12 @@ function ReviewRow({
 }) {
   const { t } = useSettings();
   const kind = row.amountCents < 0 ? 'expense' : 'income';
+  const moveAccountName = (id: string) =>
+    id === newSavingsAccount
+      ? t('review.move.newSavings')
+      : id === newCardAccount
+        ? t('review.move.newCard')
+        : accountName(id);
   const included = row.status === 'new';
   const selected = review.selected.has(row.id) || review.focusedId === row.id;
 
@@ -539,6 +551,7 @@ function ReviewRow({
                 <X size={11} aria-hidden="true" />
               </button>
             )}
+            <MoveControl row={row} review={review} otherAccounts={otherAccounts} />
             {row.tagIds.map((tagId) => (
               <button
                 key={tagId}
@@ -619,6 +632,7 @@ function ReviewRow({
         <ReasonText
           row={row}
           transferAccount={transferAccount ? accountName(transferAccount) : null}
+          moveAccount={row.transferAccountId ? moveAccountName(row.transferAccountId) : null}
         />
       </span>
       <span role="gridcell" className="tx-amount">
@@ -628,13 +642,115 @@ function ReviewRow({
   );
 }
 
-function ReasonText({ row, transferAccount }: { row: ImportRow; transferAccount: string | null }) {
+function MoveControl({
+  row,
+  review,
+  otherAccounts,
+}: {
+  row: ImportRow;
+  review: ImportReview;
+  otherAccounts: Account[];
+}) {
+  const { t } = useSettings();
+  if (row.excluded) {
+    return (
+      <button
+        className="tag tag-remove review-moved"
+        type="button"
+        title={t('review.move.countIt')}
+        aria-label={t('review.move.countIt')}
+        onClick={(event) => {
+          event.stopPropagation();
+          void review.setExcluded([row.id], false);
+        }}
+      >
+        {t('review.move.excluded')}
+        <X size={11} aria-hidden="true" />
+      </button>
+    );
+  }
+  if (!row.move && !row.transferAccountId) {
+    return null;
+  }
+  if (row.move === 'loan' && !row.transferAccountId) {
+    return (
+      <button
+        className="tag review-move-exclude"
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          void review.setExcluded([row.id], true);
+        }}
+      >
+        {t('review.move.exclude')}
+      </button>
+    );
+  }
+  const savingsKind = row.move === 'cardTopUp' ? 'credit_card' : 'savings';
+  const placeholder = row.move === 'cardTopUp' ? newCardAccount : newSavingsAccount;
+  const targets = otherAccounts.filter((account) =>
+    row.move === 'cardTopUp' ? account.kind === 'credit_card' : account.kind !== 'credit_card',
+  );
+  return (
+    <span className="review-move" onClick={(event) => event.stopPropagation()}>
+      <Repeat2 size={12} aria-hidden="true" />
+      <select
+        className="cell-select"
+        value={row.transferAccountId ?? ''}
+        aria-label={t('review.move.label')}
+        onChange={(event) => void review.setTransfer([row.id], event.target.value || null)}
+      >
+        <option value="">{t('review.move.none')}</option>
+        {targets.map((account) => (
+          <option key={account.id} value={account.id}>
+            {t('review.move.to', { account: account.name })}
+          </option>
+        ))}
+        {!targets.some((account) => account.kind === savingsKind) && (
+          <option value={placeholder}>
+            {t('review.move.to', {
+              account: t(
+                placeholder === newCardAccount ? 'review.move.newCard' : 'review.move.newSavings',
+              ),
+            })}
+          </option>
+        )}
+      </select>
+    </span>
+  );
+}
+
+function ReasonText({
+  row,
+  transferAccount,
+  moveAccount,
+}: {
+  row: ImportRow;
+  transferAccount: string | null;
+  moveAccount: string | null;
+}) {
   const { t } = useSettings();
   const suggestion = row.suggestion;
   if (row.duplicateOf) {
     return (
       <span className="reason" data-kind="duplicate">
         {t('review.duplicate')}
+      </span>
+    );
+  }
+  if (row.excluded) {
+    return (
+      <span className="reason" data-kind="transfer">
+        {t('review.why.loan')}
+      </span>
+    );
+  }
+  if (moveAccount) {
+    return (
+      <span className="reason" data-kind="transfer">
+        {t(row.move === 'savings' ? 'review.why.savings' : 'review.why.move', {
+          account: moveAccount,
+        })}
       </span>
     );
   }
