@@ -11704,6 +11704,36 @@ button.quick-field:disabled {
   font-size: 13px;
 }
 
+.hero-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.hero-view button {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.hero-source {
+  font-size: 13px;
+}
+
+.hero-free {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--color-text);
+}
+
 .hero-bills {
   display: flex;
   flex-wrap: wrap;

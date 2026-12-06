@@ -1,9 +1,10 @@
 import {
   addDays,
   addMonths,
-  availableTotal,
+  freeAfterBills,
+  isInView,
+  viewTotal,
   balanceDaily,
-  isAvailableAccount,
   biggestExpenses,
   categoryReason,
   changeRatio,
@@ -33,9 +34,10 @@ import {
   useRecurrences,
   useMonthStart,
 } from './data';
-import { useCardBills } from './useCardStatements';
+import { useCardBills, useCardStatements } from './useCardStatements';
 import { useInbox } from './useInbox';
 import { usePendingMonthClose } from './useMonthClose';
+import { useSettings } from './settings';
 import { useLiveQuery } from './store';
 
 const recentLimit = 5;
@@ -126,17 +128,72 @@ export function useHome(range: DateRange, today: string = toIsoDate(new Date()))
     [recurrences],
   );
 
+  const { settings } = useSettings();
+  const view = settings.homeBalance;
   const { data: accounts = [] } = useAccounts();
+  const viewAccounts = useMemo(
+    () => accounts.filter((account) => isInView(account, view)),
+    [accounts, view],
+  );
   const availableIds = useMemo(
-    () => new Set(accounts.filter(isAvailableAccount).map((account) => account.id)),
-    [accounts],
+    () => new Set(viewAccounts.map((account) => account.id)),
+    [viewAccounts],
   );
   const balanceDay = isCurrent || range.start > today ? today : addDays(range.end, -1);
   const { data: balancesNow } = useAccountBalances(balanceDay);
   const { data: balancesBefore } = useAccountBalances(addDays(range.start, -1));
-  const available = balancesNow ? availableTotal(accounts, balancesNow) : 0;
-  const startCents = balancesBefore ? availableTotal(accounts, balancesBefore) : 0;
+  const available = balancesNow ? viewTotal(accounts, balancesNow, view) : 0;
+  const startCents = balancesBefore ? viewTotal(accounts, balancesBefore, view) : 0;
   const bills = useCardBills(today);
+  const statements = useCardStatements(today);
+  const hasSavings = accounts.some((account) => isInView(account, 'saved'));
+  const hasAccounts = accounts.some((account) => isInView(account, 'account'));
+  const parts =
+    balancesNow && hasSavings && hasAccounts
+      ? {
+          accountCents: viewTotal(accounts, balancesNow, 'account'),
+          savedCents: viewTotal(accounts, balancesNow, 'saved'),
+        }
+      : null;
+  const { data: sources } = useLiveQuery(`home:sources:${balanceDay}`, async (store) => {
+    const [states, checks] = await Promise.all([
+      store.balanceChecks.states(balanceDay),
+      store.balanceChecks.list(),
+    ]);
+    const latest = new Map<string, string>();
+    for (const check of checks) {
+      if (check.checkedOn <= balanceDay) {
+        latest.set(check.accountId, check.checkedOn);
+      }
+    }
+    return { states, latest };
+  });
+  const balanceSource = useMemo(() => {
+    if (!sources) {
+      return null;
+    }
+    const partial = viewAccounts.filter((account) => !sources.states.get(account.id)?.anchored);
+    const checkedOn =
+      viewAccounts
+        .map((account) => sources.latest.get(account.id))
+        .filter((date): date is string => date !== undefined)
+        .sort()[0] ?? null;
+    return { partial, checkedOn };
+  }, [sources, viewAccounts]);
+  const openBills = useMemo(
+    () =>
+      accounts.flatMap((account) => {
+        const statement = statements.get(account.id);
+        return statement && statement.totalCents > 0
+          ? [{ accountId: account.id, name: account.name, ...statement }]
+          : [];
+      }),
+    [accounts, statements],
+  );
+  const free =
+    view !== 'saved' && bills.length + openBills.length > 0
+      ? freeAfterBills(available, bills)
+      : null;
 
   const daily = useMemo(
     () => balanceDaily(startCents, current.transactions, range, availableIds),
@@ -176,8 +233,12 @@ export function useHome(range: DateRange, today: string = toIsoDate(new Date()))
       : null;
 
   const notable = useMemo(
-    () => notableMoves(current.transactions, isCurrent ? today : range.end),
-    [current.transactions, isCurrent, range.end, today],
+    () =>
+      notableMoves(
+        current.transactions.filter((transaction) => availableIds.has(transaction.accountId)),
+        isCurrent ? today : range.end,
+      ),
+    [availableIds, current.transactions, isCurrent, range.end, today],
   );
 
   const categoryChanges: CategoryChange[] = useMemo(() => {
@@ -239,6 +300,11 @@ export function useHome(range: DateRange, today: string = toIsoDate(new Date()))
     previousRange,
     summary: current.summary,
     available,
+    view,
+    parts,
+    balanceSource,
+    free,
+    openBills,
     startCents,
     daily,
     bills,

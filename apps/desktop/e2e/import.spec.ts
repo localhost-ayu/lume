@@ -11,9 +11,6 @@ async function finishOnboarding(page: Page) {
   await page.getByRole('button', { name: 'Pular e adicionar à mão' }).click();
   await page.getByRole('button', { name: 'Abrir o Lume' }).click();
   await expect(page.getByRole('navigation', { name: 'Navegação principal' })).toBeVisible();
-  const balances = page.getByRole('dialog', { name: 'Quanto você tem hoje?' });
-  await balances.getByRole('button', { name: 'Pular por agora' }).click();
-  await expect(balances).toHaveCount(0);
 }
 
 async function importFile(page: Page, name: string) {
@@ -101,4 +98,25 @@ test('imports a statement during onboarding and opens its review', async ({ page
   await page.getByRole('button', { name: /Continuar/ }).click();
   await page.getByRole('button', { name: 'Começar a revisão' }).click();
   await expect(page.getByRole('heading', { name: 'Revise antes de virar dado' })).toBeVisible();
+});
+
+test('asks for today’s balance after an import and shows where it comes from', async ({ page }) => {
+  await finishOnboarding(page);
+  await expect(page.getByText(/Parcial: Conta corrente sem saldo conferido/)).toBeVisible();
+
+  await (
+    await importFile(page, 'nubank-account.csv')
+  )
+    .getByRole('button', { name: 'Revisar' })
+    .click();
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByRole('grid', { name: 'Transações' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Início' }).click();
+  const balances = page.getByRole('dialog', { name: 'Quanto você tem hoje?' });
+  await balances.getByRole('textbox', { name: 'Conta corrente' }).fill('1.017,83');
+  await balances.getByRole('button', { name: 'Guardar saldos' }).click();
+  await expect(balances).toHaveCount(0);
+  await expect(page.getByText(/saldo conferido em/)).toBeVisible();
+  await expect(page.getByText('Saldo registrado')).toBeVisible();
 });

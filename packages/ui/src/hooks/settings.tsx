@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
 import {
+  balanceViews,
   embeddedCdi,
   fixedDayRule,
   isMonthStartRule,
   isValidCdiPercent,
+  type BalanceView,
   type CdiRate,
   monthStartDays,
   type MonthStartRule,
@@ -61,6 +63,7 @@ export type AppSettings = {
   locale: Locale;
   monthStart: MonthStartRule;
   cdi: CdiRate | null;
+  homeBalance: BalanceView;
   weekStart: WeekStart;
   onboardedAt: string | null;
   closedMonths: string[];
@@ -78,6 +81,7 @@ export const defaultAppSettings: AppSettings = {
   locale: 'pt-BR',
   monthStart: fixedDayRule(1),
   cdi: null,
+  homeBalance: 'all',
   weekStart: 'sunday',
   onboardedAt: null,
   closedMonths: [],
@@ -130,6 +134,9 @@ export function mergeSettings(stored: Record<string, unknown>): AppSettings {
     ...(current as Partial<AppSettings>),
     monthStart: storedMonthStart(stored),
     cdi: storedCdi(stored.cdi),
+    homeBalance: balanceViews.includes(stored.homeBalance as BalanceView)
+      ? (stored.homeBalance as BalanceView)
+      : 'all',
     theme: normalizeThemeSettings(stored.theme as Record<string, unknown> | undefined),
     transactionColumns: normalizeColumns(stored.transactionColumns),
     dashboardWidgets: normalizeWidgets(stored.dashboardWidgets),
