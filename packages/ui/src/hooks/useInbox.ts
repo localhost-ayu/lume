@@ -1,13 +1,15 @@
 import {
+  checkBalance,
   merchantKey,
   suggestForRow,
   toIsoDate,
+  type BalanceCheck,
   type RecurrenceCandidate,
   type TransferPair,
   type RowSuggestion,
   type RuleProposal,
 } from '@lume/core';
-import type { Transaction } from '@lume/db';
+import type { Account, LumeStore, Transaction } from '@lume/db';
 import { useCallback } from 'react';
 import { usePendingMonthClose } from './useMonthClose';
 import { useLiveQuery, useStore } from './store';
@@ -17,8 +19,45 @@ export type UncategorizedItem = {
   suggestion: RowSuggestion | null;
 };
 
+export type AccountMismatch = {
+  account: Account;
+  bank: { cents: number; on: string };
+  check: BalanceCheck;
+};
+
+export async function accountMismatches(store: LumeStore): Promise<AccountMismatch[]> {
+  const [statements, accounts] = await Promise.all([
+    store.imports.accountStatements(),
+    store.accounts.list(),
+  ]);
+  const mismatches: AccountMismatch[] = [];
+  for (const statement of statements) {
+    const account = accounts.find((item) => item.id === statement.accountId);
+    const bank = statement.bank;
+    if (!account || account.archivedAt || !bank) {
+      continue;
+    }
+    const balances = await store.accounts.balances(bank.on);
+    const check = checkBalance({
+      bankCents: bank.cents,
+      lumeCents: balances.get(account.id) ?? 0,
+      openingCents: account.openingBalanceCents,
+      isCard: account.kind === 'credit_card',
+      periods: statement.periods,
+      statementOpeningCents: statement.statementOpeningCents,
+      earlierBillPaymentCents: statement.earlierBillPaymentCents,
+    });
+    if (!check.matches) {
+      mismatches.push({ account, bank, check });
+    }
+  }
+  return mismatches;
+}
+
 export function useInbox(today: string = toIsoDate(new Date())) {
   const store = useStore();
+  const moves = useLiveQuery('inbox:moves', (s) => s.transfers.knownMoves());
+  const mismatches = useLiveQuery('inbox:mismatches', accountMismatches);
   const candidates = useLiveQuery(`inbox:candidates:${today}`, (s) =>
     s.recurrences.candidates(today),
   );
@@ -115,22 +154,39 @@ export function useInbox(today: string = toIsoDate(new Date())) {
     [store],
   );
 
-  const billIds = new Set((bills.data ?? []).map((bill) => bill.transactionId));
+  const billIds = new Set([
+    ...(bills.data ?? []).map((bill) => bill.transactionId),
+    ...(moves.data ?? []).map((row) => row.transactionId),
+  ]);
   const lonelyUncategorized = (uncategorized.data ?? []).filter(
     (item) => !billIds.has(item.transaction.id),
   );
-  const queries = [batches, proposals, uncategorized, candidates, overdue, transfers, bills];
+  const queries = [
+    batches,
+    proposals,
+    uncategorized,
+    candidates,
+    overdue,
+    transfers,
+    bills,
+    moves,
+    mismatches,
+  ];
   const count =
-    [batches, proposals, candidates, overdue, transfers, bills].reduce(
+    [batches, proposals, candidates, overdue, transfers, bills, mismatches].reduce(
       (total, query) => total + (query.data?.length ?? 0),
       0,
-    ) + lonelyUncategorized.length;
+    ) +
+    lonelyUncategorized.length +
+    ((moves.data?.length ?? 0) > 0 ? 1 : 0);
 
   return {
     batches: batches.data ?? [],
     proposals: proposals.data ?? [],
     uncategorized: lonelyUncategorized,
     bills: bills.data ?? [],
+    moves: moves.data ?? [],
+    mismatches: mismatches.data ?? [],
     payBill,
     undoBill,
     dismissBill,
@@ -155,15 +211,22 @@ export function useInbox(today: string = toIsoDate(new Date())) {
 
 export function useInboxCount(today: string = toIsoDate(new Date())): number {
   const { data } = useLiveQuery(`inbox:count:${today}`, async (s) => {
-    const lists = await Promise.all([
+    const [moves, uncategorized, ...lists] = await Promise.all([
+      s.transfers.knownMoves(),
+      s.transactions.listUncategorized(),
       s.imports.listBatches('staged'),
       s.imports.ruleProposals(),
-      s.transactions.listUncategorized(),
       s.recurrences.candidates(today),
       s.recurrences.overdue(today),
       s.transfers.suggestions(today),
+      accountMismatches(s),
     ]);
-    return lists.reduce((total, list) => total + list.length, 0);
+    const moveIds = new Set(moves.map((row) => row.transactionId));
+    return (
+      lists.reduce((total, list) => total + list.length, 0) +
+      uncategorized.filter((transaction) => !moveIds.has(transaction.id)).length +
+      (moves.length > 0 ? 1 : 0)
+    );
   });
   const pendingMonth = usePendingMonthClose(today);
   return (data ?? 0) + (pendingMonth ? 1 : 0);

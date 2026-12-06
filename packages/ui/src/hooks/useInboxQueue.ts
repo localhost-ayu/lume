@@ -1,4 +1,11 @@
-import { friendlyDescription, merchantKey, reviewMinutes, type DateRange } from '@lume/core';
+import {
+  addDays,
+  formatMoney,
+  friendlyDescription,
+  merchantKey,
+  reviewMinutes,
+  type DateRange,
+} from '@lume/core';
 import type { Recurrence, Transaction } from '@lume/db';
 import { useMemo } from 'react';
 import { useAccountLookup, useCategoryLookup, useTransactions, type CategoryView } from './data';
@@ -43,6 +50,7 @@ type Options = {
   formatMonth: (isoDate: string) => string;
   onReview: (batchId: string) => void;
   onCloseMonth: (range: DateRange) => void;
+  onImport: () => void;
 };
 
 const chipCategories = 2;
@@ -55,8 +63,14 @@ function opened(open: () => void) {
   };
 }
 
-export function useInboxQueue({ formatDate, formatMonth, onReview, onCloseMonth }: Options) {
-  const { t } = useSettings();
+export function useInboxQueue({
+  formatDate,
+  formatMonth,
+  onReview,
+  onCloseMonth,
+  onImport,
+}: Options) {
+  const { t, settings } = useSettings();
   const store = useStore();
   const inbox = useInbox();
   const pendingMonth = usePendingMonthClose();
@@ -242,6 +256,89 @@ export function useInboxQueue({ formatDate, formatMonth, onReview, onCloseMonth 
       });
     }
 
+    if (inbox.moves.length > 0) {
+      const ids = inbox.moves.map((row) => row.transactionId);
+      const kinds = new Set(inbox.moves.map((row) => row.move));
+      list.push({
+        id: 'moves',
+        group: 'transfers',
+        title:
+          inbox.moves.length === 1
+            ? t('inbox.movesOne')
+            : t('inbox.moves', { count: inbox.moves.length }),
+        amountCents: null,
+        sub: [...kinds].map((kind) => t(`inbox.moves.${kind}`)).join(' · '),
+        actions: [
+          {
+            label: t('inbox.moves.apply'),
+            tone: 'primary',
+            done:
+              ids.length === 1
+                ? t('inbox.moves.appliedOne')
+                : t('inbox.moves.applied', { count: ids.length }),
+            run: async () => {
+              const applied = await store.transfers.applyMoves(ids, {
+                savings: t('account.savingsName'),
+                creditCard: t('account.kind.credit_card'),
+              });
+              return () => store.transfers.undoMoves(applied);
+            },
+          },
+          {
+            label: t('inbox.moves.no'),
+            tone: 'ghost',
+            done: t('inbox.done.dismissed'),
+            run: async () => {
+              await store.transfers.dismissMoves(ids);
+              return null;
+            },
+          },
+        ],
+      });
+    }
+
+    for (const { account, bank, check } of inbox.mismatches) {
+      const money = (cents: number) => formatMoney(cents, { locale: settings.locale });
+      const cause = check.causes[0];
+      list.push({
+        id: `mismatch:${account.id}`,
+        group: 'suggestions',
+        title: t('inbox.mismatch', { account: account.name }),
+        amountCents: check.differenceCents,
+        sub:
+          cause?.kind === 'missing-period'
+            ? t('accounts.check.missing', {
+                start: formatDate(cause.range.start),
+                end: formatDate(addDays(cause.range.end, -1)),
+              })
+            : t('accounts.check.differs', {
+                bank: money(bank.cents),
+                lume: money(bank.cents - check.differenceCents),
+                date: formatDate(bank.on),
+              }),
+        actions:
+          cause && cause.kind !== 'missing-period'
+            ? [
+                {
+                  label: t('accounts.check.useOpening', {
+                    from: money(account.openingBalanceCents),
+                    to: money(cause.suggestedOpeningCents),
+                  }),
+                  tone: 'primary',
+                  done: t('accounts.check.openingSet', {
+                    amount: money(cause.suggestedOpeningCents),
+                  }),
+                  run: async () => {
+                    const previous = account.openingBalanceCents;
+                    await store.accounts.setOpeningBalance(account.id, cause.suggestedOpeningCents);
+                    return () => store.accounts.setOpeningBalance(account.id, previous);
+                  },
+                },
+              ]
+            : [{ label: t('inbox.importNow'), tone: 'primary', run: opened(onImport) }],
+      });
+    }
+
     if (pendingMonth) {
       list.push({
         id: `close:${pendingMonth.start}`,
@@ -342,8 +439,10 @@ export function useInboxQueue({ formatDate, formatMonth, onReview, onCloseMonth 
     formatMonth,
     inbox,
     onCloseMonth,
+    onImport,
     onReview,
     pendingMonth,
+    settings.locale,
     store,
     t,
     usage,

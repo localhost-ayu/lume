@@ -39,6 +39,7 @@ export function InboxDesktop({ onReview, onImport, onCloseMonth, onHome }: Props
     formatMonth: useCallback((iso: string) => formatMonth(iso, locale), [locale]),
     onReview,
     onCloseMonth,
+    onImport,
   });
   const entries = queue.entries;
   const slow = useDelayedFlag(queue.loading);
