@@ -2,6 +2,33 @@
 
 All notable changes to Lume are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.6] - 2026-12-06
+
+Balances you can trust: Lume asks how much there is today and keeps track from there.
+
+### Added
+
+- The month can start on payday: a fixed day (kept, or moved before or after weekends and bank holidays) or the nth business day, with Saturdays counted or not. When the salary arrives a few days off, the month follows the real deposit.
+- Balances now come from balance checks. After an import, Lume asks "Quanto você tem hoje?" for each account with movement. You can skip it and fill it in later in the account panel. Thirty days later the inbox asks again, showing what was recorded, the transactions since then and what Lume sees, with "Bate", "Tem outro valor" and "Agora não".
+- OFX statements with a bank balance record a check on their own. Undoing the import removes it.
+- The account panel lists recorded balances, can remove them with undo, and can book an unexplained gain as yield.
+- Savings can earn a percent of CDI, with Nubank products filled in. The estimate compounds on banking days. The CDI rate is built in and can be edited in the account panel; Lume never fetches it.
+- Home shows Tudo, Conta or Guardado, and the amount in the account and the amount saved. It also shows when balances were last checked, or that the number is partial, with a button to check balances.
+- Home shows what is left after the card bill, with the bill's closing and due dates.
+- Each account shows which dates its statements cover and longer gaps, and can bring earlier months, which is optional.
+- The first profile can be erased too. Its transactions and imports go, it leaves the profile list, and Lume starts over on a new profile that becomes the main one. No folder is removed.
+- A new default category, Tarifas, for fees.
+
+### Changed
+
+- An opening balance becomes a balance check on the day of the account's last transaction.
+
+### Fixed
+
+- Pix on credit (limite convertido em saldo, pix no crédito) pairs with the credit in the account even when the card charged a fee. The fee goes to Tarifas, and the card side Lume made up for a top-up is replaced when the real bill line arrives instead of counting twice.
+- A Pix with your own name comes back to the inbox unless the review declined it.
+- Copying the big balance on the home screen gives the value, like "R$ 3.509,00", instead of a list of digits.
+
 ## [0.6.5] - 2026-12-06
 
 Start over without losing how the app is set up.
