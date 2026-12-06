@@ -1,4 +1,5 @@
 import { daysBetween, type IsoDate } from './dates';
+import { isAccountFromCard, isCardToAccount } from './knownMoves';
 import { normalizeText } from './text';
 import type { Cents } from './money';
 
@@ -7,6 +8,7 @@ export type TransferSample = {
   accountId: string;
   occurredOn: IsoDate;
   amountCents: Cents;
+  description?: string;
 };
 
 export type TransferPair = {
@@ -14,9 +16,23 @@ export type TransferPair = {
   incomingId: string;
   amountCents: Cents;
   daysApart: number;
+  feeCents: Cents;
 };
 
 export const transferWindowDays = 3;
+export const cardPixWindowDays = 2;
+export const cardPixMaxFee = 0.15;
+
+export function cardPixFee(out: TransferSample, into: TransferSample): Cents | null {
+  if (!isCardToAccount(out.description ?? '') || !isAccountFromCard(into.description ?? '')) {
+    return null;
+  }
+  const fee = -out.amountCents - into.amountCents;
+  const withinWindow = Math.abs(daysBetween(out.occurredOn, into.occurredOn)) <= cardPixWindowDays;
+  return withinWindow && fee > 0 && fee <= Math.round(into.amountCents * cardPixMaxFee)
+    ? fee
+    : null;
+}
 
 export function transferPairKey(pair: Pick<TransferPair, 'outgoingId' | 'incomingId'>): string {
   return `${pair.outgoingId}|${pair.incomingId}`;
@@ -31,7 +47,11 @@ export function findTransferPairs(
   const options: TransferPair[] = [];
   for (const out of outgoing) {
     for (const into of incoming) {
-      if (into.accountId === out.accountId || into.amountCents !== -out.amountCents) {
+      if (into.accountId === out.accountId) {
+        continue;
+      }
+      const feeCents = into.amountCents === -out.amountCents ? 0 : cardPixFee(out, into);
+      if (feeCents === null) {
         continue;
       }
       const daysApart = Math.abs(daysBetween(out.occurredOn, into.occurredOn));
@@ -40,13 +60,16 @@ export function findTransferPairs(
         incomingId: into.id,
         amountCents: into.amountCents,
         daysApart,
+        feeCents,
       };
       if (daysApart <= transferWindowDays && !ignored.has(transferPairKey(pair))) {
         options.push(pair);
       }
     }
   }
-  options.sort((a, b) => a.daysApart - b.daysApart || b.amountCents - a.amountCents);
+  options.sort(
+    (a, b) => a.feeCents - b.feeCents || a.daysApart - b.daysApart || b.amountCents - a.amountCents,
+  );
   const used = new Set<string>();
   const pairs: TransferPair[] = [];
   for (const option of options) {

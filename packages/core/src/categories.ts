@@ -15,6 +15,7 @@ export const defaultCategories: readonly DefaultCategory[] = [
   { key: 'health', kind: 'expense', icon: 'heart' },
   { key: 'leisure', kind: 'expense', icon: 'gamepad' },
   { key: 'other-expense', kind: 'expense', icon: 'ellipsis' },
+  { key: 'fees', kind: 'expense', icon: 'percent' },
   { key: 'salary', kind: 'income', icon: 'briefcase' },
   { key: 'freelance', kind: 'income', icon: 'laptop' },
   { key: 'refund', kind: 'income', icon: 'receipt' },
@@ -91,6 +92,10 @@ export const defaultHeuristics: readonly CategoryHeuristic[] = [
       'viagem',
       'jogo',
     ],
+  },
+  {
+    categoryKey: 'fees',
+    keywords: ['tarifa', 'iof', 'anuidade', 'juros', 'encargos', 'multa'],
   },
   { categoryKey: 'salary', keywords: ['salario', 'holerite', 'folha de pagamento'] },
   { categoryKey: 'freelance', keywords: ['freela', 'freelance', 'projeto', 'cliente'] },

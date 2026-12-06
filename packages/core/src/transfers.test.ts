@@ -23,7 +23,9 @@ describe('findTransferPairs', () => {
         sample('bill', 'checking', '2026-11-10', -85000),
         sample('payment', 'card', '2026-11-11', 85000),
       ]),
-    ).toEqual([{ outgoingId: 'bill', incomingId: 'payment', amountCents: 85000, daysApart: 1 }]);
+    ).toEqual([
+      { outgoingId: 'bill', incomingId: 'payment', amountCents: 85000, daysApart: 1, feeCents: 0 },
+    ]);
   });
 
   it('ignores the same account, different amounts and distant dates', () => {
@@ -104,5 +106,47 @@ describe('ownTransferDirection', () => {
 
   it('needs at least one name', () => {
     expect(ownTransferDirection('Pix enviado Ana Beatriz Costa Lima', [])).toBeNull();
+  });
+});
+
+describe('pix on credit', () => {
+  const card = (id: string, on: string, cents: number, description: string): TransferSample => ({
+    id,
+    accountId: 'card',
+    occurredOn: on,
+    amountCents: cents,
+    description,
+  });
+  const account = (id: string, on: string, cents: number, description: string): TransferSample => ({
+    id,
+    accountId: 'checking',
+    occurredOn: on,
+    amountCents: cents,
+    description,
+  });
+
+  it('pairs the card charge with the credit in the account and keeps the fee apart', () => {
+    expect(
+      findTransferPairs([
+        card('limit', '2026-12-05', -1634, 'Limite Convertido em Saldo Na Sua Conta do Nubank'),
+        account('credit', '2026-12-04', 1500, 'Crédito em Conta'),
+        card('pix', '2026-12-04', -568, 'Pix No Crédito Amanda da Silva'),
+        account('added', '2026-12-04', 500, 'Valor adicionado na conta por cartão de crédito'),
+      ]),
+    ).toEqual([
+      { outgoingId: 'pix', incomingId: 'added', amountCents: 500, daysApart: 0, feeCents: 68 },
+      { outgoingId: 'limit', incomingId: 'credit', amountCents: 1500, daysApart: 1, feeCents: 134 },
+    ]);
+  });
+
+  it('needs both descriptions, a fee up to 15% and at most two days apart', () => {
+    expect(
+      findTransferPairs([
+        card('shop', '2026-12-05', -1634, 'Mercado'),
+        account('credit', '2026-12-05', 1500, 'Crédito em Conta'),
+        card('limit', '2026-12-05', -2000, 'Limite convertido em saldo'),
+        account('late', '2026-12-09', 1500, 'Crédito em Conta'),
+      ]),
+    ).toEqual([]);
   });
 });

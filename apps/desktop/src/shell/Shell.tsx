@@ -3,6 +3,7 @@ import {
   matchShortcut,
   previousFinancialMonth,
   useAutoSync,
+  useMissingDefaultCategories,
   useMonthNavigation,
   useSettings,
 } from '@lume/ui';
@@ -59,6 +60,7 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
   const { t, settings } = useSettings();
   useUpdateCheck();
   useProfileIndexSync();
+  useMissingDefaultCategories();
   useAutoSync();
   const [screen, setScreenState] = useState<Screen>(firstReview ? 'review' : 'home');
   const [openTransactionId, setOpenTransactionId] = useState<string | null>(null);

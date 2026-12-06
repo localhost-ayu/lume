@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { knownMove, movesToAnotherAccount } from './knownMoves';
+import { isAccountFromCard, isCardToAccount, knownMove, movesToAnotherAccount } from './knownMoves';
 
 describe('knownMove', () => {
   it.each([
@@ -24,5 +24,23 @@ describe('knownMove', () => {
     expect(movesToAnotherAccount('cardTopUp')).toBe(true);
     expect(movesToAnotherAccount('loan')).toBe(false);
     expect(movesToAnotherAccount(null)).toBe(false);
+  });
+});
+
+describe('pix on credit sides', () => {
+  it.each([
+    ['Limite Convertido em Saldo Na Sua Conta do Nubank', true],
+    ['Pix No Crédito Amanda da Silva Almeida', true],
+    ['Pix para Amanda', false],
+  ])('card side %s → %s', (description, expected) => {
+    expect(isCardToAccount(description)).toBe(expected);
+  });
+
+  it.each([
+    ['Crédito em Conta', true],
+    ['Valor Adicionado Na Conta Por Cartão de Crédito', true],
+    ['Crédito em conta salário empresa', false],
+  ])('account side %s → %s', (description, expected) => {
+    expect(isAccountFromCard(description)).toBe(expected);
   });
 });

@@ -192,10 +192,11 @@ export function useInboxQueue({
         group: 'transfers',
         title: `${pair.outgoing.description} · ${pair.incoming.description}`,
         amountCents: pair.amountCents,
-        sub: t('inbox.transferMeta', {
+        sub: t(pair.feeCents > 0 ? 'inbox.transferFeeMeta' : 'inbox.transferMeta', {
           from: accountName(pair.outgoing.accountId),
           to: accountName(pair.incoming.accountId),
           date: formatDate(pair.outgoing.occurredOn),
+          fee: formatMoney(pair.feeCents, { locale: settings.locale }),
         }),
         actions: [
           {
@@ -203,8 +204,8 @@ export function useInboxQueue({
             tone: 'primary',
             done: t('inbox.paired'),
             run: async () => {
-              await inbox.pairTransfer(pair);
-              return () => store.transfers.unpair(pair.outgoingId);
+              const result = await inbox.pairTransfer(pair, t('transfers.feeDescription'));
+              return () => store.transfers.undoPair(result);
             },
           },
           {

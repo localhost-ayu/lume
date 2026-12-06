@@ -1,7 +1,10 @@
 import {
   addDays,
+  cardPixFee,
   daysBetween,
   findTransferPairs,
+  isAccountFromCard,
+  isCardToAccount,
   isBillPayment,
   knownMove,
   merchantKey,
@@ -15,7 +18,7 @@ import {
 import type { RepositoryDeps } from '../store';
 import type { Statement } from '../driver';
 import { defaultOtherOwnName, type NewAccountNames } from './imports';
-import { insertRow, softDeleteRow, updateRow } from '../sync';
+import { insertRow, restoreRow, softDeleteRow, updateRow } from '../sync';
 import { settingsRepository } from './settings';
 
 export type TransferSide = {
@@ -29,6 +32,22 @@ export type TransferSide = {
 export type TransferSuggestion = TransferPair & {
   outgoing: TransferSide;
   incoming: TransferSide;
+  replacesId: string | null;
+};
+
+export type PairOptions = {
+  feeCents?: number;
+  replacesId?: string | null;
+  feeDescription?: string;
+};
+
+export type PairResult = {
+  pairId: string;
+  outgoingId: string;
+  incomingId: string;
+  feeId: string | null;
+  feeCents: number;
+  replaced: { id: string; pairId: string } | null;
 };
 
 type SideRow = {
@@ -65,9 +84,10 @@ export type AppliedMoves = {
 };
 
 const dismissedKey = 'transfers.dismissedPairs';
-const dismissedMovesKey = 'transfers.dismissedMoves';
+export const dismissedMovesKey = 'transfers.dismissedMoves';
 const dismissedBillsKey = 'transfers.dismissedBills';
 const lookbackDays = 120;
+const feeExternalId = (pairId: string) => `fee:${pairId}`;
 
 function toSide(row: SideRow): TransferSide {
   return {
@@ -83,41 +103,152 @@ export function transfersRepository(deps: RepositoryDeps) {
   const { driver, context, write } = deps;
   const settings = settingsRepository(deps);
 
+  async function feeCategoryId(): Promise<string | null> {
+    const rows = await driver.select<{ id: string; key: string }>(
+      `SELECT id, key FROM categories WHERE deleted_at IS NULL AND key IN ('fees', 'other-expense')`,
+    );
+    return (rows.find((row) => row.key === 'fees') ?? rows[0])?.id ?? null;
+  }
+
   const repository = {
     async suggestions(today: IsoDate): Promise<TransferSuggestion[]> {
-      const [rows, dismissed] = await Promise.all([
+      const since = addDays(today, -lookbackDays);
+      const [rows, provisional, dismissed] = await Promise.all([
         driver.select<SideRow>(
           `SELECT id, account_id, occurred_on, amount_cents, description, category_id FROM transactions
            WHERE deleted_at IS NULL AND transfer_pair_id IS NULL AND occurred_on >= ?`,
-          [addDays(today, -lookbackDays)],
+          [since],
+        ),
+        driver.select<SideRow & { pair_id: string; partner_id: string; partner_amount: number }>(
+          `SELECT p.id, p.account_id, p.occurred_on, p.amount_cents, p.description, p.category_id,
+                  p.transfer_pair_id AS pair_id, o.id AS partner_id, o.amount_cents AS partner_amount
+           FROM transactions p
+           JOIN transactions o ON o.transfer_pair_id = p.transfer_pair_id AND o.id <> p.id
+             AND o.deleted_at IS NULL
+           WHERE p.deleted_at IS NULL AND p.source = 'manual' AND p.amount_cents < 0
+             AND p.occurred_on >= ?`,
+          [since],
         ),
         settings.get<string[]>(dismissedKey),
       ]);
+      const ignored = new Set(dismissed ?? []);
       const byId = new Map(rows.map((row) => [row.id, row]));
-      return findTransferPairs(
-        rows.map((row) => ({
-          id: row.id,
-          accountId: row.account_id,
-          occurredOn: row.occurred_on,
-          amountCents: row.amount_cents,
-        })),
-        new Set(dismissed ?? []),
-      ).flatMap((pair) => {
-        const outgoing = byId.get(pair.outgoingId);
-        const incoming = byId.get(pair.incomingId);
-        return outgoing && incoming
-          ? [{ ...pair, outgoing: toSide(outgoing), incoming: toSide(incoming) }]
-          : [];
+      const sample = (row: SideRow) => ({
+        id: row.id,
+        accountId: row.account_id,
+        occurredOn: row.occurred_on,
+        amountCents: row.amount_cents,
+        description: row.description,
       });
+      const pairs: TransferSuggestion[] = findTransferPairs(rows.map(sample), ignored).flatMap(
+        (pair) => {
+          const outgoing = byId.get(pair.outgoingId);
+          const incoming = byId.get(pair.incomingId);
+          return outgoing && incoming
+            ? [
+                {
+                  ...pair,
+                  outgoing: toSide(outgoing),
+                  incoming: toSide(incoming),
+                  replacesId: null,
+                },
+              ]
+            : [];
+        },
+      );
+      const used = new Set(pairs.flatMap((pair) => [pair.outgoingId, pair.incomingId]));
+      const partners = await driver.select<SideRow>(
+        `SELECT id, account_id, occurred_on, amount_cents, description, category_id
+         FROM transactions WHERE id IN (${provisional.map(() => '?').join(', ') || "''"})`,
+        provisional.map((row) => row.partner_id),
+      );
+      const partnerById = new Map(partners.map((row) => [row.id, row]));
+      for (const stand of provisional) {
+        const partner = partnerById.get(stand.partner_id);
+        if (!partner || !isAccountFromCard(partner.description)) {
+          continue;
+        }
+        const real = rows.find(
+          (row) =>
+            !used.has(row.id) &&
+            row.account_id === stand.account_id &&
+            isCardToAccount(row.description) &&
+            !ignored.has(transferPairKey({ outgoingId: row.id, incomingId: partner.id })) &&
+            cardPixFee(sample(row), sample(partner)) !== null,
+        );
+        if (!real) {
+          continue;
+        }
+        used.add(real.id);
+        pairs.push({
+          outgoingId: real.id,
+          incomingId: partner.id,
+          amountCents: partner.amount_cents,
+          daysApart: Math.abs(daysBetween(real.occurred_on, partner.occurred_on)),
+          feeCents: -real.amount_cents - partner.amount_cents,
+          outgoing: toSide(real),
+          incoming: toSide(partner),
+          replacesId: stand.id,
+        });
+      }
+      return pairs;
     },
 
-    async pair(outgoingId: string, incomingId: string): Promise<string> {
+    async pair(
+      outgoingId: string,
+      incomingId: string,
+      options: PairOptions = {},
+    ): Promise<PairResult> {
       const pairId = context.newId();
-      await write([
+      const feeCents = options.feeCents ?? 0;
+      const statements: Statement[] = [];
+      let replaced: PairResult['replaced'] = null;
+      if (options.replacesId) {
+        const [stand] = await driver.select<{ transfer_pair_id: string | null }>(
+          'SELECT transfer_pair_id FROM transactions WHERE id = ?',
+          [options.replacesId],
+        );
+        replaced = { id: options.replacesId, pairId: stand?.transfer_pair_id ?? '' };
+        statements.push(...softDeleteRow('transactions', options.replacesId, context));
+      }
+      let feeId: string | null = null;
+      let outgoingAmount: number | null = null;
+      if (feeCents > 0) {
+        const [outgoing] = await driver.select<{
+          account_id: string;
+          occurred_on: string;
+          amount_cents: number;
+        }>('SELECT account_id, occurred_on, amount_cents FROM transactions WHERE id = ?', [
+          outgoingId,
+        ]);
+        if (outgoing) {
+          outgoingAmount = outgoing.amount_cents + feeCents;
+          feeId = context.newId();
+          statements.push(
+            ...insertRow(
+              'transactions',
+              {
+                id: feeId,
+                account_id: outgoing.account_id,
+                category_id: await feeCategoryId(),
+                occurred_on: outgoing.occurred_on,
+                amount_cents: -feeCents,
+                description: options.feeDescription ?? 'Tarifa',
+                source: 'manual',
+                external_id: feeExternalId(pairId),
+              },
+              context,
+            ),
+          );
+        }
+      }
+      statements.push(
         ...updateRow(
           'transactions',
           outgoingId,
-          { transfer_pair_id: pairId, category_id: null },
+          outgoingAmount !== null
+            ? { transfer_pair_id: pairId, category_id: null, amount_cents: outgoingAmount }
+            : { transfer_pair_id: pairId, category_id: null },
           context,
         ),
         ...updateRow(
@@ -126,22 +257,63 @@ export function transfersRepository(deps: RepositoryDeps) {
           { transfer_pair_id: pairId, category_id: null },
           context,
         ),
-      ]);
-      return pairId;
+      );
+      await write(statements);
+      return { pairId, outgoingId, incomingId, feeId, feeCents: feeId ? feeCents : 0, replaced };
+    },
+
+    async undoPair(result: PairResult): Promise<void> {
+      await repository.unpair(result.outgoingId);
+      if (result.replaced) {
+        await write([
+          ...restoreRow('transactions', result.replaced.id, context),
+          ...updateRow(
+            'transactions',
+            result.incomingId,
+            { transfer_pair_id: result.replaced.pairId },
+            context,
+          ),
+        ]);
+      }
     },
 
     async unpair(transactionId: string): Promise<void> {
-      const rows = await driver.select<{ id: string }>(
-        `SELECT id FROM transactions WHERE transfer_pair_id = (
+      const rows = await driver.select<{ id: string; transfer_pair_id: string }>(
+        `SELECT id, transfer_pair_id FROM transactions WHERE transfer_pair_id = (
            SELECT transfer_pair_id FROM transactions WHERE id = ?
          )`,
         [transactionId],
       );
-      await write(
-        rows.flatMap((row) =>
-          updateRow('transactions', row.id, { transfer_pair_id: null }, context),
-        ),
+      const pairId = rows[0]?.transfer_pair_id;
+      const [fee] = pairId
+        ? await driver.select<{ id: string; account_id: string; amount_cents: number }>(
+            `SELECT id, account_id, amount_cents FROM transactions
+             WHERE external_id = ? AND deleted_at IS NULL`,
+            [feeExternalId(pairId)],
+          )
+        : [];
+      const statements: Statement[] = rows.flatMap((row) =>
+        updateRow('transactions', row.id, { transfer_pair_id: null }, context),
       );
+      if (fee) {
+        const [charged] = await driver.select<{ id: string; amount_cents: number }>(
+          `SELECT id, amount_cents FROM transactions WHERE transfer_pair_id = ? AND account_id = ?
+             AND amount_cents < 0`,
+          [pairId ?? '', fee.account_id],
+        );
+        statements.push(...softDeleteRow('transactions', fee.id, context));
+        if (charged) {
+          statements.push(
+            ...updateRow(
+              'transactions',
+              charged.id,
+              { amount_cents: charged.amount_cents + fee.amount_cents },
+              context,
+            ),
+          );
+        }
+      }
+      await write(statements);
     },
 
     async counterpart(transactionId: string): Promise<{ id: string; accountId: string } | null> {
@@ -265,9 +437,7 @@ export function transfersRepository(deps: RepositoryDeps) {
            FROM transactions t
            WHERE t.deleted_at IS NULL AND t.transfer_pair_id IS NULL AND t.excluded = 0
              AND NOT EXISTS (SELECT 1 FROM import_rows r
-                             WHERE r.transaction_id = t.id
-                               AND (r.suggested_move IS NOT NULL
-                                    OR r.suggested_own_transfer IS NOT NULL))
+                             WHERE r.transaction_id = t.id AND r.suggested_move IS NOT NULL)
            ORDER BY t.occurred_on DESC, t.id`,
         ),
         settings.get<string[]>(dismissedMovesKey),

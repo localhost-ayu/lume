@@ -27,7 +27,7 @@ export type TransferPairView = TransferSuggestion & { reasons: TransferReason[] 
 
 export function useTransferPairs(today: string = toIsoDate(new Date())) {
   const store = useStore();
-  const { settings } = useSettings();
+  const { settings, t } = useSettings();
   const suggestions = useLiveQuery(`transfers:suggestions:${today}`, (s) =>
     s.transfers.suggestions(today),
   );
@@ -57,16 +57,20 @@ export function useTransferPairs(today: string = toIsoDate(new Date())) {
 
   const join = useCallback(
     async (pair: TransferPairView): Promise<Undo> => {
-      await store.transfers.pair(pair.outgoingId, pair.incomingId);
+      const result = await store.transfers.pair(pair.outgoingId, pair.incomingId, {
+        feeCents: pair.feeCents,
+        replacesId: pair.replacesId,
+        feeDescription: t('transfers.feeDescription'),
+      });
       return async () => {
-        await store.transfers.unpair(pair.outgoingId);
+        await store.transfers.undoPair(result);
         await store.transactions.setCategories([
           { id: pair.outgoingId, categoryId: pair.outgoing.categoryId },
           { id: pair.incomingId, categoryId: pair.incoming.categoryId },
         ]);
       };
     },
-    [store],
+    [store, t],
   );
 
   const reject = useCallback(
