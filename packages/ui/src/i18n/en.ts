@@ -302,6 +302,13 @@ export const en: Record<MessageKey, string> = {
   'accounts.excludeHint': 'listed, but not in the total',
   'accounts.balance': 'Balance',
   'accounts.lastImport': 'Last statement',
+  'accounts.coverage': 'Statements cover',
+  'accounts.coverageRange': '{start} to {end}',
+  'accounts.coverageGaps': 'missing {ranges}',
+  'accounts.coverageNone': 'no statements yet',
+  'accounts.importEarlier': 'Bring earlier months',
+  'accounts.importEarlierHint':
+    'Optional. The balance already holds from the check; older months only fill the reports.',
   'accounts.monthCount': 'Transactions in {month}',
   'accounts.manualOnly': 'manual entries only',
   'accounts.noImport': 'none yet',

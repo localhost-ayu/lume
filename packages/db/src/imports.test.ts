@@ -404,6 +404,35 @@ describe('statements, moves and one-sided transfers', () => {
     ]);
   });
 
+  it('covers each statement by its period, or by its first and last day without one', async () => {
+    const dated = await store.imports.stage(
+      input([line({ externalId: 'x1' })], {
+        statement: {
+          period: { start: '2026-11-01', end: '2026-12-01' },
+          balance: null,
+          openingCents: null,
+        },
+      }),
+    );
+    await store.imports.commit(dated);
+    const undated = await store.imports.stage(
+      input(
+        [
+          line({ externalId: 'y1', occurredOn: '2026-12-02' }),
+          line({ externalId: 'y2', occurredOn: '2026-12-05' }),
+        ],
+        { fileHash: 'hash-2' },
+      ),
+    );
+    await store.imports.commit(undated);
+    expect(await store.imports.coverage(accountId)).toEqual(
+      expect.arrayContaining([
+        { start: '2026-11-01', end: '2026-12-01' },
+        { start: '2026-12-02', end: '2026-12-06' },
+      ]),
+    );
+  });
+
   it('records the statement balance as a check that follows the import', async () => {
     const statement = {
       period: { start: '2026-11-01', end: '2026-12-01' },

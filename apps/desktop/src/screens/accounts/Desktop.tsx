@@ -1,7 +1,14 @@
-import { formatMoney, institutions } from '@lume/core';
+import { addDays, formatMoney, institutions, type DateRange } from '@lume/core';
 import type { AccountKind } from '@lume/db';
-import { Icon, Money, useAccountsOverview, useSettings, type AccountView } from '@lume/ui';
-import { Plus, Upload } from 'lucide-react';
+import {
+  Icon,
+  Money,
+  useAccountsOverview,
+  useSettings,
+  useStatementCoverage,
+  type AccountView,
+} from '@lume/ui';
+import { History, Plus, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatDate, formatMonthName } from '../../format';
 import { useToast } from '../../shell/useToast';
@@ -19,6 +26,42 @@ type Props = {
   onBack: () => void;
   onImport: (accountId: string) => void;
 };
+
+function Coverage({ accountId, onImport }: { accountId: string; onImport: () => void }) {
+  const { t, settings } = useSettings();
+  const locale = settings.locale;
+  const coverage = useStatementCoverage(accountId);
+  const range = ({ start, end }: DateRange) =>
+    t('accounts.coverageRange', {
+      start: formatDate(start, locale),
+      end: formatDate(addDays(end, -1), locale),
+    });
+
+  return (
+    <div className="account-coverage">
+      <dl className="account-facts">
+        <div>
+          <dt className="muted">{t('accounts.coverage')}</dt>
+          <dd>{coverage ? range(coverage) : t('accounts.coverageNone')}</dd>
+        </div>
+      </dl>
+      {coverage && coverage.gaps.length > 0 && (
+        <p className="account-coverage-gaps">
+          {t('accounts.coverageGaps', { ranges: coverage.gaps.map(range).join(', ') })}
+        </p>
+      )}
+      {coverage && (
+        <>
+          <button type="button" className="link-button" onClick={onImport}>
+            <History size={14} aria-hidden="true" />
+            {t('accounts.importEarlier')}
+          </button>
+          <p className="muted account-coverage-hint">{t('accounts.importEarlierHint')}</p>
+        </>
+      )}
+    </div>
+  );
+}
 
 function NameField({ view, onRename }: { view: AccountView; onRename: (name: string) => void }) {
   const { t } = useSettings();
@@ -349,6 +392,11 @@ export function AccountsDesktop({ onBack, onImport }: Props) {
                   <dd className="money">{selected.activity.monthCount}</dd>
                 </div>
               </dl>
+
+              <Coverage
+                accountId={selected.account.id}
+                onImport={() => onImport(selected.account.id)}
+              />
 
               <BalanceHistory account={selected.account} />
 

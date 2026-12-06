@@ -301,6 +301,13 @@ export const ptBR = {
   'accounts.excludeHint': 'aparece na lista, mas não no total',
   'accounts.balance': 'Saldo',
   'accounts.lastImport': 'Último extrato',
+  'accounts.coverage': 'Extratos cobrem',
+  'accounts.coverageRange': '{start} a {end}',
+  'accounts.coverageGaps': 'falta {ranges}',
+  'accounts.coverageNone': 'nenhum extrato ainda',
+  'accounts.importEarlier': 'Trazer meses anteriores',
+  'accounts.importEarlierHint':
+    'Opcional. O saldo já vale a partir da conferência; meses antigos só enchem os relatórios.',
   'accounts.monthCount': 'Transações em {month}',
   'accounts.manualOnly': 'só adição manual',
   'accounts.noImport': 'nenhum ainda',

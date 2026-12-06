@@ -39,6 +39,25 @@ export function periodGaps(periods: readonly DateRange[]): DateRange[] {
   return gaps;
 }
 
+export type StatementCoverage = { start: IsoDate; end: IsoDate; gaps: DateRange[] };
+
+export function statementCoverage(
+  periods: readonly DateRange[],
+  minGapDays = 7,
+): StatementCoverage | null {
+  if (periods.length === 0) {
+    return null;
+  }
+  const start = periods.map((period) => period.start).sort()[0] ?? '';
+  const end =
+    periods
+      .map((period) => period.end)
+      .sort()
+      .at(-1) ?? '';
+  const gaps = periodGaps(periods).filter((gap) => addDays(gap.start, minGapDays) <= gap.end);
+  return { start, end, gaps };
+}
+
 export function checkBalance(input: BalanceCheckInput): BalanceCheck {
   const differenceCents = input.bankCents - input.lumeCents;
   if (close(input.bankCents, input.lumeCents)) {

@@ -1035,6 +1035,31 @@ export function importsRepository(deps: RepositoryDeps) {
       }));
     },
 
+    async coverage(accountId: string): Promise<DateRange[]> {
+      const rows = await driver.select<{
+        period_start: string | null;
+        period_end: string | null;
+        first_on: string | null;
+        last_on: string | null;
+      }>(
+        `SELECT b.period_start, b.period_end,
+                MIN(t.occurred_on) AS first_on, MAX(t.occurred_on) AS last_on
+         FROM import_batches b
+         LEFT JOIN transactions t ON t.import_batch_id = b.id AND t.deleted_at IS NULL
+         WHERE b.status = 'committed' AND b.account_id = ?
+         GROUP BY b.id`,
+        [accountId],
+      );
+      return rows.flatMap((row) => {
+        if (row.period_start && row.period_end) {
+          return [{ start: row.period_start, end: row.period_end }];
+        }
+        return row.first_on && row.last_on
+          ? [{ start: row.first_on, end: addDays(row.last_on, 1) }]
+          : [];
+      });
+    },
+
     async accountStatements(): Promise<AccountStatements[]> {
       const batches = await driver.select<{
         id: string;
