@@ -15,6 +15,7 @@ export type StatementSummary = {
   batchId: string;
   parserLabel: string;
   fileName: string;
+  isCard: boolean;
   from: string;
   to: string;
   categorized: number;
@@ -89,13 +90,25 @@ export function useOnboarding() {
         setStatement({ state: 'failed', reason: result.reason });
         return;
       }
-      const batchId = await stage(result.prepared, accountId);
+      const isCard = result.prepared.parser.accountKind === 'credit_card';
+      const card = isCard
+        ? (await store.accounts.list()).find((account) => account.kind === 'credit_card')
+        : undefined;
+      const target = !isCard
+        ? accountId
+        : (card?.id ??
+          (await store.accounts.create({
+            name: t('account.kind.credit_card'),
+            kind: 'credit_card',
+          })));
+      const batchId = await stage(result.prepared, target);
       const rows = await store.imports.listRows(batchId);
       setStatement({
         state: 'done',
         batchId,
         parserLabel: result.prepared.parser.label,
         fileName,
+        isCard: isCard && accountKind !== 'credit_card',
         rows,
         ...summarizeStagedRows(rows),
       });
