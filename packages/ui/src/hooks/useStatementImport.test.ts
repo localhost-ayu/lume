@@ -78,4 +78,14 @@ describe('applyIssueFixes', () => {
   it('keeps everything when nothing was fixed', () => {
     expect(applyIssueFixes(result, new Set())).toEqual(result);
   });
+
+  it('keeps the statement period and bank balance', () => {
+    const statement = {
+      accountKind: 'checking' as const,
+      period: { start: '2026-02-01', end: '2026-03-01' },
+      balance: { cents: 1000, on: '2026-02-28' },
+      openingCents: null,
+    };
+    expect(applyIssueFixes({ ...result, statement }, new Set([3])).statement).toEqual(statement);
+  });
 });

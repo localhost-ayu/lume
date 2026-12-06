@@ -49,6 +49,7 @@ export function applyIssueFixes(result: ParseResult, fixedLines: ReadonlySet<num
   );
   const replaced = new Set(fixes.map((fix) => fix.line));
   return {
+    ...result,
     transactions: [
       ...result.transactions.filter((transaction) => !replaced.has(transaction.line)),
       ...fixes,
