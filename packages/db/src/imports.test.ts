@@ -430,6 +430,7 @@ describe('statements, moves and one-sided transfers', () => {
     const transactions = await store.transactions.list();
     expect(transactions.filter((item) => item.isTransfer)).toHaveLength(4);
     expect(transactions.find((item) => item.amountCents === 136842)?.excluded).toBe(true);
+    expect(await store.transactions.listUncategorized()).toEqual([]);
   });
 
   it('moves a whole import to another account, keeping edits and allowing it back', async () => {
