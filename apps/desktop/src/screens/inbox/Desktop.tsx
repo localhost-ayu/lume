@@ -17,6 +17,7 @@ type Props = {
   onReview: (batchId: string) => void;
   onImport: () => void;
   onCloseMonth: (range: DateRange) => void;
+  onBalances: (accountIds: string[]) => void;
   onHome: () => void;
 };
 
@@ -30,7 +31,7 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
-export function InboxDesktop({ onReview, onImport, onCloseMonth, onHome }: Props) {
+export function InboxDesktop({ onReview, onImport, onCloseMonth, onBalances, onHome }: Props) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const locale = settings.locale;
@@ -40,6 +41,7 @@ export function InboxDesktop({ onReview, onImport, onCloseMonth, onHome }: Props
     onReview,
     onCloseMonth,
     onImport,
+    onBalances,
   });
   const entries = queue.entries;
   const slow = useDelayedFlag(queue.loading);

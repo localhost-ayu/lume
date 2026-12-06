@@ -2,7 +2,9 @@ import { toIsoDate, type DateRange } from '@lume/core';
 import {
   matchShortcut,
   previousFinancialMonth,
+  useAccounts,
   useAutoSync,
+  useBalanceReminders,
   useMissingDefaultCategories,
   useMonthNavigation,
   useSettings,
@@ -29,7 +31,9 @@ import {
   SearchScreen,
   Transactions,
 } from '../screens';
+import { BalanceStep } from '../screens/accounts/BalanceStep';
 import { CommandPalette } from './CommandPalette';
+import { Overlay } from './Overlay';
 import { ImportDialog, type PickedFile } from './ImportDialog';
 import { ProfileSwitcher } from './ProfileSwitcher';
 import { QuickAdd } from './QuickAdd';
@@ -89,6 +93,22 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
   const [profilesOpen, setProfilesOpen] = useState(false);
   const [pickedFile, setPickedFile] = useState<PickedFile | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [balanceIds, setBalanceIds] = useState<string[] | null>(null);
+  const [handledIds, setHandledIds] = useState<string[]>([]);
+  const reminders = useBalanceReminders();
+  const { data: accounts = [] } = useAccounts();
+  const promptIds =
+    screen === 'review'
+      ? []
+      : reminders.prompt
+          .map((reminder) => reminder.accountId)
+          .filter((id) => !handledIds.includes(id));
+  const openBalanceIds = balanceIds ?? promptIds;
+  const balanceAccounts = accounts.filter((account) => openBalanceIds.includes(account.id));
+  const closeBalances = () => {
+    setHandledIds((current) => [...current, ...openBalanceIds]);
+    setBalanceIds(null);
+  };
   const fileInputRef = useRef<HTMLInputElement>(null);
   const month = useMonthNavigation();
 
@@ -214,6 +234,7 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
             onReview={openReview}
             onImport={openImport}
             onCloseMonth={openMonthClose}
+            onBalances={setBalanceIds}
             onHome={() => setScreen('home')}
           />
         )}
@@ -326,6 +347,24 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
         />
       )}
       <QuickAdd open={quickAddOpen} onClose={() => setQuickAddOpen(false)} />
+      <Overlay
+        open={balanceAccounts.length > 0}
+        onClose={() => {
+          if (balanceIds === null) {
+            void reminders.skip(openBalanceIds);
+          }
+          closeBalances();
+        }}
+        label={t('balanceStep.title')}
+      >
+        {balanceAccounts.length > 0 && (
+          <BalanceStep
+            key={openBalanceIds.join('|')}
+            accounts={balanceAccounts}
+            onClose={closeBalances}
+          />
+        )}
+      </Overlay>
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}

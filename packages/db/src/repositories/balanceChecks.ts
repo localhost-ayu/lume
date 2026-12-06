@@ -1,4 +1,5 @@
 import {
+  addDays,
   balanceAt,
   checkGap,
   estimateYield,
@@ -37,6 +38,15 @@ export type RecordedCheck = CheckGap & { id: string };
 export type AccountBalance = { cents: number; anchored: boolean };
 
 export type YieldEstimate = { sinceOn: IsoDate; cents: number };
+
+export type BalanceReminder = {
+  accountId: string;
+  latest: BalanceCheckRecord | null;
+  lumeCents: number;
+  transactionsSince: number;
+};
+
+export const recheckAfterDays = 30;
 
 export type CheckHistoryItem = BalanceCheckRecord & {
   differenceCents: number;
@@ -155,6 +165,35 @@ export function balanceChecksRepository({ driver, context, write }: RepositoryDe
   return {
     list(accountId?: string): Promise<BalanceCheckRecord[]> {
       return liveChecks(driver, accountId);
+    },
+
+    async reminders(today: IsoDate): Promise<BalanceReminder[]> {
+      const [accounts, checks, moves] = await Promise.all([
+        driver.select<{ id: string; opening_balance_cents: number }>(
+          `SELECT id, opening_balance_cents FROM accounts
+           WHERE deleted_at IS NULL AND archived_at IS NULL ORDER BY created_at, id`,
+        ),
+        liveChecks(driver),
+        dayMoves(driver),
+      ]);
+      const staleBefore = addDays(today, -recheckAfterDays);
+      return accounts.flatMap((account) => {
+        const own = checks.filter((check) => check.accountId === account.id);
+        const latest = own.at(-1) ?? null;
+        if (latest && latest.checkedOn > staleBefore) {
+          return [];
+        }
+        const accountMoves = moves.get(account.id) ?? [];
+        const gap = checkGap(own, accountMoves, today, 0, account.opening_balance_cents);
+        return [
+          {
+            accountId: account.id,
+            latest,
+            lumeCents: gap.computedCents,
+            transactionsSince: gap.transactionCount,
+          },
+        ];
+      });
     },
 
     async states(date: IsoDate): Promise<Map<string, AccountBalance>> {
