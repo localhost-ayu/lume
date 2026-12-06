@@ -144,6 +144,35 @@ describe('yield estimates', () => {
   });
 });
 
+describe('history', () => {
+  it('lists checks newest first with the gap and the yield estimate', async () => {
+    await store.accounts.update(accountId, { yieldCdiPercent: 100 });
+    await store.balanceChecks.record({
+      accountId,
+      checkedOn: '2026-12-04',
+      amountCents: 10000000,
+      source: 'user',
+    });
+    const latest = await store.balanceChecks.record({
+      accountId,
+      checkedOn: '2026-12-07',
+      amountCents: 10006000,
+      source: 'user',
+    });
+    const [newest, oldest] = await store.balanceChecks.history(accountId, 13.65);
+    expect(newest).toMatchObject({
+      id: latest.id,
+      differenceCents: 6000,
+      previousOn: '2026-12-04',
+      estimatedYieldCents: 5079,
+    });
+    expect(oldest).toMatchObject({ previousOn: null, estimatedYieldCents: null });
+
+    await store.balanceChecks.explain(latest.id, 5079);
+    expect((await store.balanceChecks.history(accountId, 13.65))[0]?.differenceCents).toBe(921);
+  });
+});
+
 describe('migration of opening balances', () => {
   it('turns a non-zero opening balance into a check on the last transaction day', async () => {
     const old = createNodeDriver();

@@ -150,6 +150,14 @@ export function useYieldEstimates(today: string = toIsoDate(new Date())) {
   );
 }
 
+export function useBalanceHistory(accountId: string) {
+  const { settings } = useSettings();
+  const cdi = cdiInUse(settings).annualPercent;
+  return useLiveQuery(`checks:${accountId}:${cdi}`, (store) =>
+    store.balanceChecks.history(accountId, cdi),
+  );
+}
+
 export function useHeuristics() {
   return useLiveQuery('heuristics', (store) => store.rules.heuristics());
 }

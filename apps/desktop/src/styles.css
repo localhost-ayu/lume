@@ -4284,6 +4284,92 @@ p {
   flex: 1;
 }
 
+.balance-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+  font-size: 13px;
+}
+
+.balance-history h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.balance-history ul {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.balance-history li {
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  align-items: start;
+  gap: 8px;
+}
+
+.balance-history-date {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.balance-history-what {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.yield-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.yield-field p {
+  margin: 0;
+}
+
+.yield-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.yield-field-row .select {
+  max-width: 340px;
+}
+
+.yield-field-row .input {
+  width: 96px;
+}
+
+.yield-estimate {
+  font-variant-numeric: tabular-nums;
+}
+
+.yield-cdi-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.yield-cdi-edit .input {
+  width: 80px;
+}
+
+.yield-hint {
+  font-size: 12px;
+}
+
 .account-check {
   display: flex;
   flex-direction: column;
