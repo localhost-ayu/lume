@@ -7,6 +7,8 @@ import { formatDate, formatMonthName } from '../../format';
 import { useToast } from '../../shell/useToast';
 import { CardDetailsFields } from '../settings/CardDetailsFields';
 import { BalanceTodayField } from '../settings/BalanceTodayField';
+import { BalanceHistory } from './BalanceHistory';
+import { YieldField } from './YieldField';
 import { AccountCheck } from './AccountCheck';
 import { AccountPillars } from './AccountPillars';
 
@@ -300,7 +302,10 @@ export function AccountsDesktop({ onBack, onImport }: Props) {
                   <CardDetailsFields account={selected.account} />
                 </>
               ) : (
-                <BalanceTodayField key={selected.account.id} account={selected.account} />
+                <>
+                  <BalanceTodayField key={selected.account.id} account={selected.account} />
+                  <YieldField key={`yield:${selected.account.id}`} account={selected.account} />
+                </>
               )}
 
               <div className="account-switch">
@@ -344,6 +349,8 @@ export function AccountsDesktop({ onBack, onImport }: Props) {
                   <dd className="money">{selected.activity.monthCount}</dd>
                 </div>
               </dl>
+
+              <BalanceHistory account={selected.account} />
 
               <AccountCheck
                 key={selected.account.id}

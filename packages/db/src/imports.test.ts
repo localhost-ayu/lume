@@ -404,6 +404,38 @@ describe('statements, moves and one-sided transfers', () => {
     ]);
   });
 
+  it('records the statement balance as a check that follows the import', async () => {
+    const statement = {
+      period: { start: '2026-11-01', end: '2026-12-01' },
+      balance: { cents: 10000, on: '2026-11-30' },
+      openingCents: null,
+    };
+    const batchId = await store.imports.stage(
+      input([line({ externalId: 'x1', amountCents: -3290 })], { statement }),
+    );
+    await store.imports.commit(batchId);
+    expect(await store.balanceChecks.list(accountId)).toMatchObject([
+      {
+        id: `statement-${batchId}`,
+        checkedOn: '2026-11-30',
+        amountCents: 10000,
+        computedCents: -3290,
+        source: 'statement',
+      },
+    ]);
+    expect((await store.accounts.balances('2026-12-06')).get(accountId)).toBe(10000);
+
+    const other = await store.accounts.create({ name: 'Outra', kind: 'checking' });
+    await store.imports.moveBatch(batchId, other);
+    expect(await store.balanceChecks.list(accountId)).toEqual([]);
+    expect((await store.balanceChecks.list(other))[0]?.accountId).toBe(other);
+
+    await store.imports.revert(batchId);
+    expect(await store.balanceChecks.list()).toEqual([]);
+    await store.imports.commit(batchId);
+    expect(await store.balanceChecks.list()).toHaveLength(1);
+  });
+
   it('does not ask again about a move the user said is not a transfer', async () => {
     const batchId = await store.imports.stage(
       input([line({ rawDescription: 'Aplicação RDB', amountCents: -50000 })]),

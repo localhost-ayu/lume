@@ -9,7 +9,7 @@ import {
 } from '@lume/core';
 import type { SqlDriver } from '../driver';
 import type { RepositoryDeps } from '../store';
-import { insertRow, restoreRow, softDeleteRow } from '../sync';
+import { insertRow, restoreRow, softDeleteRow, updateRow } from '../sync';
 
 export type BalanceCheckSource = 'user' | 'statement' | 'confirmed';
 
@@ -37,6 +37,16 @@ export type RecordedCheck = CheckGap & { id: string };
 export type AccountBalance = { cents: number; anchored: boolean };
 
 export type YieldEstimate = { sinceOn: IsoDate; cents: number };
+
+export type CheckHistoryItem = BalanceCheckRecord & {
+  differenceCents: number;
+  previousOn: IsoDate | null;
+  estimatedYieldCents: number | null;
+};
+
+export function statementCheckId(batchId: string): string {
+  return `statement-${batchId}`;
+}
 
 type CheckRow = {
   id: string;
@@ -165,7 +175,7 @@ export function balanceChecksRepository({ driver, context, write }: RepositoryDe
       ]);
       const estimates = new Map<string, YieldEstimate>();
       for (const account of accounts) {
-        const anchor = anchors(checks, account.id).findLast((check) => check.checkedOn < until);
+        const anchor = anchors(checks, account.id).findLast((check) => check.checkedOn <= until);
         if (anchor) {
           estimates.set(account.id, {
             sinceOn: anchor.checkedOn,
@@ -180,6 +190,112 @@ export function balanceChecksRepository({ driver, context, write }: RepositoryDe
         }
       }
       return estimates;
+    },
+
+    async history(accountId: string, annualCdiPercent: number): Promise<CheckHistoryItem[]> {
+      const [checks, moves, [account]] = await Promise.all([
+        liveChecks(driver, accountId),
+        dayMoves(driver, accountId),
+        driver.select<{ yield_cdi_percent: number | null }>(
+          'SELECT yield_cdi_percent FROM accounts WHERE id = ?',
+          [accountId],
+        ),
+      ]);
+      const percent = account?.yield_cdi_percent ?? 0;
+      return checks
+        .map((check, index) => {
+          const previous = checks[index - 1] ?? null;
+          return {
+            ...check,
+            differenceCents: check.amountCents - check.computedCents,
+            previousOn: previous?.checkedOn ?? null,
+            estimatedYieldCents:
+              previous && percent > 0
+                ? estimateYield(
+                    previous,
+                    moves.get(accountId) ?? [],
+                    check.checkedOn,
+                    percent,
+                    annualCdiPercent,
+                  )
+                : null,
+          };
+        })
+        .reverse();
+    },
+
+    async explain(id: string, cents: number): Promise<void> {
+      const [check] = await driver.select<{ computed_cents: number }>(
+        'SELECT computed_cents FROM balance_checks WHERE id = ?',
+        [id],
+      );
+      if (check) {
+        await write(
+          updateRow(
+            'balance_checks',
+            id,
+            { computed_cents: check.computed_cents + cents },
+            context,
+          ),
+        );
+      }
+    },
+
+    async recordStatement(batchId: string): Promise<void> {
+      const [batch] = await driver.select<{
+        account_id: string | null;
+        bank_balance_cents: number | null;
+        bank_balance_on: string | null;
+      }>(
+        `SELECT account_id, bank_balance_cents, bank_balance_on FROM import_batches
+         WHERE id = ? AND status = 'committed'`,
+        [batchId],
+      );
+      if (!batch?.account_id || batch.bank_balance_cents === null || !batch.bank_balance_on) {
+        return;
+      }
+      const id = statementCheckId(batchId);
+      const [existing] = await driver.select<{ id: string }>(
+        'SELECT id FROM balance_checks WHERE id = ?',
+        [id],
+      );
+      const others = (await liveChecks(driver, batch.account_id)).filter(
+        (check) => check.id !== id,
+      );
+      const moves = await dayMoves(driver, batch.account_id);
+      const result = checkGap(
+        others,
+        moves.get(batch.account_id) ?? [],
+        batch.bank_balance_on,
+        batch.bank_balance_cents,
+      );
+      const values = {
+        account_id: batch.account_id,
+        checked_on: batch.bank_balance_on,
+        amount_cents: batch.bank_balance_cents,
+        computed_cents: result.computedCents,
+        source: 'statement',
+        note: null,
+      };
+      await write(
+        existing
+          ? [
+              ...restoreRow('balance_checks', id, context),
+              ...updateRow('balance_checks', id, values, context),
+            ]
+          : insertRow('balance_checks', { id, ...values }, context),
+      );
+    },
+
+    async removeStatement(batchId: string): Promise<boolean> {
+      const [live] = await driver.select<{ id: string }>(
+        'SELECT id FROM balance_checks WHERE id = ? AND deleted_at IS NULL',
+        [statementCheckId(batchId)],
+      );
+      if (live) {
+        await write(softDeleteRow('balance_checks', live.id, context));
+      }
+      return live !== undefined;
     },
 
     preview(accountId: string, checkedOn: IsoDate, amountCents: number): Promise<CheckGap> {

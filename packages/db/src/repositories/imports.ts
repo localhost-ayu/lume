@@ -30,6 +30,7 @@ import {
   softDeleteRow,
   updateRow,
 } from '../sync';
+import { balanceChecksRepository } from './balanceChecks';
 import { categoriesRepository } from './categories';
 import { linkToRecurrences } from './recurrences';
 import { rulesRepository } from './rules';
@@ -326,6 +327,7 @@ export function importsRepository(deps: RepositoryDeps) {
   const categories = categoriesRepository(deps);
   const rules = rulesRepository(deps);
   const settings = settingsRepository(deps);
+  const balanceChecks = balanceChecksRepository(deps);
 
   async function ruleHitStatements(rows: readonly RowRow[], direction: 1 | -1) {
     const accepted = countBy(
@@ -888,6 +890,7 @@ export function importsRepository(deps: RepositoryDeps) {
         params: [context.now(), batchId],
       });
       await write(statements);
+      await balanceChecks.recordStatement(batchId);
       return rows.length;
     },
 
@@ -917,6 +920,7 @@ export function importsRepository(deps: RepositoryDeps) {
         },
       );
       await write(statements);
+      await balanceChecks.removeStatement(batchId);
     },
 
     async discard(batchId: string): Promise<void> {
@@ -1003,6 +1007,9 @@ export function importsRepository(deps: RepositoryDeps) {
         params: [accountId, batchId],
       });
       await write(statements);
+      if (await balanceChecks.removeStatement(batchId)) {
+        await balanceChecks.recordStatement(batchId);
+      }
       return from;
     },
 
