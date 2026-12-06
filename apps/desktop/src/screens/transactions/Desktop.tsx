@@ -20,6 +20,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Hash,
+  Landmark,
   Plus,
   Search,
   SlidersHorizontal,
@@ -89,7 +90,8 @@ export function TransactionsDesktop({
   const listRef = useRef<HTMLDivElement>(null);
 
   const [initialDate, setInitialDate] = useState<IsoDate | null>(null);
-  const list = useTransactionList(anchor ?? initialDate, query, categoryId, today);
+  const [bank, setBank] = useState<string | null>(null);
+  const list = useTransactionList(anchor ?? initialDate, query, categoryId, bank, today);
   const slow = useDelayedFlag(list.loading);
   const opened =
     initialEditingId && !initialDate
@@ -217,7 +219,12 @@ export function TransactionsDesktop({
       );
     }
     if (shows('account')) {
-      parts.push(accounts.get(transaction.accountId)?.name ?? '');
+      const account = accounts.get(transaction.accountId);
+      parts.push(
+        account?.institution && list.banks.length > 1
+          ? `${account.institution} · ${account.name}`
+          : (account?.name ?? ''),
+      );
     }
     if (shows('notes') && transaction.notes) {
       parts.push(transaction.notes);
@@ -456,6 +463,22 @@ export function TransactionsDesktop({
           <kbd className="kbd">/</kbd>
         </label>
         <div className="tx-chips">
+          {list.banks.length > 1 && (
+            <div className="tx-chip-group" role="group" aria-label={t('account.institution')}>
+              {list.banks.map((name) => (
+                <button
+                  key={name}
+                  className="tx-chip"
+                  type="button"
+                  aria-pressed={bank === name}
+                  onClick={() => setBank(bank === name ? null : name)}
+                >
+                  <Landmark size={14} aria-hidden="true" />
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
           {list.topCategoryIds.map((id) => {
             const category = categories.get(id);
             if (!category) {

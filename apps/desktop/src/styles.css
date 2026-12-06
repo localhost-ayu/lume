@@ -8934,6 +8934,10 @@ p {
   gap: 6px;
 }
 
+.tx-chip-group {
+  display: contents;
+}
+
 .tx-chip {
   display: inline-flex;
   align-items: center;
