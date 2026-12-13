@@ -936,6 +936,7 @@ export const ptBR = {
   'inbox.notBill': 'Não é',
   'inbox.payCard': 'Fatura de {account}',
   'inbox.paidFrom': 'Pago por {account}',
+  'inbox.billReceived': 'Pagamento da fatura',
   'inbox.billPaired': 'Pagamento de fatura registrado como transferência',
   'home.viewLabel': 'Mostrar',
   'home.view.all': 'Tudo',

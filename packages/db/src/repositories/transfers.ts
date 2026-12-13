@@ -66,6 +66,7 @@ export type BillPayment = {
   amountCents: number;
   description: string;
   targetAccountIds: string[];
+  matches: Record<string, string>;
 };
 
 export type KnownMoveRow = {
@@ -87,6 +88,7 @@ const dismissedKey = 'transfers.dismissedPairs';
 export const dismissedMovesKey = 'transfers.dismissedMoves';
 const dismissedBillsKey = 'transfers.dismissedBills';
 const lookbackDays = 120;
+const billWindowDays = 7;
 const feeExternalId = (pairId: string) => `fee:${pairId}`;
 
 function toSide(row: SideRow): TransferSide {
@@ -343,33 +345,67 @@ export function transfersRepository(deps: RepositoryDeps) {
 
     async billPayments(today: IsoDate): Promise<BillPayment[]> {
       const [rows, accounts, pairs, dismissed] = await Promise.all([
-        driver.select<SideRow>(
-          `SELECT t.id, t.account_id, t.occurred_on, t.amount_cents, t.description
+        driver.select<SideRow & { has_splits: number }>(
+          `SELECT t.id, t.account_id, t.occurred_on, t.amount_cents, t.description, t.category_id,
+                  EXISTS (SELECT 1 FROM transaction_splits s
+                          WHERE s.transaction_id = t.id AND s.deleted_at IS NULL) AS has_splits
            FROM transactions t
-           WHERE t.deleted_at IS NULL AND t.transfer_pair_id IS NULL AND t.category_id IS NULL
-             AND t.occurred_on >= ?
-             AND NOT EXISTS (SELECT 1 FROM transaction_splits s
-                             WHERE s.transaction_id = t.id AND s.deleted_at IS NULL)
+           WHERE t.deleted_at IS NULL AND t.transfer_pair_id IS NULL AND t.occurred_on >= ?
            ORDER BY t.occurred_on DESC, t.id`,
           [addDays(today, -lookbackDays)],
         ),
-        driver.select<{ id: string; kind: string }>(
-          'SELECT id, kind FROM accounts WHERE deleted_at IS NULL AND archived_at IS NULL ORDER BY name',
+        driver.select<{ id: string; kind: string; institution: string | null; used: number }>(
+          `SELECT a.id, a.kind, a.institution,
+                  EXISTS (SELECT 1 FROM transactions t
+                          WHERE t.account_id = a.id AND t.deleted_at IS NULL) AS used
+           FROM accounts a WHERE a.deleted_at IS NULL AND a.archived_at IS NULL ORDER BY a.name`,
         ),
         repository.suggestions(today),
         settings.get<string[]>(dismissedBillsKey),
       ]);
       const paired = new Set(pairs.flatMap((pair) => [pair.outgoingId, pair.incomingId]));
       const skipped = new Set(dismissed ?? []);
-      const kinds = new Map(accounts.map((account) => [account.id, account.kind]));
+      const byId = new Map(accounts.map((account) => [account.id, account]));
+      const taken = new Set<string>();
       return rows.flatMap((row) => {
-        if (paired.has(row.id) || skipped.has(row.id) || !isBillPayment(row.description)) {
+        if (
+          row.category_id ||
+          row.has_splits ||
+          paired.has(row.id) ||
+          taken.has(row.id) ||
+          skipped.has(row.id) ||
+          !isBillPayment(row.description)
+        ) {
           return [];
         }
-        const fromCard = kinds.get(row.account_id) === 'credit_card';
+        const own = byId.get(row.account_id);
+        const fromCard = own?.kind === 'credit_card';
+        const matches: Record<string, string> = {};
+        for (const other of rows) {
+          const account = byId.get(other.account_id);
+          if (
+            account &&
+            account.id !== row.account_id &&
+            (account.kind === 'credit_card') !== fromCard &&
+            other.amount_cents === -row.amount_cents &&
+            !taken.has(other.id) &&
+            !paired.has(other.id) &&
+            !(account.id in matches) &&
+            Math.abs(daysBetween(other.occurred_on, row.occurred_on)) <= billWindowDays
+          ) {
+            matches[account.id] = other.id;
+            taken.add(other.id);
+          }
+        }
+        const rank = (account: (typeof accounts)[number]) =>
+          (account.id in matches ? 0 : 8) +
+          (own?.institution && account.institution === own.institution ? 0 : 4) +
+          (account.kind === 'checking' || account.kind === 'credit_card' ? 0 : 2) +
+          (account.used ? 0 : 1);
         const targetAccountIds = accounts
           .filter((account) => account.id !== row.account_id)
           .filter((account) => (account.kind === 'credit_card') !== fromCard)
+          .sort((a, b) => rank(a) - rank(b))
           .map((account) => account.id);
         return targetAccountIds.length > 0
           ? [
@@ -380,6 +416,7 @@ export function transfersRepository(deps: RepositoryDeps) {
                 amountCents: row.amount_cents,
                 description: row.description,
                 targetAccountIds,
+                matches,
               },
             ]
           : [];

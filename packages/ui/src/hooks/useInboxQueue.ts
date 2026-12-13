@@ -228,7 +228,7 @@ export function useInboxQueue({
       list.push({
         id: `bill:${bill.transactionId}`,
         group: 'transfers',
-        title: bill.description,
+        title: toCard ? bill.description : t('inbox.billReceived'),
         amountCents: bill.amountCents,
         sub: t('inbox.billMeta', {
           account: accountName(bill.accountId),
@@ -242,6 +242,14 @@ export function useInboxQueue({
             tone: 'chip' as const,
             done: t('inbox.billPaired'),
             run: async () => {
+              const match = bill.matches[accountId];
+              if (match) {
+                const result = await store.transfers.pair(
+                  toCard ? bill.transactionId : match,
+                  toCard ? match : bill.transactionId,
+                );
+                return () => store.transfers.undoPair(result);
+              }
               const counterpartId = await inbox.payBill(bill.transactionId, accountId);
               return () => inbox.undoBill(bill.transactionId, counterpartId);
             },
