@@ -1,4 +1,4 @@
-import { addDays, salaryDay, toIsoDate } from '@lume/core';
+import { addDays, countsInTotals, salaryDay, toIsoDate } from '@lume/core';
 import { useLiveQuery } from './store';
 
 const salaryLookbackDays = 120;
@@ -23,9 +23,7 @@ export function useSettingsOverview(today: string = toIsoDate(new Date())) {
       store.backups.list(),
       store.transactions.list(range),
     ]);
-    const incomes = transactions.filter(
-      (transaction) => !transaction.isTransfer && !transaction.excluded,
-    );
+    const incomes = transactions.filter(countsInTotals);
     return {
       accountNames: accounts.map((account) => account.name),
       categoryCount: categories.length,

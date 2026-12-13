@@ -94,6 +94,24 @@ describe('bill payments', () => {
     expect(linked.map((tx) => tx.id).sort()).toEqual([creditId, debitId].sort());
   });
 
+  it('never takes an ordinary expense of the same amount as the bill payment', async () => {
+    await add(checking, '2026-11-26', -15000, 'Mercado');
+    const creditId = await uncategorized(card, 15000, 'Pagamento recebido');
+    const [bill] = await store.transfers.billPayments('2026-12-03');
+    expect(bill?.transactionId).toBe(creditId);
+    expect(bill?.matches).toEqual({});
+  });
+
+  it('links the debit closest in date when there are two', async () => {
+    await add(checking, '2026-12-08', -479421, 'Pagamento de fatura');
+    const closer = await add(checking, '2026-11-27', -479421, 'Pagamento de fatura');
+    const creditId = await uncategorized(card, 479421, 'Pagamento recebido');
+    const bills = await store.transfers.billPayments('2026-12-10');
+    expect(bills.find((bill) => bill.transactionId === creditId)?.matches).toEqual({
+      [checking]: closer,
+    });
+  });
+
   it('puts the account of the same bank first and empty accounts last', async () => {
     await store.accounts.update(card, { institution: 'nubank' });
     const empty = await store.accounts.create({ name: 'Aaa vazia', kind: 'checking' });
