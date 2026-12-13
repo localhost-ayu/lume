@@ -2,6 +2,15 @@
 
 All notable changes to Lume are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.8] - 2026-12-13
+
+Linking a card bill payment never takes a regular expense.
+
+### Fixed
+
+- "Pago por" links a card bill payment only to a debit that says it is a bill payment. An expense of the same amount, like a market purchase, keeps its category. With two such debits, it links the one closest in date.
+- The suggested salary day ignores card bill payments that are not linked yet.
+
 ## [0.6.7] - 2026-12-13
 
 Paying the card bill is a transfer, not income.
