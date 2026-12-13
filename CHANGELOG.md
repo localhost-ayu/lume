@@ -2,6 +2,16 @@
 
 All notable changes to Lume are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.7] - 2026-12-13
+
+Paying the card bill is a transfer, not income.
+
+### Fixed
+
+- A card bill payment ("Pagamento recebido") no longer counts as income while it waits in the inbox, and the inbox calls it "Pagamento da fatura".
+- When the paying account already has the matching debit, up to 7 days apart, "Pago por" links that line instead of creating a second one. Undo unlinks it.
+- The account suggested for a bill payment is the one with the matching debit, then accounts from the card's bank, then checking accounts. Empty accounts come last.
+
 ## [0.6.6] - 2026-12-06
 
 Balances you can trust: Lume asks how much there is today and keeps track from there.
