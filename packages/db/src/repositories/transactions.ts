@@ -1,4 +1,5 @@
 import {
+  isBillPayment,
   merchantKey,
   type ChangeRecord,
   splitProblem,
@@ -32,6 +33,7 @@ export type Transaction = {
   source: TransactionSource;
   isTransfer: boolean;
   excluded: boolean;
+  pendingBillPayment?: boolean;
   merchantKey: string | null;
   createdAt: string;
   splits: TransactionSplit[];
@@ -74,11 +76,13 @@ type TransactionRow = {
   excluded: number;
   merchant_key: string | null;
   created_at: string;
+  account_kind: string | null;
 };
 
 const columns = `t.id, t.account_id,
   CASE WHEN c.id IS NULL THEN NULL ELSE t.category_id END AS category_id,
-  t.occurred_on, t.amount_cents, t.description, t.notes, t.source, t.transfer_pair_id, t.excluded, t.merchant_key, t.created_at`;
+  t.occurred_on, t.amount_cents, t.description, t.notes, t.source, t.transfer_pair_id, t.excluded, t.merchant_key, t.created_at,
+  (SELECT a.kind FROM accounts a WHERE a.id = t.account_id) AS account_kind`;
 
 const fromClause = `FROM transactions t
   LEFT JOIN categories c ON c.id = t.category_id AND c.deleted_at IS NULL
@@ -96,6 +100,12 @@ function toTransaction(row: TransactionRow): Transaction {
     source: row.source,
     isTransfer: row.transfer_pair_id !== null,
     excluded: row.excluded === 1,
+    pendingBillPayment:
+      row.account_kind === 'credit_card' &&
+      row.transfer_pair_id === null &&
+      row.category_id === null &&
+      row.amount_cents > 0 &&
+      isBillPayment(row.description),
     merchantKey: row.merchant_key,
     createdAt: row.created_at,
     splits: [],

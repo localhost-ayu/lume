@@ -8,6 +8,7 @@ export type SummaryTransaction = {
   categoryId: string | null;
   isTransfer?: boolean;
   excluded?: boolean;
+  pendingBillPayment?: boolean;
   splits?: readonly SplitPart[];
 };
 
@@ -58,8 +59,12 @@ function sortedTotals(totals: Map<string | null, CategoryTotal>): CategoryTotal[
   return [...totals.values()].sort((a, b) => b.totalCents - a.totalCents);
 }
 
-export function countsInTotals(transaction: { isTransfer?: boolean; excluded?: boolean }) {
-  return !transaction.isTransfer && !transaction.excluded;
+export function countsInTotals(transaction: {
+  isTransfer?: boolean;
+  excluded?: boolean;
+  pendingBillPayment?: boolean;
+}) {
+  return !transaction.isTransfer && !transaction.excluded && !transaction.pendingBillPayment;
 }
 
 export function summarizeMonth(

@@ -76,6 +76,39 @@ describe('bill payments', () => {
     expect((await store.transactions.list()).map((tx) => tx.id)).not.toContain(counterpartId);
   });
 
+  it('links the card credit to a debit already in an account, a few days apart', async () => {
+    await store.accounts.create({ name: 'Aaa vazia', kind: 'checking' });
+    const debitId = await add(checking, '2026-11-26', -479421, 'Pagamento de fatura');
+    const creditId = await uncategorized(card, 479421, 'Pagamento Recebido');
+    const [bill, ...rest] = await store.transfers.billPayments('2026-12-03');
+    expect(rest).toEqual([]);
+    expect(bill).toMatchObject({ transactionId: creditId, matches: { [checking]: debitId } });
+    expect(bill?.targetAccountIds[0]).toBe(checking);
+
+    const credit = (await store.transactions.list()).find((tx) => tx.id === creditId);
+    expect(credit?.pendingBillPayment).toBe(true);
+
+    await store.transfers.pair(debitId, creditId);
+    expect(await store.transfers.billPayments('2026-12-03')).toEqual([]);
+    const linked = (await store.transactions.list()).filter((tx) => tx.isTransfer);
+    expect(linked.map((tx) => tx.id).sort()).toEqual([creditId, debitId].sort());
+  });
+
+  it('puts the account of the same bank first and empty accounts last', async () => {
+    await store.accounts.update(card, { institution: 'nubank' });
+    const empty = await store.accounts.create({ name: 'Aaa vazia', kind: 'checking' });
+    const nubank = await store.accounts.create({
+      name: 'Zzz Nubank',
+      kind: 'checking',
+      institution: 'nubank',
+    });
+    await add(nubank, '2026-11-01', -100, 'Padaria');
+    await add(checking, '2026-11-01', -100, 'Padaria');
+    await uncategorized(card, 479421, 'Pagamento Recebido');
+    const [bill] = await store.transfers.billPayments('2026-12-03');
+    expect(bill?.targetAccountIds).toEqual([nubank, checking, empty]);
+  });
+
   it('leaves payments that already have a matching side or were dismissed', async () => {
     await uncategorized(checking, -50000, 'Pagamento de fatura');
     await uncategorized(card, 50000, 'Pagamento recebido');

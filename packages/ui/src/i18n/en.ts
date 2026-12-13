@@ -936,6 +936,7 @@ export const en: Record<MessageKey, string> = {
   'inbox.notBill': 'Not this',
   'inbox.payCard': '{account} bill',
   'inbox.paidFrom': 'Paid from {account}',
+  'inbox.billReceived': 'Card bill payment',
   'inbox.billPaired': 'Bill payment recorded as a transfer',
   'home.viewLabel': 'Show',
   'home.view.all': 'All',

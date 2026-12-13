@@ -14,11 +14,12 @@ describe('summarizeMonth', () => {
       { amountCents: -99999, occurredOn: '2026-11-30', categoryId: 'food' },
       { amountCents: -20000, occurredOn: '2026-12-02', categoryId: null, isTransfer: true },
       { amountCents: -7000, occurredOn: '2026-12-02', categoryId: 'food', excluded: true },
+      { amountCents: 479421, occurredOn: '2026-12-03', categoryId: null, pendingBillPayment: true },
     ],
     range,
   );
 
-  it('totals income and expenses inside the range, ignoring transfers and excluded ones', () => {
+  it('totals income and expenses inside the range, ignoring transfers, excluded ones and unlinked bill payments', () => {
     expect(summary.incomeCents).toBe(500000);
     expect(summary.expenseCents).toBe(125590);
     expect(summary.netCents).toBe(374410);
