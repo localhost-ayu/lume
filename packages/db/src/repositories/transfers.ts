@@ -381,21 +381,28 @@ export function transfersRepository(deps: RepositoryDeps) {
         const own = byId.get(row.account_id);
         const fromCard = own?.kind === 'credit_card';
         const matches: Record<string, string> = {};
+        const gap = (other: SideRow) => Math.abs(daysBetween(other.occurred_on, row.occurred_on));
+        const closest = new Map<string, SideRow>();
         for (const other of rows) {
           const account = byId.get(other.account_id);
+          const best = closest.get(other.account_id);
           if (
             account &&
             account.id !== row.account_id &&
             (account.kind === 'credit_card') !== fromCard &&
             other.amount_cents === -row.amount_cents &&
+            isBillPayment(other.description) &&
             !taken.has(other.id) &&
             !paired.has(other.id) &&
-            !(account.id in matches) &&
-            Math.abs(daysBetween(other.occurred_on, row.occurred_on)) <= billWindowDays
+            gap(other) <= billWindowDays &&
+            (!best || gap(other) < gap(best))
           ) {
-            matches[account.id] = other.id;
-            taken.add(other.id);
+            closest.set(other.account_id, other);
           }
+        }
+        for (const [accountId, other] of closest) {
+          matches[accountId] = other.id;
+          taken.add(other.id);
         }
         const rank = (account: (typeof accounts)[number]) =>
           (account.id in matches ? 0 : 8) +
