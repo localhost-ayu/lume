@@ -4,6 +4,7 @@ import {
   type ChangeRecord,
   splitProblem,
   splitRemainder,
+  type CardLine,
   type Cents,
   type DateRange,
   type IsoDate,
@@ -182,6 +183,38 @@ export function transactionsRepository({ driver, context, write }: RepositoryDep
         params,
       );
       return attachSplits(driver, rows.map(toTransaction), range);
+    },
+
+    async cardLines(): Promise<{ lines: CardLine[]; latest: Map<string, IsoDate> }> {
+      const rows = await driver.select<{
+        id: string;
+        account_id: string;
+        merchant_key: string | null;
+        description: string;
+        raw_description: string | null;
+        occurred_on: string;
+        amount_cents: number;
+      }>(
+        `SELECT t.id, t.account_id, t.merchant_key, t.description, t.raw_description,
+                t.occurred_on, t.amount_cents
+         FROM transactions t
+         JOIN accounts a ON a.id = t.account_id AND a.kind = 'credit_card'
+           AND a.deleted_at IS NULL
+         WHERE t.deleted_at IS NULL AND t.excluded = 0 AND t.transfer_pair_id IS NULL
+         ORDER BY t.occurred_on, t.id`,
+      );
+      return {
+        lines: rows.map((row) => ({
+          id: row.id,
+          accountId: row.account_id,
+          merchantKey: row.merchant_key ?? '',
+          description: row.description,
+          rawDescription: row.raw_description ?? row.description,
+          occurredOn: row.occurred_on,
+          amountCents: row.amount_cents,
+        })),
+        latest: new Map(rows.map((row) => [row.account_id, row.occurred_on])),
+      };
     },
 
     async paydays(): Promise<IsoDate[]> {

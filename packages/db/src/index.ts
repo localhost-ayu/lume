@@ -8,6 +8,7 @@ export * from './store';
 export * from './sync';
 export * from './syncEngine';
 export * from './repositories/accounts';
+export * from './repositories/alerts';
 export * from './repositories/balanceChecks';
 export * from './repositories/categories';
 export * from './repositories/customFields';
