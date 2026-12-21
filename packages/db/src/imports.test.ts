@@ -1,4 +1,4 @@
-import { createUlid } from '@lume/core';
+import { createUlid, dedupeHashes } from '@lume/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SqlDriver } from './driver';
 import { migrate } from './migrations';
@@ -149,6 +149,44 @@ describe('imports', () => {
     expect(rows.map((row) => row.status).sort()).toEqual(['duplicate', 'duplicate', 'new']);
     expect(rows.find((row) => row.status === 'duplicate')?.duplicateOf).toBeTruthy();
     expect(await store.imports.commit(second)).toBe(1);
+  });
+
+  it('imports the IOF that comes later with the id of its purchase', async () => {
+    const purchase = line({ externalId: 'a', rawDescription: 'Loja Exemplo' });
+    const iof = line({
+      line: 3,
+      externalId: 'a',
+      amountCents: -111,
+      rawDescription: 'IOF de "Loja Exemplo"',
+    });
+    await store.imports.commit(await store.imports.stage(input([purchase])));
+    const second = await store.imports.stage(input([purchase, iof], { fileHash: 'hash-2' }));
+    const rows = await store.imports.listRows(second);
+    expect(rows.map((row) => row.status)).toEqual(['duplicate', 'new']);
+    expect(await store.imports.commit(second)).toBe(1);
+    const third = await store.imports.stage(input([purchase, iof], { fileHash: 'hash-3' }));
+    expect((await store.imports.listRows(third)).map((row) => row.status)).toEqual([
+      'duplicate',
+      'duplicate',
+    ]);
+  });
+
+  it('still knows a line saved under the old name of a lone gateway', async () => {
+    const pix = line({ rawDescription: 'Pix enviado Ebanx' });
+    await store.imports.commit(await store.imports.stage(input([pix])));
+    const [saved] = await driver.select<{ dedupe_hash: string }>(
+      'SELECT dedupe_hash FROM transactions',
+    );
+    expect(saved?.dedupe_hash).toBe(
+      dedupeHashes([
+        {
+          accountId,
+          occurredOn: pix.occurredOn,
+          amountCents: pix.amountCents,
+          merchantKey: 'pix para',
+        },
+      ])[0],
+    );
   });
 
   it('marks a line already typed by hand as a duplicate', async () => {

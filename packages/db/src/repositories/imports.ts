@@ -2,6 +2,7 @@ import {
   addDays,
   daysBetween,
   dedupeHashes,
+  dedupeKey,
   friendlyDescription,
   knownMove,
   matchManualDuplicates,
@@ -226,6 +227,30 @@ const defaultAccountNames: NewAccountNames = {
   creditCard: 'Cartão de crédito',
 };
 
+type SavedLine = { amount_cents: number; raw_description: string | null };
+
+// Nubank gives a purchase abroad and its IOF the same external id.
+function isSameLine(saved: SavedLine, amountCents: Cents, rawDescription: string): boolean {
+  return (
+    saved.amount_cents === amountCents ||
+    saved.raw_description === null ||
+    saved.raw_description === rawDescription
+  );
+}
+
+function groupBy<T>(rows: readonly T[], keyOf: (row: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(keyOf(row));
+    if (group) {
+      group.push(row);
+    } else {
+      groups.set(keyOf(row), [row]);
+    }
+  }
+  return groups;
+}
+
 function placeRows(rows: readonly RowRow[], batchAccountId: string): PlacedRow[] {
   const moved = rows.filter(
     (row) => row.final_account_id && row.final_account_id !== batchAccountId,
@@ -238,7 +263,7 @@ function placeRows(rows: readonly RowRow[], batchAccountId: string): PlacedRow[]
         accountId,
         occurredOn: row.occurred_on,
         amountCents: row.amount_cents,
-        merchantKey: row.merchant_key,
+        merchantKey: dedupeKey(row.raw_description),
       })),
     );
     group.forEach((row, index) => movedHashes.set(row.id, hashes[index] ?? row.dedupe_hash));
@@ -419,15 +444,17 @@ export function importsRepository(deps: RepositoryDeps) {
           external_id: string | null;
           dedupe_hash: string | null;
           amount_cents: number;
+          raw_description: string | null;
         }>(
-          `SELECT id, external_id, dedupe_hash, amount_cents FROM transactions
+          `SELECT id, external_id, dedupe_hash, amount_cents, raw_description FROM transactions
            WHERE account_id = ? AND deleted_at IS NULL
              AND (external_id IS NOT NULL OR dedupe_hash IS NOT NULL)`,
           [input.accountId],
         ),
       ]);
-      const byExternalId = new Map(
-        existing.filter((row) => row.external_id).map((row) => [row.external_id ?? '', row.id]),
+      const byExternalId = groupBy(
+        existing.filter((row) => row.external_id),
+        (row) => row.external_id ?? '',
       );
       const accounts = await driver.select<{ id: string; kind: string; include_in_total: number }>(
         `SELECT id, kind, include_in_total FROM accounts
@@ -478,17 +505,20 @@ export function importsRepository(deps: RepositoryDeps) {
 
       const keys = input.lines.map((line) => merchantKey(line.rawDescription));
       const hashes = dedupeHashes(
-        input.lines.map((line, index) => ({
+        input.lines.map((line) => ({
           accountId: input.accountId,
           occurredOn: line.occurredOn,
           amountCents: line.amountCents,
-          merchantKey: keys[index] ?? '',
+          merchantKey: dedupeKey(line.rawDescription),
         })),
       );
 
       const knownDuplicates = input.lines.map((line, index) =>
         line.externalId
-          ? (byExternalId.get(line.externalId) ?? null)
+          ? (byExternalId
+              .get(line.externalId)
+              ?.find((saved) => isSameLine(saved, line.amountCents, line.rawDescription))?.id ??
+            null)
           : (byHash.get(hashes[index] ?? '') ?? null),
       );
       const duplicates = await withManualDuplicates(input, knownDuplicates);
@@ -716,21 +746,21 @@ export function importsRepository(deps: RepositoryDeps) {
         external_id: string | null;
         dedupe_hash: string | null;
         amount_cents: number;
+        raw_description: string | null;
       }>(
-        `SELECT account_id, external_id, dedupe_hash, amount_cents FROM transactions
+        `SELECT account_id, external_id, dedupe_hash, amount_cents, raw_description
+         FROM transactions
          WHERE account_id IN (${accountIds.map(() => '?').join(', ')}) AND deleted_at IS NULL`,
         accountIds,
       );
-      const known = new Set(
-        existing.flatMap((row) => [
-          row.external_id ? `${row.account_id}|id|${row.external_id}` : '',
-          row.dedupe_hash ? `${row.account_id}|hash|${row.dedupe_hash}` : '',
-        ]),
-      );
+      const knownIds = groupBy(existing, (row) => `${row.account_id}|${row.external_id}`);
+      const knownHashes = new Set(existing.map((row) => `${row.account_id}|${row.dedupe_hash}`));
       const rows = placed.filter((row) =>
         row.external_id
-          ? !known.has(`${row.accountId}|id|${row.external_id}`)
-          : !known.has(`${row.accountId}|hash|${row.dedupeHash}`),
+          ? !knownIds
+              .get(`${row.accountId}|${row.external_id}`)
+              ?.some((saved) => isSameLine(saved, row.amount_cents, row.raw_description))
+          : !knownHashes.has(`${row.accountId}|${row.dedupeHash}`),
       );
       const links = await linkToRecurrences(
         driver,
@@ -952,10 +982,12 @@ export function importsRepository(deps: RepositoryDeps) {
         id: string;
         occurred_on: string;
         amount_cents: number;
+        raw_description: string | null;
         merchant_key: string | null;
         transfer_pair_id: string | null;
       }>(
-        `SELECT id, occurred_on, amount_cents, merchant_key, transfer_pair_id FROM transactions
+        `SELECT id, occurred_on, amount_cents, raw_description, merchant_key, transfer_pair_id
+         FROM transactions
          WHERE import_batch_id = ? AND account_id = ? AND deleted_at IS NULL
          ORDER BY occurred_on, id`,
         [batchId, from],
@@ -965,7 +997,9 @@ export function importsRepository(deps: RepositoryDeps) {
           accountId,
           occurredOn: row.occurred_on,
           amountCents: row.amount_cents,
-          merchantKey: row.merchant_key ?? '',
+          merchantKey: row.raw_description
+            ? dedupeKey(row.raw_description)
+            : (row.merchant_key ?? ''),
         })),
       );
       const pairIds = moving.flatMap((row) => (row.transfer_pair_id ? [row.transfer_pair_id] : []));
