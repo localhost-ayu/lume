@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { friendlyDescription, merchantKey, statementTokens } from './merchant';
+import {
+  dedupeKey,
+  friendlyDescription,
+  merchantKey,
+  statementTokens,
+  withoutBankDetails,
+} from './merchant';
 
 describe('merchantKey', () => {
   it.each([
@@ -28,12 +34,35 @@ describe('merchantKey', () => {
     ['Pix recebido Empresa ficticia sa', 'pix de empresa ficticia sa'],
     ['Pix devolvido Loja exemplo ltda', 'pix devolvido de loja exemplo ltda'],
     ['Pagamento cartao credito bce 04/12 06:50 cartao visa', 'pagamento do cartao'],
+    [
+      'Transferência recebida pelo Pix via Open Banking - FULANA DE TAL - •••.123.456-•• - BANCO X',
+      'pix de fulana de tal',
+    ],
+    ['Transferência enviada pelo Pix - EBANX - 12.345.678/0001-90 - EBANX IP', 'pix para ebanx'],
+    ['Transferência enviada pelo Pix - . - 12.345.678/0001-90 - BANCO X', ''],
+    ['Pix para', ''],
   ])('%s → %s', (raw, expected) => {
     expect(merchantKey(raw)).toBe(expected);
   });
 
   it('keeps a single word even when it looks like a place', () => {
     expect(merchantKey('BRASIL')).toBe('brasil');
+  });
+});
+
+describe('dedupeKey', () => {
+  it('keeps the key saved before lone gateways were named', () => {
+    expect(dedupeKey('Pix enviado Ebanx')).toBe('pix para');
+    expect(dedupeKey('Pix enviado Loja exemplo ltda')).toBe('pix para loja exemplo ltda');
+  });
+});
+
+describe('withoutBankDetails', () => {
+  it('drops the document and the bank of who was paid', () => {
+    expect(
+      withoutBankDetails('Transferência enviada pelo Pix - FULANA - •••.123.456-•• - MERCADO PAGO'),
+    ).toBe('Pix para FULANA');
+    expect(withoutBankDetails('IFOOD *RESTAURANTE')).toBe('IFOOD *RESTAURANTE');
   });
 });
 
@@ -88,6 +117,10 @@ describe('statementTokens', () => {
       'LTDA:kept',
       '12.345.678/0001-90:code',
     ]);
+  });
+
+  it('keeps a gateway that is the one being paid', () => {
+    expect(kinds('Pix enviado Ebanx')).toEqual(['Pix enviado:kept', 'Ebanx:kept']);
   });
 
   it.each([

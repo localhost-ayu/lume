@@ -96,7 +96,7 @@ export type OwnTransferDirection = 'out' | 'in';
 
 const ownTransferPrefixes: readonly [RegExp, OwnTransferDirection][] = [
   [/^transferencia enviada pelo pix\s*-?\s*/, 'out'],
-  [/^transferencia recebida pelo pix\s*-?\s*/, 'in'],
+  [/^transferencia recebida pelo pix(?: via open banking)?\s*-?\s*/, 'in'],
   [/^transferencia enviada\s*-?\s*/, 'out'],
   [/^transferencia recebida\s*-?\s*/, 'in'],
   [/^pix enviado open finance\s*-?\s*/, 'out'],

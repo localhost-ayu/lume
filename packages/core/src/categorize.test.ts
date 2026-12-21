@@ -46,6 +46,19 @@ const ifood = {
   amountCents: -3290,
 };
 
+describe('heuristics on bank transfers', () => {
+  const pix = (name: string) => ({
+    description: `Transferência enviada pelo Pix - ${name} - •••.123.456-•• - MERCADO DE PAGAMENTOS IP`,
+    merchantKey: 'pix para alguem',
+    amountCents: -1000,
+  });
+
+  it('ignores the bank of who was paid', () => {
+    expect(suggestForRow(pix('FULANA DE TAL'), context())).toBeNull();
+    expect(suggestForRow(pix('RESTAURANTE EXEMPLO'), context())?.categoryId).toBe('food');
+  });
+});
+
 describe('ruleMatches', () => {
   it.each([
     ['equals', 'ifood restaurante', true],

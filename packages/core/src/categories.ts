@@ -112,6 +112,8 @@ export function containsWord(text: string, keyword: string): boolean {
   return ` ${text} `.includes(` ${keyword} `) || (keyword.length > 3 && text.includes(keyword));
 }
 
+const marketplace = /\bmercado ?(?:livre|pago)\b/;
+
 export function suggestCategory(
   description: string,
   kind: CategoryKind,
@@ -122,12 +124,15 @@ export function suggestCategory(
   if (!text) {
     return null;
   }
+  const isMarketplace = marketplace.test(text);
   for (const heuristic of heuristics) {
     const category = categories.find((candidate) => candidate.key === heuristic.categoryKey);
     if (category?.kind !== kind) {
       continue;
     }
-    const keyword = heuristic.keywords.find((candidate) => containsWord(text, candidate));
+    const keyword = heuristic.keywords.find(
+      (candidate) => !(isMarketplace && candidate === 'mercado') && containsWord(text, candidate),
+    );
     if (keyword) {
       return { categoryKey: heuristic.categoryKey, keyword };
     }

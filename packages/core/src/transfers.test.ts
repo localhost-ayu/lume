@@ -90,6 +90,11 @@ describe('ownTransferDirection', () => {
     ['PIX ENVIADO ANA BEATRIZ COSTA LI', 'out'],
     ['Pix recebido Ana Beatriz Costa Lima 12345678', 'in'],
     ['Pix para Ana Beatriz Costa Lima', 'out'],
+    [
+      'Transferência recebida pelo Pix via Open Banking - ANA BEATRIZ COSTA LIMA - •••.123.456-••',
+      'in',
+    ],
+    ['Transferencia Recebida Pelo Pix Via Open Banking Ana Beatriz Costa Lima Banco Exemplo', 'in'],
   ] as const)('finds %s', (description, direction) => {
     expect(ownTransferDirection(description, names)).toBe(direction);
   });

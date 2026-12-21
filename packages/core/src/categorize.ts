@@ -1,4 +1,5 @@
 import { suggestCategory, type CategoryHeuristic, type CategoryKind } from './categories';
+import { withoutBankDetails } from './merchant';
 import type { Cents } from './money';
 import { normalizeText } from './text';
 
@@ -146,7 +147,7 @@ export function suggestForRow(
     }
   }
 
-  const heuristic = suggestCategory(row.description, kind, context.heuristics);
+  const heuristic = suggestCategory(withoutBankDetails(row.description), kind, context.heuristics);
   const categoryId = heuristic ? context.categoryIdByKey(heuristic.categoryKey) : undefined;
   if (heuristic && categoryId && fits(categoryId)) {
     return { categoryId, source: 'heuristic', detail: heuristic.keyword };
