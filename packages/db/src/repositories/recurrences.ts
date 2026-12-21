@@ -237,7 +237,7 @@ export function recurrencesRepository(deps: RepositoryDeps) {
     customSubscriptions,
 
     async addCustomSubscription(name: string, cadence: Cadence): Promise<boolean> {
-      const clean = name.replace(/s+/g, ' ').trim().slice(0, 60);
+      const clean = name.replace(/\s+/g, ' ').trim().slice(0, 60);
       const current = await customSubscriptions();
       if (
         !clean ||
