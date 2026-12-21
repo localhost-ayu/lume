@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   availableTotal,
   balanceDaily,
-  freeAfterBills,
+  freeUntilPayday,
+  stillToPay,
   isAvailableAccount,
   viewTotal,
   type BalanceAccount,
@@ -85,8 +86,41 @@ describe('balance views', () => {
     expect(viewTotal(accounts, balances, 'saved')).toBe(50566);
   });
 
-  it('takes closed bills out of what is free', () => {
-    expect(freeAfterBills(51566, [{ owedCents: 3722 }, { owedCents: 1000 }])).toBe(46844);
-    expect(freeAfterBills(51566, [])).toBe(51566);
+  it('takes closed bills and what is still to pay out of what is free', () => {
+    const bills = [{ owedCents: 3722 }, { owedCents: 1000 }];
+    expect(freeUntilPayday(51566, bills, [])).toBe(46844);
+    expect(freeUntilPayday(51566, bills, [{ amountCents: -6844 }])).toBe(40000);
+    expect(freeUntilPayday(51566, [], [])).toBe(51566);
+  });
+});
+
+describe('stillToPay', () => {
+  const planned = (
+    description: string,
+    nextExpectedOn: string,
+    expectedAmountCents = -1000,
+    cadence: 'weekly' | 'monthly' = 'monthly',
+  ) => ({ description, nextExpectedOn, expectedAmountCents, cadence });
+  const names = (list: ReturnType<typeof planned>[]) =>
+    stillToPay(list, '2026-12-10', '2027-01-05').map((entry) => entry.source.description);
+
+  it('keeps expenses due before payday, and a late one until it is settled', () => {
+    expect(
+      names([
+        planned('Aluguel', '2026-12-20'),
+        planned('Internet', '2026-12-02'),
+        planned('Academia', '2027-01-05'),
+        planned('Feira', '2026-12-30', -1000, 'weekly'),
+      ]),
+    ).toEqual(['Internet', 'Aluguel', 'Feira', 'Internet']);
+  });
+
+  it('leaves income and card bill payments out', () => {
+    expect(
+      names([
+        planned('Salário', '2026-12-20', 500000),
+        planned('Pagamento de fatura', '2026-12-20'),
+      ]),
+    ).toEqual([]);
   });
 });

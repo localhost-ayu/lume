@@ -54,6 +54,24 @@ const items = [
   item({ description: 'Salário', categoryId: null, categoryName: '', amountCents: 700000 }),
 ];
 
+describe('months and years', () => {
+  const dated = [
+    item({ occurredOn: '2025-11-08' }),
+    item({ occurredOn: '2026-11-08' }),
+    item({ occurredOn: '2026-12-08' }),
+  ];
+  const dates = (query: string) =>
+    filterSearch(dated, parseSearch(query, { ...vocabulary, today: '2026-12-10' })).map(
+      (found) => found.occurredOn,
+    );
+
+  it('takes a month alone as the latest one, or the one of the year given', () => {
+    expect(dates('nov')).toEqual(['2026-11-08']);
+    expect(dates('nov 2025')).toEqual(['2025-11-08']);
+    expect(dates('2026')).toEqual(['2026-11-08', '2026-12-08']);
+  });
+});
+
 describe('parseSearch', () => {
   it('understands words, amounts, months, tags, accounts, categories and direction', () => {
     expect(

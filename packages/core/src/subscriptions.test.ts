@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { merchantKey } from './merchant';
 import { recurrenceKey, withBillingDay, type RecurrenceSample } from './recurrence';
-import { detectSubscriptions, findSubscription, subscriptionList } from './subscriptions';
+import {
+  detectSubscriptions,
+  findSubscription,
+  subscriptionList,
+  subscriptionRadar,
+} from './subscriptions';
 
 describe('findSubscription', () => {
   it.each([
@@ -83,6 +88,32 @@ describe('subscriptionList', () => {
     expect(list).toHaveLength(subscriptionList().length + 1);
     expect(findSubscription(merchantKey('PAG*CLUBE DO CAFE 12'), list)?.name).toBe('Clube do Café');
     expect(findSubscription(merchantKey('PAG*CLUBE DO CAFE 12'))).toBeNull();
+  });
+});
+
+describe('subscriptionRadar', () => {
+  it('adds up the year and joins the same subscription from two places', () => {
+    const charge = (
+      key: string,
+      expectedAmountCents: number,
+      cadence: 'monthly' | 'yearly' = 'monthly',
+    ) => ({ merchantKey: key, expectedAmountCents, cadence });
+    const radar = subscriptionRadar([
+      charge('netflix', -5000),
+      charge('youtube premium', -2000),
+      charge('google youtube member', -3000),
+      charge('amazon prime', -12000, 'yearly'),
+      charge('aluguel', -150000),
+      charge('spotify', 1000),
+    ]);
+    expect(
+      radar.items.map((item) => [item.name, item.yearlyCents, item.recurrences.length]),
+    ).toEqual([
+      ['Netflix', 60000, 1],
+      ['YouTube Premium', 60000, 2],
+      ['Amazon Prime', 12000, 1],
+    ]);
+    expect(radar).toMatchObject({ yearlyCents: 132000, monthlyCents: 11000 });
   });
 });
 

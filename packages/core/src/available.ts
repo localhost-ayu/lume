@@ -1,6 +1,8 @@
 import { daysInRange, isInRange, type DateRange, type IsoDate } from './dates';
 import type { Cents } from './money';
+import { expectedEntries, type ExpectedEntry, type PlannedRecurrence } from './monthOutlook';
 import type { DailyBalance } from './monthSummary';
+import { isBillPayment } from './transfers';
 
 export type BalanceAccount = {
   id: string;
@@ -45,11 +47,33 @@ export function viewTotal(
     .reduce((sum, account) => sum + (balances.get(account.id) ?? 0), 0);
 }
 
-export function freeAfterBills(
+export function stillToPay<T extends PlannedRecurrence & { description: string }>(
+  recurrences: readonly T[],
+  today: IsoDate,
+  until: IsoDate,
+): ExpectedEntry<T>[] {
+  const outgoing = recurrences.filter(
+    (recurrence) => recurrence.expectedAmountCents < 0 && !isBillPayment(recurrence.description),
+  );
+  const waiting = outgoing
+    .filter((recurrence) => recurrence.nextExpectedOn <= today)
+    .map((recurrence) => ({
+      date: recurrence.nextExpectedOn,
+      amountCents: recurrence.expectedAmountCents,
+      source: recurrence,
+    }));
+  return [...waiting, ...expectedEntries(outgoing, today, until)].sort((a, b) =>
+    a.date.localeCompare(b.date),
+  );
+}
+
+export function freeUntilPayday(
   availableCents: Cents,
   bills: readonly { owedCents: Cents }[],
+  toPay: readonly { amountCents: Cents }[],
 ): Cents {
-  return bills.reduce((free, bill) => free - bill.owedCents, availableCents);
+  const afterBills = bills.reduce((free, bill) => free - bill.owedCents, availableCents);
+  return toPay.reduce((free, entry) => free + entry.amountCents, afterBills);
 }
 
 export function balanceDaily(
