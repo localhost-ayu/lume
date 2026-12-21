@@ -21,6 +21,7 @@ export const inboxGroups = [
   'recurrences',
   'transfers',
   'suggestions',
+  'alerts',
 ] as const;
 
 export type InboxGroupId = (typeof inboxGroups)[number];
@@ -52,6 +53,7 @@ type Options = {
   onCloseMonth: (range: DateRange) => void;
   onImport: () => void;
   onBalances: (accountIds: string[]) => void;
+  onOpenTransaction: (id: string) => void;
 };
 
 const chipCategories = 2;
@@ -71,6 +73,7 @@ export function useInboxQueue({
   onCloseMonth,
   onImport,
   onBalances,
+  onOpenTransaction,
 }: Options) {
   const { t, settings } = useSettings();
   const store = useStore();
@@ -527,6 +530,37 @@ export function useInboxQueue({
       });
     }
 
+    for (const alert of inbox.alerts) {
+      list.push({
+        id: `alert:${alert.id}`,
+        group: 'alerts',
+        title: t(`inbox.alert.${alert.kind}`, { name: alert.description, count: alert.count }),
+        amountCents: alert.amountCents,
+        sub: t(`inbox.alert.${alert.kind}Meta`, {
+          date: formatDate(alert.occurredOn),
+          usual: money(Math.abs(alert.usualCents)),
+          amount: money(Math.abs(alert.amountCents)),
+          count: alert.count,
+        }),
+        actions: [
+          {
+            label: t('inbox.alert.open'),
+            tone: 'primary',
+            run: opened(() => onOpenTransaction(alert.transactionId)),
+          },
+          {
+            label: t('inbox.alert.fine'),
+            tone: 'ghost',
+            done: t('inbox.done.alert'),
+            run: async () => {
+              await store.alerts.dismiss(alert.id);
+              return () => store.alerts.undismiss(alert.id);
+            },
+          },
+        ],
+      });
+    }
+
     return list;
   }, [
     accounts,
@@ -538,6 +572,7 @@ export function useInboxQueue({
     onCloseMonth,
     onBalances,
     onImport,
+    onOpenTransaction,
     onReview,
     pendingMonth,
     settings.locale,

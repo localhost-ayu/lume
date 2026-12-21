@@ -70,6 +70,7 @@ export function useInbox(today: string = toIsoDate(new Date())) {
   const overdue = useLiveQuery(`inbox:overdue:${today}`, (s) => s.recurrences.overdue(today));
   const transfers = useLiveQuery(`inbox:transfers:${today}`, (s) => s.transfers.suggestions(today));
   const bills = useLiveQuery(`inbox:bills:${today}`, (s) => s.transfers.billPayments(today));
+  const alerts = useLiveQuery(`inbox:alerts:${today}`, (s) => s.alerts.list(today));
   const batches = useLiveQuery('inbox:batches', (s) => s.imports.listBatches('staged'));
   const proposals = useLiveQuery('inbox:proposals', (s) => s.imports.ruleProposals());
   const uncategorized = useLiveQuery('inbox:uncategorized', async (s) => {
@@ -182,9 +183,10 @@ export function useInbox(today: string = toIsoDate(new Date())) {
     bills,
     moves,
     mismatches,
+    alerts,
   ];
   const count =
-    [batches, proposals, candidates, overdue, transfers, bills, mismatches].reduce(
+    [batches, proposals, candidates, overdue, transfers, bills, mismatches, alerts].reduce(
       (total, query) => total + (query.data?.length ?? 0),
       0,
     ) +
@@ -201,6 +203,7 @@ export function useInbox(today: string = toIsoDate(new Date())) {
     moves: moves.data ?? [],
     ownNames,
     mismatches: mismatches.data ?? [],
+    alerts: alerts.data ?? [],
     reminders,
     payBill,
     undoBill,
@@ -241,6 +244,7 @@ export function useInboxCount(today: string = toIsoDate(new Date())): number {
       s.recurrences.overdue(today),
       s.transfers.suggestions(today),
       accountMismatches(s),
+      s.alerts.list(today),
     ]);
     const moveIds = new Set(moves.map((row) => row.transactionId));
     return (
@@ -249,6 +253,12 @@ export function useInboxCount(today: string = toIsoDate(new Date())): number {
       (moves.length > 0 ? 1 : 0)
     );
   });
+  const reminders = useBalanceReminders(today);
   const pendingMonth = usePendingMonthClose(today);
-  return (data ?? 0) + (pendingMonth ? 1 : 0);
+  return (
+    (data ?? 0) +
+    reminders.stale.length +
+    (reminders.unchecked.length > 0 ? 1 : 0) +
+    (pendingMonth ? 1 : 0)
+  );
 }

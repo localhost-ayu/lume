@@ -14,6 +14,7 @@ import { formatDate, formatMonthName } from '../../format';
 import { useToast } from '../../shell/useToast';
 import { CardDetailsFields } from '../settings/CardDetailsFields';
 import { BalanceTodayField } from '../settings/BalanceTodayField';
+import { CardInstallments } from './CardInstallments';
 import { BalanceHistory } from './BalanceHistory';
 import { YieldField } from './YieldField';
 import { AccountCheck } from './AccountCheck';
@@ -342,6 +343,7 @@ export function AccountsDesktop({ onBack, onImport }: Props) {
                       </div>
                     </div>
                   )}
+                  <CardInstallments account={selected.account} />
                   <CardDetailsFields account={selected.account} />
                 </>
               ) : (

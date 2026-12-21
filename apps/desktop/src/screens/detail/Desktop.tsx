@@ -189,6 +189,24 @@ function DetailArticle({ detail, onSplit }: { detail: Detail; onSplit: () => voi
           <p className="detail-amount" data-positive={transaction.amountCents > 0}>
             <Money cents={transaction.amountCents} signed />
           </p>
+          {detail.installment && transaction.amountCents < 0 && (
+            <p className="muted">
+              {t(
+                detail.installment.current === detail.installment.total
+                  ? 'detail.installmentLast'
+                  : 'detail.installment',
+                {
+                  current: detail.installment.current,
+                  total: detail.installment.total,
+                  amount: formatMoney(
+                    -transaction.amountCents *
+                      (detail.installment.total - detail.installment.current),
+                    { locale: settings.locale },
+                  ),
+                },
+              )}
+            </p>
+          )}
           <DescriptionInput
             value={transaction.description}
             onCommit={async (description) => {

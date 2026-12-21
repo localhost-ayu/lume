@@ -23,6 +23,7 @@ export * from './hooks/importReview';
 export * from './hooks/useImportReview';
 export * from './hooks/useInbox';
 export * from './hooks/useInboxQueue';
+export * from './hooks/useInstallments';
 export * from './hooks/useAccountsOverview';
 export * from './hooks/useAccountCheck';
 export * from './hooks/useBalanceReminders';

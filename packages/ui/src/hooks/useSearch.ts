@@ -2,13 +2,16 @@ import {
   amountBins,
   binCounts,
   binWords,
+  countsInTotals,
   filterSearch,
   nameWord,
   normalizeText,
   parseSearch,
+  questionSearch,
   searchWords,
   strongestFilter,
   suggestQuery,
+  toIsoDate,
   toggleWords,
   withoutType,
   withoutWord,
@@ -90,16 +93,12 @@ function sameQuery(a: string, b: string) {
   return normalizeText(a) === normalizeText(b);
 }
 
-export function useSearch(initialQuery = '') {
-  const { settings } = useSettings();
-  const [query, setQuery] = useState(initialQuery);
-  const [sort, setSort] = useState<SearchSort>('recent');
+function useSearchRows() {
   const { data: transactions = [], loading } = useTransactions();
   const { categories, byId } = useCategoryLookup();
   const { data: accounts = [] } = useAccounts(true);
   const { data: tags = [] } = useTags();
   const { data: tagsByTransaction } = useTagsByTransaction();
-  const views = useSavedSearches();
 
   const rows: SearchRow[] = useMemo(() => {
     const tagNames = new Map(tags.map((tag) => [tag.id, tag.name]));
@@ -123,10 +122,68 @@ export function useSearch(initialQuery = '') {
     });
   }, [accounts, byId, tags, tagsByTransaction, transactions]);
 
-  const tokens = useMemo(
-    () => parseSearch(query, { categories, accounts }),
-    [accounts, categories, query],
+  const vocabulary = useMemo(
+    () => ({ categories, accounts, today: toIsoDate(new Date()) }),
+    [accounts, categories],
   );
+  return { rows, vocabulary, loading };
+}
+
+export type Answer = { query: string; cents: number; count: number; direction: 'in' | 'out' };
+
+export function useQuestions() {
+  const { rows, vocabulary } = useSearchRows();
+  const { byId } = useCategoryLookup();
+  const parts = useMemo(
+    () =>
+      rows
+        .filter((row) => countsInTotals(row.transaction))
+        .flatMap((row) =>
+          row.transaction.splits.length === 0
+            ? [row]
+            : row.transaction.splits.map((split) => ({
+                ...row,
+                categoryId: split.categoryId,
+                categoryName: byId.get(split.categoryId ?? '')?.name ?? '',
+                amountCents: split.amountCents,
+              })),
+        ),
+    [byId, rows],
+  );
+  return useCallback(
+    (question: string): Answer | null => {
+      const query = questionSearch(question, vocabulary.today);
+      if (!query) {
+        return null;
+      }
+      const tokens = parseSearch(query, vocabulary);
+      const found = filterSearch(parts, tokens);
+      if (found.length === 0 && tokens.some((token) => token.type === 'text')) {
+        return null;
+      }
+      const cents = found.reduce((sum, row) => sum + row.amountCents, 0);
+      return {
+        query,
+        cents: Math.abs(cents),
+        count: new Set(found.map((row) => row.transaction.id)).size,
+        direction: tokens.some((token) => token.type === 'direction' && token.direction === 'in')
+          ? 'in'
+          : 'out',
+      };
+    },
+    [parts, vocabulary],
+  );
+}
+
+export function useSearch(initialQuery = '') {
+  const { settings } = useSettings();
+  const [query, setQuery] = useState(initialQuery);
+  const [sort, setSort] = useState<SearchSort>('recent');
+  const { rows, vocabulary, loading } = useSearchRows();
+  const { categories, accounts } = vocabulary;
+  const views = useSavedSearches();
+
+  const tokens = useMemo(() => parseSearch(query, vocabulary), [query, vocabulary]);
   const found = useMemo(() => filterSearch(rows, tokens), [rows, tokens]);
   const results = useMemo(
     () =>
@@ -148,8 +205,8 @@ export function useSearch(initialQuery = '') {
   );
 
   const suggestion = useMemo(
-    () => (found.length > 0 ? null : suggestQuery(query, rows, { categories, accounts })),
-    [accounts, categories, found, query, rows],
+    () => (found.length > 0 ? null : suggestQuery(query, rows, vocabulary)),
+    [found, query, rows, vocabulary],
   );
 
   const bins = useMemo(() => {
@@ -177,6 +234,7 @@ export function useSearch(initialQuery = '') {
 
     const monthPool = pool('month');
     const names = monthWords[settings.locale === 'en' ? 'en' : 'pt-BR'];
+    const yearWords = tokens.filter((token) => token.type === 'year').map((token) => token.word);
     const monthNumbers = [...new Set(rows.map((row) => Number(row.occurredOn.slice(5, 7))))].slice(
       0,
       monthFacetLimit,
@@ -185,7 +243,10 @@ export function useSearch(initialQuery = '') {
       word: names[month - 1] ?? '',
       label: names[month - 1] ?? '',
       color: null,
-      count: monthPool.filter((row) => Number(row.occurredOn.slice(5, 7)) === month).length,
+      count: filterSearch(
+        monthPool,
+        parseSearch([names[month - 1], ...yearWords].join(' '), vocabulary),
+      ).length,
       active: active('month', (token) => token.type === 'month' && token.month === month),
     }));
 
@@ -216,7 +277,7 @@ export function useSearch(initialQuery = '') {
     }));
 
     return { months, categories: categoryFacets, accounts: accountFacets };
-  }, [accounts, categories, rows, settings.locale, tokens]);
+  }, [accounts, categories, rows, settings.locale, tokens, vocabulary]);
 
   const currentView = views.saved.find((view) => sameQuery(view.query, query.trim())) ?? null;
 

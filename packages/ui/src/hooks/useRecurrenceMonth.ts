@@ -4,6 +4,8 @@ import {
   recurrenceCommitment,
   recurrenceMonth,
   shiftFinancialMonth,
+  subscriptionList,
+  subscriptionRadar,
   toIsoDate,
   withBillingDay,
   type Cents,
@@ -12,7 +14,7 @@ import {
 } from '@lume/core';
 import type { Recurrence } from '@lume/db';
 import { useCallback, useMemo } from 'react';
-import { useRecurrences, useMonthStart } from './data';
+import { useCustomSubscriptions, useRecurrences, useMonthStart } from './data';
 import { useLiveQuery, useStore } from './store';
 
 const historyMonths = 6;
@@ -51,6 +53,15 @@ export function useRecurrenceMonth(today: string = toIsoDate(new Date())) {
         today,
       ),
     [activity.data, months, recurrences, today],
+  );
+  const { data: custom } = useCustomSubscriptions();
+  const radar = useMemo(
+    () =>
+      subscriptionRadar(
+        recurrences.filter((recurrence) => recurrence.status === 'active'),
+        subscriptionList(custom),
+      ),
+    [custom, recurrences],
   );
   const paused = useMemo(
     () => recurrences.filter((recurrence) => recurrence.status === 'paused'),
@@ -126,6 +137,7 @@ export function useRecurrenceMonth(today: string = toIsoDate(new Date())) {
     todayIndex: daysBetween(range.start, today),
     entries,
     paused,
+    radar,
     candidates: candidates.data ?? [],
     commitment: recurrenceCommitment(entries),
     loading: loadingList || activity.loading,

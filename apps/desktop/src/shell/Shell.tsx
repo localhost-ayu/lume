@@ -237,6 +237,7 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
             onCloseMonth={openMonthClose}
             onBalances={setBalanceIds}
             onHome={() => setScreen('home')}
+            onOpenTransaction={openDetail}
           />
         )}
         {screen === 'close' && closeRange && (

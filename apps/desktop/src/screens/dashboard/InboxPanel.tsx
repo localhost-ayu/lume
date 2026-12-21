@@ -65,6 +65,14 @@ function useItemText() {
           meta: t('home.inbox.billsMeta'),
           tone: 'var(--color-text-muted)',
         };
+      case 'alerts':
+        return {
+          text: t(item.count === 1 ? 'home.inbox.alertsOne' : 'home.inbox.alerts', {
+            count: item.count,
+          }),
+          meta: t('home.inbox.alertsMeta'),
+          tone: 'var(--color-warning)',
+        };
       case 'monthClose':
         return {
           text: t('home.inbox.monthClose', {

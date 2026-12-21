@@ -1,6 +1,7 @@
 import {
   comparePlace,
   financialMonth,
+  installmentOf,
   isInRange,
   placeHistoryLimit,
   placeMonths,
@@ -11,7 +12,13 @@ import {
 import type { Transaction } from '@lume/db';
 import { parserById } from '@lume/importers';
 import { useCallback, useMemo, useState } from 'react';
-import { useTags, useTagsByTransaction, useTransactions, useMonthStart } from './data';
+import {
+  useAccountLookup,
+  useTags,
+  useTagsByTransaction,
+  useTransactions,
+  useMonthStart,
+} from './data';
 import { useLiveQuery, useStore } from './store';
 import { useCategoryReasons } from './useHome';
 import type { Undo } from './useRecurrenceMonth';
@@ -58,6 +65,14 @@ export function useTransactionDetail(id: string) {
     () => statementTokens(origin?.rawDescription ?? transaction?.description ?? ''),
     [origin?.rawDescription, transaction?.description],
   );
+
+  const accounts = useAccountLookup();
+  const installment = transaction
+    ? installmentOf(
+        origin?.rawDescription ?? transaction.description,
+        accounts.get(transaction.accountId)?.kind === 'credit_card',
+      )
+    : null;
 
   const place = useMemo(() => {
     const key = transaction?.merchantKey;
@@ -172,6 +187,7 @@ export function useTransactionDetail(id: string) {
     origin: origin ?? null,
     parserLabel: origin?.parserId ? (parserById(origin.parserId)?.label ?? origin.parserId) : null,
     tokens,
+    installment,
     place,
     placeByMonth,
     history,

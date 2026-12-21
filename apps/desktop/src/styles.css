@@ -3674,6 +3674,38 @@ p {
   background: var(--color-text);
 }
 
+.radar {
+  width: min(100%, 520px);
+}
+
+.radar-total {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+
+.radar-total .money {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.radar-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  font-size: 14px;
+}
+
+.radar-item > span:first-child {
+  display: grid;
+}
+
+.radar-item > .muted {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 .rec-groups {
   display: flex;
   flex: 1 1 420px;
@@ -4223,6 +4255,75 @@ p {
 .account-card-facts p + p {
   margin-top: 4px;
   font-size: 16px;
+}
+
+.card-installments {
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.card-installments h2 {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.card-installments p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.installment-bills,
+.installment-purchases {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.installment-bills li {
+  display: grid;
+  grid-template-columns: 112px 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.installment-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
+.installment-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--color-accent) 60%, transparent);
+}
+
+.installment-purchases {
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+
+.installment-purchases li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.installment-purchases li > span:first-child {
+  display: grid;
+}
+
+.installment-purchases .muted {
+  font-size: 12px;
 }
 
 .account-switch {
@@ -9806,6 +9907,10 @@ p {
   --group-color: var(--color-text-muted);
 }
 
+.inbox-group[data-group='alerts'] {
+  --group-color: var(--color-warning);
+}
+
 .inbox-group[data-group='suggestions'] {
   --group-color: var(--color-positive);
 }
@@ -10396,6 +10501,7 @@ button.quick-field:disabled {
 }
 
 .palette-item[data-group='add'] .palette-icon,
+.palette-item[data-group='questions'] .palette-icon,
 .palette-item[data-group='actions'] .palette-icon {
   background: color-mix(in srgb, var(--color-accent) 22%, transparent);
   color: var(--color-accent);
@@ -11747,13 +11853,42 @@ button.quick-field:disabled {
 }
 
 .hero-free {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 16px;
+  max-width: 420px;
   margin: 6px 0 0;
   font-size: 13px;
   color: var(--color-text);
+}
+
+.hero-free summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.hero-free summary .muted {
+  margin-left: 10px;
+}
+
+.hero-free dl {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.hero-free dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.hero-free dl > div[data-total] {
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border);
+  font-weight: 600;
+}
+
+.hero-free dd,
+.hero-free p {
+  margin: 0;
 }
 
 .hero-bills {

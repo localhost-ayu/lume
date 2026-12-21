@@ -78,31 +78,65 @@ function Sources({ home, onBalances }: Pick<HomeHeroProps, 'home' | 'onBalances'
 function Free({ home }: { home: HomeHeroProps['home'] }) {
   const { t, settings } = useSettings();
   const locale = settings.locale;
-  if (home.free === null) {
+  const { free } = home;
+  if (!free) {
     return null;
   }
+  const money = (cents: number) => formatMoney(cents, { locale });
   return (
-    <p className="hero-free">
-      <span>
-        {t('home.freeAfterBills')} <Money cents={home.free} />
-      </span>
+    <details className="hero-free">
+      <summary>
+        {t('home.freeUntil', { date: formatDate(free.until, locale) })} <Money cents={free.cents} />
+        {free.perDayCents > 0 && (
+          <span className="muted">{t('home.freePerDay', { amount: money(free.perDayCents) })}</span>
+        )}
+      </summary>
+      <dl>
+        <div>
+          <dt>{t('home.free.available')}</dt>
+          <dd className="money">{money(home.available)}</dd>
+        </div>
+        {home.bills.map((bill) => (
+          <div key={bill.accountId}>
+            <dt>{t('home.free.bill', { name: bill.name })}</dt>
+            <dd className="money">{money(-bill.owedCents)}</dd>
+          </div>
+        ))}
+        {free.toPay.map((entry) => (
+          <div key={`${entry.source.id}:${entry.date}`}>
+            <dt>
+              {entry.source.description}{' '}
+              <span className="muted">
+                {t(entry.date < home.today ? 'home.free.late' : 'home.free.due', {
+                  date: formatDate(entry.date, locale),
+                })}
+              </span>
+            </dt>
+            <dd className="money">{money(entry.amountCents)}</dd>
+          </div>
+        ))}
+        <div data-total>
+          <dt>{t('home.free.total')}</dt>
+          <dd className="money">{money(free.cents)}</dd>
+        </div>
+      </dl>
       {home.openBills.map((bill) => (
-        <span key={bill.accountId} className="muted">
+        <p key={bill.accountId} className="muted">
           {bill.dueOn
             ? t('home.openBill', {
                 name: bill.name,
-                amount: formatMoney(bill.totalCents, { locale }),
+                amount: money(bill.totalCents),
                 closes: formatDate(bill.range.end, locale),
                 due: formatDate(bill.dueOn, locale),
               })
             : t('home.openBillNoDue', {
                 name: bill.name,
-                amount: formatMoney(bill.totalCents, { locale }),
+                amount: money(bill.totalCents),
                 closes: formatDate(bill.range.end, locale),
               })}
-        </span>
+        </p>
       ))}
-    </p>
+    </details>
   );
 }
 
