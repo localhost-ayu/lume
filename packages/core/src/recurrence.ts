@@ -1,5 +1,6 @@
 import { addDays, addMonths, daysBetween, type IsoDate } from './dates';
 import type { Cents } from './money';
+import { isBillPayment } from './transfers';
 
 export type Cadence = 'weekly' | 'monthly' | 'yearly';
 
@@ -38,6 +39,7 @@ export type ExpectedRecurrence = {
 };
 
 export const minimumOccurrences = 3;
+const minimumVaryingOccurrences = 4;
 
 const intervalRanges: Record<Cadence, [number, number]> = {
   weekly: [5, 9],
@@ -88,10 +90,9 @@ function median(values: number[]): number {
     : Math.round(((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2);
 }
 
-function trailingRun(samples: RecurrenceSample[]): {
-  run: RecurrenceSample[];
-  cadence: Cadence;
-} | null {
+type Run = { run: RecurrenceSample[]; cadence: Cadence };
+
+function trailingRun(samples: RecurrenceSample[]): Run | null {
   const latest = samples.at(-1);
   const previous = samples.at(-2);
   if (!latest || !previous) {
@@ -101,7 +102,6 @@ function trailingRun(samples: RecurrenceSample[]): {
   if (!cadence) {
     return null;
   }
-  const reference = latest.amountCents;
   const run = [latest];
   for (let index = samples.length - 2; index >= 0; index--) {
     const current = samples[index];
@@ -110,13 +110,46 @@ function trailingRun(samples: RecurrenceSample[]): {
       break;
     }
     const sameCadence = cadenceOf(daysBetween(current.occurredOn, next.occurredOn)) === cadence;
-    const closeAmount = Math.abs(current.amountCents - reference) <= toleranceFor(reference);
-    if (!sameCadence || !closeAmount) {
+    if (!sameCadence) {
       break;
     }
     run.unshift(current);
   }
   return { run, cadence };
+}
+
+function steadyRun(group: RecurrenceSample[]): Run | null {
+  for (const reference of group.slice(-2).reverse()) {
+    const similar = group.filter(
+      (sample) =>
+        Math.abs(sample.amountCents - reference.amountCents) <= toleranceFor(reference.amountCents),
+    );
+    const found = trailingRun(similar);
+    const first = found?.run[0];
+    if (!found || !first || found.run.length < minimumOccurrences) {
+      continue;
+    }
+    const since = group.filter((sample) => sample.occurredOn >= first.occurredOn).length;
+    const strays =
+      found.cadence === 'weekly' ? 0 : Math.floor(found.run.length / minimumOccurrences);
+    if (since - found.run.length <= strays) {
+      return found;
+    }
+  }
+  return null;
+}
+
+function varyingRun(group: RecurrenceSample[]): Run | null {
+  const found = trailingRun(group);
+  const recent = found?.run.slice(-minimumVaryingOccurrences) ?? [];
+  if (found?.cadence !== 'monthly' || recent.length < minimumVaryingOccurrences) {
+    return null;
+  }
+  const sizes = recent.map((sample) => Math.abs(sample.amountCents));
+  const comparable = Math.max(...sizes) <= Math.min(...sizes) * 2;
+  return comparable && !recent.some((sample) => isBillPayment(sample.description))
+    ? { run: recent, cadence: found.cadence }
+    : null;
 }
 
 export function detectRecurrences(
@@ -140,8 +173,8 @@ export function detectRecurrences(
   const candidates: RecurrenceCandidate[] = [];
   for (const [key, group] of groups) {
     group.sort((a, b) => a.occurredOn.localeCompare(b.occurredOn));
-    const found = trailingRun(group);
-    if (!found || found.run.length < minimumOccurrences) {
+    const found = steadyRun(group) ?? varyingRun(group);
+    if (!found) {
       continue;
     }
     const { run, cadence } = found;
@@ -158,7 +191,10 @@ export function detectRecurrences(
       categoryId: latest.categoryId,
       cadence,
       expectedAmountCents,
-      toleranceCents: toleranceFor(expectedAmountCents),
+      toleranceCents: Math.max(
+        toleranceFor(expectedAmountCents),
+        ...run.map((sample) => Math.abs(sample.amountCents - expectedAmountCents)),
+      ),
       lastOccurredOn: latest.occurredOn,
       nextExpectedOn: nextOccurrence(latest.occurredOn, cadence),
       transactionIds: run.map((sample) => sample.id),

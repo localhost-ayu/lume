@@ -94,6 +94,64 @@ describe('detectRecurrences', () => {
     expect(candidate?.transactionIds).toHaveLength(4);
   });
 
+  it('keeps a salary when an extra payment lands in between or after', () => {
+    const salary = [
+      sample('2026-09-05', 390000, 'pix de empresa'),
+      sample('2026-10-06', 395000, 'pix de empresa'),
+      sample('2026-11-05', 392000, 'pix de empresa'),
+    ];
+    const extra = (date: string) => sample(date, 100000, 'pix de empresa');
+    for (const date of ['2026-10-30', '2026-11-20']) {
+      const [candidate, ...rest] = detectRecurrences([...salary, extra(date)]);
+      expect(rest).toEqual([]);
+      expect(candidate).toMatchObject({
+        cadence: 'monthly',
+        expectedAmountCents: 392000,
+        lastOccurredOn: '2026-11-05',
+      });
+      expect(candidate?.transactionIds).toHaveLength(3);
+    }
+  });
+
+  it('does not pick a monthly pattern out of frequent purchases', () => {
+    const lunches = ['2026-10-12', '2026-10-15', '2026-10-28'].map((date) => sample(date, -9000));
+    expect(
+      detectRecurrences([
+        sample('2026-09-05', -2000),
+        sample('2026-10-05', -2000),
+        ...lunches,
+        sample('2026-11-05', -2000),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('does not call it weekly when other purchases mix in', () => {
+    expect(
+      detectRecurrences([
+        ...['2026-10-12', '2026-10-20', '2026-10-28'].map((date) => sample(date, -6700)),
+        sample('2026-11-05', -2000),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('finds a monthly bill whose amount varies after four occurrences', () => {
+    const bill = [
+      sample('2026-08-06', -31000, 'luz'),
+      sample('2026-09-05', -22600, 'luz'),
+      sample('2026-10-06', -22000, 'luz'),
+      sample('2026-11-05', -17900, 'luz'),
+    ];
+    expect(detectRecurrences(bill)[0]).toMatchObject({
+      cadence: 'monthly',
+      expectedAmountCents: -22300,
+      toleranceCents: 8700,
+    });
+    expect(detectRecurrences(bill.slice(1))).toEqual([]);
+    expect(
+      detectRecurrences(bill.map((item) => ({ ...item, description: 'Pagamento de fatura' }))),
+    ).toEqual([]);
+  });
+
   it('detects weekly income and skips known or empty merchants', () => {
     const weekly = ['2026-11-01', '2026-11-08', '2026-11-15'].map((date) =>
       sample(date, 20000, 'freela'),
