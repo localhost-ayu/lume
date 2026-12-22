@@ -27,6 +27,8 @@ export type PreparedImport = {
   fileHash: string;
   parser: Pick<StatementParser, 'id' | 'label' | 'accountKind'>;
   institution: string | null;
+  guessedInstitution: string | null;
+  sketch: CsvSketch | null;
   result: ParseResult;
   alreadyImported: ImportBatch | null;
 };
@@ -74,6 +76,8 @@ const lastAccountKey = (parserId: string, kind: StatementParser['accountKind']) 
     ? `import.lastAccount.${parserId}.credit_card`
     : `import.lastAccount.${parserId}`;
 
+const parserBankKey = (parserId: string) => `import.bank.${parserId}`;
+
 function fitsKind(account: Account, kind: StatementParser['accountKind']): boolean {
   return (account.kind === 'credit_card') === (kind === 'credit_card');
 }
@@ -89,6 +93,10 @@ export function pickAccount(
   institution: string | null = null,
 ): string | null {
   const active = accounts.filter((account) => !account.archivedAt);
+  const usual = active.filter(
+    (account) =>
+      account.includeInTotal && fitsKind(account, kind) && fitsBank(account, institution),
+  );
   return (
     active.find(
       (account) =>
@@ -99,8 +107,8 @@ export function pickAccount(
           (account) => fitsKind(account, kind) && sameInstitution(account.institution, institution),
         )?.id
       : undefined) ??
-    active.find((account) => account.kind === kind)?.id ??
-    (kind === 'credit_card' ? null : active[0]?.id) ??
+    usual.find((account) => account.kind === kind)?.id ??
+    usual[0]?.id ??
     null
   );
 }
@@ -117,7 +125,11 @@ export function useStatementImport() {
         return { ok: false, reason: 'empty' };
       }
       const formats = (await store.settings.get<CustomCsvFormat[]>(customFormatsKey)) ?? [];
-      const parser = detectParser(input, formats.map(customCsvParser));
+      const parser = detectParser(
+        input,
+        formats.map(customCsvParser),
+        formats.filter((format) => format.replaces).map(customCsvParser),
+      );
       if (!parser) {
         return {
           ok: false,
@@ -131,6 +143,11 @@ export function useStatementImport() {
       }
       const fileHash = await hashFile(bytes);
       const result = parser.parse(input);
+      const guess =
+        result.statement?.institution ??
+        (await store.settings.get<string>(parserBankKey(parser.id))) ??
+        parser.institution ??
+        null;
       return {
         ok: true,
         prepared: {
@@ -141,7 +158,9 @@ export function useStatementImport() {
             label: parser.label,
             accountKind: result.statement?.accountKind ?? parser.accountKind,
           },
-          institution: result.statement?.institution ?? parser.institution ?? null,
+          institution: guess,
+          guessedInstitution: guess,
+          sketch: parser.id === 'ofx' ? null : sketchCsv(input.text),
           result,
           alreadyImported: await store.imports.findCommittedByHash(fileHash),
         },
@@ -201,6 +220,15 @@ export function useStatementImport() {
         accountId,
       );
       await rememberFormatBank(prepared, accountId);
+      if (prepared.institution) {
+        if (prepared.institution !== prepared.guessedInstitution) {
+          await store.settings.set(parserBankKey(prepared.parser.id), prepared.institution);
+        }
+        const account = (await store.accounts.list()).find((item) => item.id === accountId);
+        if (account && !account.institution) {
+          await store.accounts.update(accountId, { institution: prepared.institution });
+        }
+      }
       return batchId;
     },
     [ownNames, rememberFormatBank, store],

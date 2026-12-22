@@ -76,6 +76,10 @@ export function useAccountLookup() {
   );
 }
 
+export function accountLabel(account: Pick<Account, 'name' | 'institution'>): string {
+  return account.institution ? `${account.institution} · ${account.name}` : account.name;
+}
+
 const noPaydays: IsoDate[] = [];
 
 export function useMonthStart(): MonthStartFn {

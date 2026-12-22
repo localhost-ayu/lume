@@ -297,6 +297,7 @@ export function useInboxQueue({
                   savings: t('account.savingsName'),
                   creditCard: t('account.kind.credit_card'),
                   otherOwn: t('account.otherOwnName'),
+                  checking: t('account.kind.checking'),
                 },
                 inbox.ownNames,
               );

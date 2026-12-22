@@ -34,6 +34,9 @@ export function useTransferPairs(today: string = toIsoDate(new Date())) {
   );
   const month = useMemo(() => financialMonth(today, monthStart), [monthStart, today]);
   const monthTransactions = useTransactions(month);
+  const flows = useLiveQuery(`transfers:flows:${month.start}:${month.end}`, (s) =>
+    s.transfers.flows(month),
+  );
 
   const pairs: TransferPairView[] = useMemo(
     () =>
@@ -81,6 +84,7 @@ export function useTransferPairs(today: string = toIsoDate(new Date())) {
 
   return {
     pairs,
+    flows: flows.data ?? [],
     month,
     spentCents: Math.abs(totals.spentCents),
     movedCents: totals.movedCents,
