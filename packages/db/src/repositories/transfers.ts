@@ -21,16 +21,15 @@ import type { RepositoryDeps } from '../store';
 import type { Statement } from '../driver';
 import {
   existingTarget,
-  feeExternalId,
   newAccountStatements,
   newBankAccount,
   newCardAccount,
   newOtherOwnAccount,
   newSavingsAccount,
   openOwnAccounts,
-  unpairStatements,
   type NewAccountNames,
 } from './imports';
+import { feeExternalId, unpairStatements } from './importRows';
 import { insertRow, restoreRow, softDeleteRow, updateRow } from '../sync';
 import { settingsRepository } from './settings';
 

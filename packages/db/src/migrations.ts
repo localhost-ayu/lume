@@ -346,6 +346,11 @@ export const migrations: readonly Migration[] = [
       `CREATE INDEX import_rows_transaction ON import_rows (transaction_id)`,
     ],
   },
+  {
+    version: 20,
+    name: 'line a moved statement had of its own',
+    statements: [`ALTER TABLE import_rows ADD COLUMN own_line_id TEXT NULL`],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (
