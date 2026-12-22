@@ -48,7 +48,7 @@ export function openStatement(
   dueDay: number | null,
 ): CardStatement {
   const range = openStatementRange(today, closingDay);
-  const spentCents = transactions
+  const totalCents = transactions
     .filter(
       (transaction) =>
         !transaction.isTransfer &&
@@ -59,7 +59,7 @@ export function openStatement(
   return {
     range,
     dueOn: dueDay === null ? null : statementDueDate(range, dueDay),
-    totalCents: spentCents - dueBill(transactions, today, closingDay, dueDay).paidAheadCents,
+    totalCents,
   };
 }
 
@@ -74,7 +74,6 @@ export type DueBill = {
   range: DateRange;
   dueOn: IsoDate | null;
   owedCents: number;
-  paidAheadCents: number;
 };
 
 export function closedStatementRange(today: IsoDate, closingDay: number): DateRange {
@@ -95,13 +94,9 @@ export function dueBill(
   const paid = transactions
     .filter((transaction) => transaction.occurredOn >= range.end && isPayment(transaction))
     .reduce((sum, transaction) => sum + transaction.amountCents, 0);
-  // shortcut: a statement imported only in part still counts as paid ahead, until imports record the period they cover.
-  const isImported =
-    charged > 0 && transactions.some((transaction) => transaction.occurredOn < range.start);
   return {
     range,
     dueOn: dueDay === null ? null : statementDueDate(range, dueDay),
     owedCents: Math.max(0, charged - paid),
-    paidAheadCents: isImported ? Math.max(0, paid - charged) : 0,
   };
 }

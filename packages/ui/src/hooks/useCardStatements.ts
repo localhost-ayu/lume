@@ -37,14 +37,7 @@ export function useCardStatements(today = toIsoDate(new Date())): Map<string, Ca
   const range = useMemo(
     () =>
       coveringRange(
-        cards.map((card) => {
-          const closingDay = card.closingDay ?? 1;
-          const closed = closedStatementRange(today, closingDay);
-          return {
-            start: closedStatementRange(closed.start, closingDay).start,
-            end: openStatementRange(today, closingDay).end,
-          };
-        }),
+        cards.map((card) => openStatementRange(today, card.closingDay ?? 1)),
         { start: today, end: today },
       ),
     [cards, today],
