@@ -1121,6 +1121,78 @@ describe('simulated lives', () => {
     ]);
   });
 
+  it('keeps the corrected amount of a transfer in the copy another statement gets', async () => {
+    const store = await freshStore();
+    const { nubank, santander } = await twoBanks(store);
+    const elsewhere = await store.accounts.create({ name: 'Outra', kind: 'checking' });
+    const first = await stageLines(store, nubank, [sentLine], own);
+    await store.imports.commit(first);
+    await store.imports.commit(await stageLines(store, nubank, [sentLine], own));
+    const sent = (await store.transactions.list()).find((item) => item.accountId === nubank);
+    await store.transactions.update(sent?.id ?? '', { amountCents: -16000 });
+    await store.imports.moveBatch(first, elsewhere);
+    expect(await brief(store)).toEqual([
+      [nubank, -16000, false],
+      [elsewhere, -16000, true],
+      [santander, 15000, true],
+    ]);
+  });
+
+  it.each(['paired', 'alone'])(
+    'gives a transfer one other side after the %s copy is corrected by hand',
+    async (corrected) => {
+      const store = await freshStore();
+      const { nubank } = await twoBanks(store);
+      const elsewhere = await store.accounts.create({ name: 'Outra', kind: 'checking' });
+      const first = await stageLines(store, nubank, [sentLine], own);
+      await store.imports.commit(first);
+      await store.imports.commit(await stageLines(store, elsewhere, [sentLine], own));
+      const copy = (await store.transactions.list()).find(
+        (item) => item.accountId === (corrected === 'paired' ? nubank : elsewhere),
+      );
+      const fixed = { occurredOn: '2026-12-12', amountCents: -15100 };
+      await store.transactions.update(copy?.id ?? '', fixed);
+      expect(await store.transfers.knownMoves([owner])).toEqual([]);
+      expect(await store.transfers.suggestions(today)).toEqual([]);
+    },
+  );
+
+  it('gives a transfer one other side in a device that did not import the statements', async () => {
+    const store = await freshStore();
+    const { nubank } = await twoBanks(store);
+    const elsewhere = await store.accounts.create({ name: 'Outra', kind: 'checking' });
+    await store.imports.commit(await stageLines(store, nubank, [sentLine], own));
+    await store.imports.commit(await stageLines(store, elsewhere, [sentLine], own));
+    await driver?.batch([
+      { sql: 'DELETE FROM import_rows' },
+      { sql: 'DELETE FROM import_batches' },
+    ]);
+    expect(await store.transfers.knownMoves([owner])).toEqual([]);
+    const third = await store.accounts.create({ name: 'Terceira', kind: 'checking' });
+    await store.imports.commit(await stageLines(store, third, [sentLine], own));
+    expect((await store.transactions.list()).filter((item) => item.amountCents > 0)).toHaveLength(
+      1,
+    );
+  });
+
+  it('moves the fee of a transfer when its line changes account by hand', async () => {
+    const store = await freshStore();
+    const { nubank, santander } = await twoBanks(store);
+    const elsewhere = await store.accounts.create({ name: 'Outra', kind: 'checking' });
+    const pix = { on: '2026-12-10', cents: -10400, text: 'Pix no Crédito' };
+    const credit = { on: '2026-12-10', cents: 10000, text: 'Crédito em conta' };
+    await store.imports.commit(await stageLines(store, nubank, [pix], own));
+    await store.imports.commit(await stageLines(store, santander, [credit], own));
+    await confirmTransfers(store);
+    const sent = (await store.transactions.list()).find((item) => item.amountCents === -10000);
+    await store.transactions.update(sent?.id ?? '', { accountId: elsewhere });
+    expect(await brief(store)).toEqual([
+      [elsewhere, -10000, true],
+      [elsewhere, -400, false],
+      [santander, 10000, true],
+    ]);
+  });
+
   it('keeps the category of a line while the other statement with it comes and goes', async () => {
     const store = await freshStore();
     const { nubank } = await twoBanks(store);
@@ -1624,7 +1696,6 @@ describe('simulated lives', () => {
               (twin) =>
                 (twin.isTransfer || asked.has(twin.id)) &&
                 twin.accountId !== item.accountId &&
-                twin.occurredOn === item.occurredOn &&
                 twin.amountCents === item.amountCents,
             ),
         );
@@ -1652,6 +1723,12 @@ describe('simulated lives', () => {
           );
           if (market) {
             await store.transactions.update(market.id, { occurredOn: '2026-12-13' });
+          }
+          const sent = (await store.transactions.list()).find(
+            (line) => line.accountId === home && line.amountCents === -15000,
+          );
+          if (sent && pick(2) === 0) {
+            await store.transactions.update(sent.id, { occurredOn: '2026-12-10' });
           }
           const before = await kept();
           await store.imports.moveBatch(item.batchId, item.accountId);

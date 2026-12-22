@@ -13,6 +13,7 @@ import {
 import type { SqlDriver, SqlValue, Statement } from '../driver';
 import type { RepositoryDeps } from '../store';
 import { insertRow, restoreRow, softDeleteRow, updateRow } from '../sync';
+import { feeOf } from './importRows';
 import { linkToRecurrences } from './recurrences';
 
 export type TransactionSource = 'manual' | 'import' | 'recurring';
@@ -290,6 +291,18 @@ export function transactionsRepository({ driver, context, write }: RepositoryDep
         return;
       }
       const statements: Statement[] = updateRow('transactions', id, values, context);
+      if (patch.accountId !== undefined) {
+        const [line] = await driver.select<{ account_id: string; transfer_pair_id: string | null }>(
+          'SELECT account_id, transfer_pair_id FROM transactions WHERE id = ?',
+          [id],
+        );
+        const fee = await feeOf(driver, line?.transfer_pair_id ?? null);
+        if (fee && fee.account_id === line?.account_id) {
+          statements.push(
+            ...updateRow('transactions', fee.id, { account_id: patch.accountId }, context),
+          );
+        }
+      }
       const splits = await liveSplitIds(driver, id);
       const dropSplits =
         splits.length > 0 &&

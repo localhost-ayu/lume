@@ -29,7 +29,7 @@ import {
   openOwnAccounts,
   type NewAccountNames,
 } from './imports';
-import { feeExternalId, isTwin, unpairStatements } from './importRows';
+import { bankLines, feeExternalId, isTwin, unpairStatements } from './importRows';
 import { insertRow, restoreRow, softDeleteRow, updateRow } from '../sync';
 import { settingsRepository } from './settings';
 
@@ -122,11 +122,9 @@ function toSide(row: SideRow): TransferSide {
 
 // A statement in two accounts brings its transfers twice. While one of them has its other side,
 // the second must not get another.
-const isSettledElsewhere = `EXISTS (
-  SELECT 1 FROM transactions twin
-  JOIN import_batches own ON own.id = t.import_batch_id
-  JOIN import_batches o ON o.id = twin.import_batch_id AND o.parser_id = own.parser_id
-  WHERE ${isTwin('t')} AND twin.account_id <> t.account_id)`;
+const isSettledElsewhere = `t.id IN (
+  WITH ${bankLines}
+  SELECT line.id FROM bank_lines line JOIN bank_lines twin ON ${isTwin('line', 'line')})`;
 
 export function transfersRepository(deps: RepositoryDeps) {
   const { driver, context, write } = deps;

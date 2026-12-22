@@ -283,7 +283,7 @@ export function samePurchases({ driver, context, write }: RepositoryDeps) {
             notes: entry.notes ?? line.notes,
             recurrence_id: entry.recurrence_id ?? line.recurrence_id,
           },
-          shownRow(line, row),
+          await shownRow(driver, line, row),
           { accountId: line.account_id, hash: line.dedupe_hash, besidesId: line.id },
         )),
         ...softDeleteRow('transactions', line.id, context),

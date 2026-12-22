@@ -202,8 +202,22 @@ export function memoryDeltas(
   return deltas;
 }
 
+// Imported lines as the bank wrote them. The date and amount can be corrected by hand, and only
+// the device that imported a statement knows its bank and what the file said.
+export const bankLines = `bank_lines AS MATERIALIZED (
+  SELECT t.id, t.account_id, t.import_batch_id, t.transfer_pair_id, t.raw_description,
+         COALESCE(t.external_id, '') AS external_id, b.parser_id,
+         COALESCE(r.occurred_on, t.occurred_on) AS occurred_on,
+         COALESCE(r.amount_cents, t.amount_cents) AS amount_cents
+  FROM transactions t
+  LEFT JOIN import_rows r ON r.transaction_id = t.id
+  LEFT JOIN import_batches b ON b.id = t.import_batch_id
+  WHERE t.deleted_at IS NULL AND t.source = 'import')`;
+
 // The same line of the same bank's statement, saved in another account with its other side.
-export const isTwin = (line: string) => `twin.deleted_at IS NULL AND twin.source = 'import'
-  AND twin.transfer_pair_id IS NOT NULL AND twin.occurred_on = ${line}.occurred_on
-  AND twin.amount_cents = ${line}.amount_cents AND twin.external_id IS ${line}.external_id
-  AND twin.raw_description = ${line}.raw_description`;
+export const isTwin = (line: string, statement: string) => `twin.transfer_pair_id IS NOT NULL
+  AND twin.account_id <> ${statement}.account_id
+  AND twin.raw_description = ${line}.raw_description
+  AND twin.external_id = COALESCE(${line}.external_id, '')
+  AND twin.occurred_on = ${line}.occurred_on AND twin.amount_cents = ${line}.amount_cents
+  AND COALESCE(twin.parser_id = ${statement}.parser_id, 1)`;

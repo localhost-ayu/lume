@@ -41,6 +41,7 @@ import {
 import { balanceChecksRepository } from './balanceChecks';
 import { categoriesRepository } from './categories';
 import {
+  bankLines,
   isSameLine,
   isTwin,
   memoryDeltas,
@@ -1207,10 +1208,10 @@ export function importsRepository(deps: RepositoryDeps) {
       const twins = new Map(
         (
           await driver.select<{ id: string; batch_id: string }>(
-            `SELECT r.id, twin.import_batch_id AS batch_id FROM import_rows r
+            `WITH ${bankLines}
+             SELECT r.id, twin.import_batch_id AS batch_id FROM import_rows r
              JOIN import_batches b ON b.id = r.batch_id
-             JOIN transactions twin ON ${isTwin('r')} AND twin.account_id <> b.account_id
-             JOIN import_batches o ON o.id = twin.import_batch_id AND o.parser_id = b.parser_id
+             JOIN bank_lines twin ON ${isTwin('r', 'b')}
              WHERE r.batch_id = ? AND r.final_transfer_account_id IS NOT NULL`,
             [batchId],
           )

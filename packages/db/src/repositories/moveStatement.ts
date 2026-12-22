@@ -1,5 +1,5 @@
 import { applySplitTemplate, splitTemplate, dedupeHashes, dedupeKey, groupBy } from '@lume/core';
-import type { Statement } from '../driver';
+import type { SqlDriver, Statement } from '../driver';
 import type { RepositoryDeps } from '../store';
 import { insertRow, restoreRow, softDeleteRow, updateRow, type WriteContext } from '../sync';
 import {
@@ -99,19 +99,17 @@ function placeRow(id: string, row: RowRow): Statement {
   };
 }
 
-// What the account shows, except for a transfer that may have split a fee from the amount.
-export function shownRow(line: StoredLine, row: RowRow): RowRow {
-  return {
-    ...row,
-    occurred_on: line.occurred_on,
-    amount_cents: line.transfer_pair_id ? row.amount_cents : line.amount_cents,
-  };
+// What the account shows, with the fee its transfer may have split from the amount.
+export async function shownRow(driver: SqlDriver, line: StoredLine, row: RowRow): Promise<RowRow> {
+  const fee = await feeOf(driver, line.transfer_pair_id);
+  const feeCents = fee?.account_id === line.account_id ? fee.amount_cents : 0;
+  return { ...row, occurred_on: line.occurred_on, amount_cents: line.amount_cents + feeCents };
 }
 
 async function giveCopy(deps: RepositoryDeps, line: StoredLine, row: RowRow, place: Place) {
   const id = deps.context.newId();
   const statements = [
-    ...(await copyStatements(deps, id, line, shownRow(line, row), place)),
+    ...(await copyStatements(deps, id, line, await shownRow(deps.driver, line, row), place)),
     placeRow(id, row),
     askForOtherSide(row),
   ];
@@ -148,17 +146,7 @@ async function giveLine(
   const back = { deleted_at: null, account_id: place.accountId, dedupe_hash: place.hash };
   if (!partner || partner.account_id === place.accountId) {
     return [
-      ...updateRow(
-        'transactions',
-        own.id,
-        {
-          ...back,
-          transfer_pair_id: null,
-          // Its transfer may have split a fee from the amount.
-          ...(own.transfer_pair_id ? { amount_cents: row.amount_cents } : {}),
-        },
-        context,
-      ),
+      ...updateRow('transactions', own.id, { ...back, transfer_pair_id: null }, context),
       placeRow(own.id, row),
       askForOtherSide(row),
     ];
