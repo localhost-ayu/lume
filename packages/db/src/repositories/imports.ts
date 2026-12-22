@@ -74,6 +74,7 @@ export type StageInput = {
   issues: readonly ImportIssue[];
   statement?: StatementFacts;
   ownNames?: readonly string[];
+  joinsTotal?: boolean;
 };
 
 export const newSavingsAccount = 'new:savings';
@@ -89,7 +90,7 @@ export function bankOfNewAccount(target: string): string | null {
   return target.startsWith(newBankPrefix) ? target.slice(newBankPrefix.length) : null;
 }
 
-type OwnAccount = {
+export type OwnAccount = {
   id: string;
   kind: string;
   include_in_total: number;
@@ -107,8 +108,9 @@ export function ownTransferAccount(
   if (bank) {
     return others.find((account) => sameInstitution(account.institution, bank))?.id ?? null;
   }
-  const outside = others.filter((account) => account.include_in_total === 0);
-  return (outside.find((account) => !account.institution) ?? outside[0])?.id ?? null;
+  return (
+    others.find((account) => account.include_in_total === 0 && !account.institution)?.id ?? null
+  );
 }
 
 export type AccountStatements = {
@@ -499,7 +501,11 @@ export function importsRepository(deps: RepositoryDeps) {
     );
   }
 
-  async function plannedMatches(input: StageInput, isOpen: (index: number) => boolean) {
+  async function plannedMatches(
+    input: StageInput,
+    isOpen: (index: number) => boolean,
+    taken: ReadonlySet<string | null>,
+  ) {
     const open = input.lines.flatMap((line, index) => (isOpen(index) ? [{ line, index }] : []));
     const dates = open.map(({ line }) => line.occurredOn).sort();
     const manual =
@@ -524,13 +530,15 @@ export function importsRepository(deps: RepositoryDeps) {
           );
     const matches = matchPlanned(
       open.map(({ line }) => ({ ...line, description: line.rawDescription })),
-      manual.map((row) => ({
-        id: row.id,
-        occurredOn: row.occurred_on,
-        amountCents: row.amount_cents,
-        description: row.description,
-        isAhead: row.created_at.slice(0, 10) < row.occurred_on,
-      })),
+      manual
+        .filter((row) => !taken.has(row.id))
+        .map((row) => ({
+          id: row.id,
+          occurredOn: row.occurred_on,
+          amountCents: row.amount_cents,
+          description: row.description,
+          isAhead: row.created_at.slice(0, 10) < row.occurred_on,
+        })),
     );
     return new Map(
       matches.flatMap((match, position) => {
@@ -719,6 +727,7 @@ export function importsRepository(deps: RepositoryDeps) {
           !duplicates[index] &&
           !ownDirections[index] &&
           !knownMove(input.lines[index]?.rawDescription ?? ''),
+        new Set(duplicates),
       );
       const plannedById = await plannedSources([...planned.values()].map((match) => match.id));
 
@@ -728,8 +737,8 @@ export function importsRepository(deps: RepositoryDeps) {
           sql: `INSERT INTO import_batches
                 (id, account_id, parser_id, file_name, file_hash, status, issues_json, created_at,
                  period_start, period_end, bank_balance_cents, bank_balance_on,
-                 statement_opening_cents)
-                VALUES (?, ?, ?, ?, ?, 'staged', ?, ?, ?, ?, ?, ?, ?)`,
+                 statement_opening_cents, joins_total)
+                VALUES (?, ?, ?, ?, ?, 'staged', ?, ?, ?, ?, ?, ?, ?, ?)`,
           params: [
             batchId,
             input.accountId,
@@ -743,6 +752,7 @@ export function importsRepository(deps: RepositoryDeps) {
             input.statement?.balance?.cents ?? null,
             input.statement?.balance?.on ?? null,
             input.statement?.openingCents ?? null,
+            input.joinsTotal ? 1 : 0,
           ],
         },
       ];
@@ -861,7 +871,30 @@ export function importsRepository(deps: RepositoryDeps) {
       if (!row || !source) {
         return;
       }
-      const finals = accepted ? plannedFinals(source, row.amount_cents) : null;
+      const finals = plannedFinals(source, row.amount_cents);
+      const planned = {
+        categoryId: finals.splitsJson ? null : (finals.categoryId ?? row.suggested_category_id),
+        description: finals.description || friendlyDescription(row.raw_description),
+        tagIdsJson: finals.tagIdsJson,
+        splitsJson: finals.splitsJson,
+      };
+      const splitsJson =
+        row.final_splits_json === planned.splitsJson ? null : row.final_splits_json;
+      const next = accepted
+        ? planned
+        : {
+            categoryId:
+              !splitsJson && row.final_category_id === planned.categoryId
+                ? row.suggested_category_id
+                : row.final_category_id,
+            description:
+              row.final_description === planned.description
+                ? friendlyDescription(row.raw_description)
+                : row.final_description,
+            tagIdsJson:
+              row.final_tag_ids_json === planned.tagIdsJson ? null : row.final_tag_ids_json,
+            splitsJson,
+          };
       await write([
         {
           sql: `UPDATE import_rows SET planned_accepted = ?, final_category_id = ?,
@@ -869,10 +902,10 @@ export function importsRepository(deps: RepositoryDeps) {
                 WHERE id = ?`,
           params: [
             accepted ? 1 : 0,
-            finals?.splitsJson ? null : (finals?.categoryId ?? row.suggested_category_id),
-            finals?.description || friendlyDescription(row.raw_description),
-            finals?.tagIdsJson ?? null,
-            finals?.splitsJson ?? null,
+            next.categoryId,
+            next.description,
+            next.tagIdsJson,
+            next.splitsJson,
             rowId,
           ],
         },
@@ -969,7 +1002,10 @@ export function importsRepository(deps: RepositoryDeps) {
         account_id: string;
         status: ImportBatchStatus;
         file_name: string;
-      }>('SELECT account_id, status, file_name FROM import_batches WHERE id = ?', [batchId]);
+        joins_total: number;
+      }>('SELECT account_id, status, file_name, joins_total FROM import_batches WHERE id = ?', [
+        batchId,
+      ]);
       if (!batch || batch.status !== 'staged') {
         throw new Error(`Batch ${batchId} is not staged`);
       }
@@ -1200,6 +1236,11 @@ export function importsRepository(deps: RepositoryDeps) {
         sql: `UPDATE import_batches SET status = 'committed', committed_at = ? WHERE id = ?`,
         params: [context.now(), batchId],
       });
+      if (batch.joins_total) {
+        statements.push(
+          ...updateRow('accounts', batch.account_id, { include_in_total: 1 }, context),
+        );
+      }
       await write(statements);
       await balanceChecks.recordStatement(batchId);
       return rows.length;
@@ -1225,6 +1266,18 @@ export function importsRepository(deps: RepositoryDeps) {
         );
       }
       statements.push(...(await ruleHitStatements(rows, -1)));
+      const [joined] = await driver.select<{ account_id: string }>(
+        `SELECT account_id FROM import_batches b
+         WHERE id = ? AND joins_total = 1 AND NOT EXISTS (
+           SELECT 1 FROM import_batches o
+           WHERE o.account_id = b.account_id AND o.id <> b.id AND o.status = 'committed')`,
+        [batchId],
+      );
+      if (joined) {
+        statements.push(
+          ...updateRow('accounts', joined.account_id, { include_in_total: 0 }, context),
+        );
+      }
       statements.push(
         {
           sql: 'UPDATE import_rows SET transaction_id = NULL WHERE batch_id = ?',
@@ -1323,7 +1376,7 @@ export function importsRepository(deps: RepositoryDeps) {
         );
       }
       statements.push({
-        sql: 'UPDATE import_batches SET account_id = ? WHERE id = ?',
+        sql: 'UPDATE import_batches SET account_id = ?, joins_total = 0 WHERE id = ?',
         params: [accountId, batchId],
       });
       await write(statements);

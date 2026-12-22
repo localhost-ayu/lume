@@ -24,6 +24,7 @@ import {
   defaultOtherOwnName,
   ownTransferAccount,
   type NewAccountNames,
+  type OwnAccount,
 } from './imports';
 import { insertRow, restoreRow, softDeleteRow, updateRow } from '../sync';
 import { settingsRepository } from './settings';
@@ -616,12 +617,7 @@ export function transfersRepository(deps: RepositoryDeps) {
       const moves = (await repository.knownMoves(ownNames)).filter((row) =>
         wanted.has(row.transactionId),
       );
-      const accounts = await driver.select<{
-        id: string;
-        kind: string;
-        include_in_total: number;
-        institution: string | null;
-      }>(
+      const accounts = await driver.select<OwnAccount>(
         `SELECT id, kind, include_in_total, institution FROM accounts
          WHERE deleted_at IS NULL AND archived_at IS NULL
          ORDER BY created_at`,

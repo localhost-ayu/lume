@@ -507,10 +507,7 @@ function ImportForm({
         institution: newBank.trim() || null,
       });
     }
-    if (include) {
-      await store.accounts.update(target, { includeInTotal: true });
-    }
-    const batchId = await stage({ ...prepared, result }, target);
+    const batchId = await stage({ ...prepared, result }, target, include);
     onClose();
     onStaged(batchId);
   }

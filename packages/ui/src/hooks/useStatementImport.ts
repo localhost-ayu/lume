@@ -204,7 +204,7 @@ export function useStatementImport() {
   );
 
   const stage = useCallback(
-    async (prepared: PreparedImport, accountId: string): Promise<string> => {
+    async (prepared: PreparedImport, accountId: string, joinsTotal = false): Promise<string> => {
       const batchId = await store.imports.stage({
         accountId,
         parserId: prepared.parser.id,
@@ -214,6 +214,7 @@ export function useStatementImport() {
         issues: prepared.result.issues.filter((issue) => issue.reason !== 'broken-text'),
         ...(prepared.result.statement ? { statement: prepared.result.statement } : {}),
         ownNames,
+        joinsTotal,
       });
       await store.settings.set(
         lastAccountKey(prepared.parser.id, prepared.parser.accountKind),

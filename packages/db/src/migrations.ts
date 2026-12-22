@@ -332,6 +332,11 @@ export const migrations: readonly Migration[] = [
       `CREATE INDEX transactions_transfer_pair ON transactions (transfer_pair_id)`,
     ],
   },
+  {
+    version: 18,
+    name: 'account joins the total on import',
+    statements: [`ALTER TABLE import_batches ADD COLUMN joins_total INTEGER NOT NULL DEFAULT 0`],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (

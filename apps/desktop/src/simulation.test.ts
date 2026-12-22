@@ -404,4 +404,151 @@ describe('simulated lives', () => {
     const restored = await store.transactions.list();
     expect(restored.map((transaction) => transaction.id).sort()).toEqual([...plannedIds].sort());
   });
+
+  function stageLines(
+    store: LumeStore,
+    accountId: string,
+    lines: Line[],
+    more: { period?: DateRange; joinsTotal?: boolean } = {},
+  ) {
+    return store.imports.stage({
+      accountId,
+      parserId: 'test',
+      fileName: 'extrato',
+      fileHash: createUlid(),
+      lines: lines.map((line, index) => ({
+        line: index + 1,
+        occurredOn: line.on,
+        amountCents: line.cents,
+        rawDescription: line.text,
+        externalId: null,
+      })),
+      issues: [],
+      statement: { period: more.period ?? null, balance: null, openingCents: null },
+      ownNames: [owner],
+      joinsTotal: more.joinsTotal ?? false,
+    });
+  }
+
+  it('uses a planned entry for one line only', async () => {
+    const store = await freshStore(Date.UTC(2026, 10, 25, 12));
+    const accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+    await store.transactions.create({
+      accountId,
+      categoryId: null,
+      occurredOn: '2026-12-10',
+      amountCents: -5000,
+      description: 'Mercado Modelo',
+    });
+    const batchId = await stageLines(store, accountId, [
+      { on: '2026-12-10', cents: -5000, text: 'Compra - Mercado Modelo' },
+      { on: '2026-12-12', cents: -5000, text: 'Compra - Mercado Modelo' },
+    ]);
+    await store.imports.commit(batchId);
+    const days = (await store.transactions.list()).map((transaction) => transaction.occurredOn);
+    expect(days.sort()).toEqual(['2026-12-10', '2026-12-12']);
+  });
+
+  it('keeps what was corrected when a planned entry is declined', async () => {
+    const store = await freshStore(Date.UTC(2026, 10, 25, 12));
+    const accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+    const [first, second] = (await store.categories.list())
+      .filter((item) => item.kind === 'expense')
+      .slice(-2);
+    await store.transactions.create({
+      accountId,
+      categoryId: first?.id ?? null,
+      occurredOn: '2026-12-10',
+      amountCents: -20000,
+      description: 'Energia',
+    });
+    const batchId = await stageLines(store, accountId, [
+      { on: '2026-12-11', cents: -18742, text: 'Pagamento de boleto Energia exemplo sa' },
+    ]);
+    const only = async () => (await store.imports.listRows(batchId))[0];
+    const accepted = await only();
+    expect(accepted).toMatchObject({ categoryId: first?.id, description: 'Energia' });
+    const id = accepted?.id ?? '';
+    await store.imports.setPlanned(id, false);
+    const declined = await only();
+    expect(declined?.categoryId).toBe(declined?.suggestion?.categoryId ?? null);
+    expect(declined?.description).not.toBe('Energia');
+
+    await store.imports.setPlanned(id, true);
+    await store.imports.updateRows([id], { categoryId: second?.id ?? null });
+    await store.imports.setPlanned(id, false);
+    expect(await only()).toMatchObject({
+      categoryId: second?.id,
+      description: declined?.description,
+      planned: { accepted: false },
+    });
+  });
+
+  it('holds an unnamed own transfer until the other statement says the bank', async () => {
+    const store = await freshStore();
+    const nubank = await store.accounts.create({
+      name: 'Conta',
+      kind: 'checking',
+      institution: 'Nubank',
+    });
+    const caixa = await store.accounts.create({
+      name: 'Conta',
+      kind: 'checking',
+      institution: 'Caixa',
+    });
+    await store.accounts.create({
+      name: 'Conta',
+      kind: 'checking',
+      institution: 'Santander',
+      includeInTotal: false,
+    });
+    const period = { start: '2026-12-01', end: '2027-01-01' };
+    await store.imports.commit(
+      await stageLines(
+        store,
+        caixa,
+        [{ on: '2026-12-05', cents: -7000, text: `Pix enviado ${owner}` }],
+        { period },
+      ),
+    );
+    await store.imports.commit(
+      await stageLines(
+        store,
+        nubank,
+        [
+          {
+            on: '2026-12-05',
+            cents: 7000,
+            text: `Transferência recebida pelo Pix - ${owner} - CAIXA ECONOMICA FEDERAL (0104)`,
+          },
+        ],
+        { period },
+      ),
+    );
+    await confirmTransfers(store);
+    expect(await store.transfers.flows(period)).toEqual([
+      { fromId: caixa, toId: nubank, totalCents: 7000, count: 1 },
+    ]);
+    expect(await store.transactions.list()).toHaveLength(2);
+  });
+
+  it('adds an account to the total only while its import is confirmed', async () => {
+    const store = await freshStore();
+    const accountId = await store.accounts.create({
+      name: 'Conta',
+      kind: 'checking',
+      includeInTotal: false,
+    });
+    const counts = async () =>
+      (await store.accounts.list()).find((account) => account.id === accountId)?.includeInTotal;
+    const lines = [{ on: '2026-12-05', cents: -7000, text: 'Compra - Mercado Modelo' }];
+    await store.imports.discard(await stageLines(store, accountId, lines, { joinsTotal: true }));
+    expect(await counts()).toBe(false);
+    const batchId = await stageLines(store, accountId, lines, { joinsTotal: true });
+    expect(await counts()).toBe(false);
+    await store.imports.commit(batchId);
+    expect(await counts()).toBe(true);
+    await store.imports.revert(batchId);
+    expect(await counts()).toBe(false);
+  });
 });
