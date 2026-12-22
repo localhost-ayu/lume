@@ -323,6 +323,15 @@ export const migrations: readonly Migration[] = [
        ) a`,
     ],
   },
+  {
+    version: 17,
+    name: 'planned entries and transfer pairs',
+    statements: [
+      `ALTER TABLE import_rows ADD COLUMN planned_id TEXT NULL`,
+      `ALTER TABLE import_rows ADD COLUMN planned_accepted INTEGER NOT NULL DEFAULT 0`,
+      `CREATE INDEX transactions_transfer_pair ON transactions (transfer_pair_id)`,
+    ],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (

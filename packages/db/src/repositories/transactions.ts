@@ -33,6 +33,7 @@ export type Transaction = {
   notes: string | null;
   source: TransactionSource;
   isTransfer: boolean;
+  otherAccountId?: string | null;
   excluded: boolean;
   pendingBillPayment?: boolean;
   merchantKey: string | null;
@@ -78,12 +79,15 @@ type TransactionRow = {
   merchant_key: string | null;
   created_at: string;
   account_kind: string | null;
+  other_account_id: string | null;
 };
 
 const columns = `t.id, t.account_id,
   CASE WHEN c.id IS NULL THEN NULL ELSE t.category_id END AS category_id,
   t.occurred_on, t.amount_cents, t.description, t.notes, t.source, t.transfer_pair_id, t.excluded, t.merchant_key, t.created_at,
-  (SELECT a.kind FROM accounts a WHERE a.id = t.account_id) AS account_kind`;
+  (SELECT a.kind FROM accounts a WHERE a.id = t.account_id) AS account_kind,
+  (SELECT o.account_id FROM transactions o WHERE o.transfer_pair_id = t.transfer_pair_id
+     AND o.id <> t.id AND o.deleted_at IS NULL LIMIT 1) AS other_account_id`;
 
 const fromClause = `FROM transactions t
   LEFT JOIN categories c ON c.id = t.category_id AND c.deleted_at IS NULL
@@ -100,6 +104,7 @@ function toTransaction(row: TransactionRow): Transaction {
     notes: row.notes,
     source: row.source,
     isTransfer: row.transfer_pair_id !== null,
+    otherAccountId: row.other_account_id,
     excluded: row.excluded === 1,
     pendingBillPayment:
       row.account_kind === 'credit_card' &&
@@ -194,9 +199,10 @@ export function transactionsRepository({ driver, context, write }: RepositoryDep
         raw_description: string | null;
         occurred_on: string;
         amount_cents: number;
+        category_id: string | null;
       }>(
         `SELECT t.id, t.account_id, t.merchant_key, t.description, t.raw_description,
-                t.occurred_on, t.amount_cents
+                t.occurred_on, t.amount_cents, t.category_id
          FROM transactions t
          JOIN accounts a ON a.id = t.account_id AND a.kind = 'credit_card'
            AND a.deleted_at IS NULL
@@ -212,6 +218,7 @@ export function transactionsRepository({ driver, context, write }: RepositoryDep
           rawDescription: row.raw_description ?? row.description,
           occurredOn: row.occurred_on,
           amountCents: row.amount_cents,
+          categoryId: row.category_id,
         })),
         latest: new Map(rows.map((row) => [row.account_id, row.occurred_on])),
       };

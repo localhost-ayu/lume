@@ -1,5 +1,7 @@
 import {
   addDays,
+  applySplitTemplate,
+  counterpartBank,
   daysBetween,
   dedupeHashes,
   dedupeKey,
@@ -7,10 +9,14 @@ import {
   groupBy,
   knownMove,
   matchManualDuplicates,
+  matchPlanned,
   merchantKey,
   ownTransferDirection,
+  plannedWindowDays,
   proposeLearnedRules,
+  sameInstitution,
   splitProblem,
+  splitTemplate,
   suggestForRow,
   transferWindowDays,
   type Cents,
@@ -28,6 +34,7 @@ import type { RepositoryDeps } from '../store';
 import {
   insertRow,
   merchantMemoryStatements,
+  restoreRow,
   settingStatements,
   softDeleteRow,
   updateRow,
@@ -72,6 +79,37 @@ export type StageInput = {
 export const newSavingsAccount = 'new:savings';
 export const newCardAccount = 'new:credit_card';
 export const newOtherOwnAccount = 'new:other';
+const newBankPrefix = 'new:bank:';
+
+export function newBankAccount(bank: string): string {
+  return `${newBankPrefix}${bank}`;
+}
+
+export function bankOfNewAccount(target: string): string | null {
+  return target.startsWith(newBankPrefix) ? target.slice(newBankPrefix.length) : null;
+}
+
+type OwnAccount = {
+  id: string;
+  kind: string;
+  include_in_total: number;
+  institution: string | null;
+};
+
+export function ownTransferAccount(
+  accounts: readonly OwnAccount[],
+  besides: string,
+  bank: string | null,
+): string | null {
+  const others = accounts.filter(
+    (account) => account.kind === 'checking' && account.id !== besides,
+  );
+  if (bank) {
+    return others.find((account) => sameInstitution(account.institution, bank))?.id ?? null;
+  }
+  const outside = others.filter((account) => account.include_in_total === 0);
+  return (outside.find((account) => !account.institution) ?? outside[0])?.id ?? null;
+}
 
 export type AccountStatements = {
   accountId: string;
@@ -127,6 +165,15 @@ export type ImportRow = {
   ownTransfer: OwnTransferDirection | null;
   transferAccountId: string | null;
   excluded: boolean;
+  planned: ImportPlanned | null;
+};
+
+export type ImportPlanned = {
+  id: string;
+  accepted: boolean;
+  description: string;
+  occurredOn: IsoDate;
+  amountCents: Cents;
 };
 
 export type ImportRowPatch = {
@@ -181,6 +228,8 @@ type RowRow = {
   suggested_own_transfer: OwnTransferDirection | null;
   final_transfer_account_id: string | null;
   final_excluded: number;
+  planned_id: string | null;
+  planned_accepted: number;
 };
 
 function toBatch(row: BatchRow): ImportBatch {
@@ -219,9 +268,15 @@ function readTagIds(json: string | null): string[] {
 
 type PlacedRow = RowRow & { accountId: string; dedupeHash: string };
 
-export type NewAccountNames = { savings: string; creditCard: string; otherOwn?: string };
+export type NewAccountNames = {
+  savings: string;
+  creditCard: string;
+  otherOwn?: string;
+  checking?: string;
+};
 
 export const defaultOtherOwnName = 'Outra conta minha';
+export const defaultCheckingName = 'Conta corrente';
 
 const defaultAccountNames: NewAccountNames = {
   savings: 'Guardado',
@@ -263,7 +318,8 @@ function placeRows(rows: readonly RowRow[], batchAccountId: string): PlacedRow[]
   }));
 }
 
-function toImportRow(row: RowRow): ImportRow {
+function toImportRow(row: RowRow, planned: ReadonlyMap<string, PlannedSource>): ImportRow {
+  const source = planned.get(row.planned_id ?? '');
   return {
     id: row.id,
     batchId: row.batch_id,
@@ -293,6 +349,47 @@ function toImportRow(row: RowRow): ImportRow {
     ownTransfer: row.suggested_own_transfer ?? null,
     transferAccountId: row.final_transfer_account_id,
     excluded: row.final_excluded !== 0,
+    planned: source
+      ? {
+          id: source.id,
+          accepted: row.planned_accepted === 1,
+          description: source.description,
+          occurredOn: source.occurred_on,
+          amountCents: source.amount_cents,
+        }
+      : null,
+  };
+}
+
+type PlannedSource = {
+  id: string;
+  description: string;
+  occurred_on: string;
+  amount_cents: number;
+  category_id: string | null;
+  notes: string | null;
+  recurrence_id: string | null;
+  tagIds: string[];
+  splits: SplitPart[];
+};
+
+function plannedFinals(source: PlannedSource, amountCents: Cents) {
+  const shares = applySplitTemplate(
+    splitTemplate(
+      source.splits.map((part) => ({ categoryId: part.categoryId ?? '', cents: part.amountCents })),
+    ),
+    amountCents,
+  );
+  return {
+    categoryId: source.category_id,
+    description: source.description,
+    tagIdsJson: source.tagIds.length > 0 ? JSON.stringify(source.tagIds) : null,
+    splitsJson:
+      source.splits.length > 0
+        ? JSON.stringify(
+            source.splits.map((part, index) => ({ ...part, amountCents: shares[index] ?? 0 })),
+          )
+        : null,
   };
 }
 
@@ -365,6 +462,84 @@ export function importsRepository(deps: RepositoryDeps) {
     return statements;
   }
 
+  async function plannedSources(ids: readonly string[]): Promise<Map<string, PlannedSource>> {
+    if (ids.length === 0) {
+      return new Map();
+    }
+    const marks = ids.map(() => '?').join(', ');
+    const [entries, tags, splits] = await Promise.all([
+      driver.select<Omit<PlannedSource, 'tagIds' | 'splits'>>(
+        `SELECT id, description, occurred_on, amount_cents, category_id, notes, recurrence_id
+         FROM transactions
+         WHERE deleted_at IS NULL AND transfer_pair_id IS NULL AND id IN (${marks})`,
+        [...ids],
+      ),
+      driver.select<{ transaction_id: string; tag_id: string }>(
+        `SELECT transaction_id, tag_id FROM transaction_tags
+         WHERE deleted_at IS NULL AND transaction_id IN (${marks})`,
+        [...ids],
+      ),
+      driver.select<{ transaction_id: string; category_id: string | null; amount_cents: number }>(
+        `SELECT transaction_id, category_id, amount_cents FROM transaction_splits
+         WHERE deleted_at IS NULL AND transaction_id IN (${marks}) ORDER BY id`,
+        [...ids],
+      ),
+    ]);
+    return new Map(
+      entries.map((entry) => [
+        entry.id,
+        {
+          ...entry,
+          tagIds: tags.filter((tag) => tag.transaction_id === entry.id).map((tag) => tag.tag_id),
+          splits: splits
+            .filter((part) => part.transaction_id === entry.id)
+            .map((part) => ({ categoryId: part.category_id, amountCents: part.amount_cents })),
+        },
+      ]),
+    );
+  }
+
+  async function plannedMatches(input: StageInput, isOpen: (index: number) => boolean) {
+    const open = input.lines.flatMap((line, index) => (isOpen(index) ? [{ line, index }] : []));
+    const dates = open.map(({ line }) => line.occurredOn).sort();
+    const manual =
+      open.length === 0
+        ? []
+        : await driver.select<{
+            id: string;
+            occurred_on: string;
+            amount_cents: number;
+            description: string;
+            created_at: string;
+          }>(
+            `SELECT id, occurred_on, amount_cents, description, created_at FROM transactions
+             WHERE account_id = ? AND deleted_at IS NULL AND source <> 'import'
+               AND transfer_pair_id IS NULL AND external_id IS NULL
+               AND occurred_on BETWEEN ? AND ?`,
+            [
+              input.accountId,
+              addDays(dates[0] ?? '', -plannedWindowDays),
+              addDays(dates.at(-1) ?? '', plannedWindowDays),
+            ],
+          );
+    const matches = matchPlanned(
+      open.map(({ line }) => ({ ...line, description: line.rawDescription })),
+      manual.map((row) => ({
+        id: row.id,
+        occurredOn: row.occurred_on,
+        amountCents: row.amount_cents,
+        description: row.description,
+        isAhead: row.created_at.slice(0, 10) < row.occurred_on,
+      })),
+    );
+    return new Map(
+      matches.flatMap((match, position) => {
+        const index = open[position]?.index;
+        return match && index !== undefined ? [[index, match] as const] : [];
+      }),
+    );
+  }
+
   async function withManualDuplicates(
     input: StageInput,
     known: readonly (string | null)[],
@@ -374,12 +549,21 @@ export function importsRepository(deps: RepositoryDeps) {
       return [...known];
     }
     const dates = open.map((line) => line.occurredOn).sort();
-    const manual = await driver.select<{ id: string; occurred_on: string; amount_cents: number }>(
-      `SELECT id, occurred_on, amount_cents FROM transactions
+    const manual = await driver.select<{
+      id: string;
+      occurred_on: string;
+      amount_cents: number;
+      transfer_pair_id: string | null;
+    }>(
+      `SELECT id, occurred_on, amount_cents, transfer_pair_id FROM transactions
        WHERE account_id = ? AND deleted_at IS NULL AND source <> 'import'
          AND occurred_on BETWEEN ? AND ?
        ORDER BY occurred_on, id`,
-      [input.accountId, addDays(dates[0] ?? '', -1), addDays(dates.at(-1) ?? '', 1)],
+      [
+        input.accountId,
+        addDays(dates[0] ?? '', -transferWindowDays),
+        addDays(dates.at(-1) ?? '', transferWindowDays),
+      ],
     );
     const matches = matchManualDuplicates(
       open,
@@ -387,6 +571,7 @@ export function importsRepository(deps: RepositoryDeps) {
         id: row.id,
         occurredOn: row.occurred_on,
         amountCents: row.amount_cents,
+        ...(row.transfer_pair_id ? { toleranceDays: transferWindowDays } : {}),
       })),
     );
     let next = 0;
@@ -444,21 +629,14 @@ export function importsRepository(deps: RepositoryDeps) {
         existing.filter((row) => row.external_id),
         (row) => row.external_id ?? '',
       );
-      const accounts = await driver.select<{ id: string; kind: string; include_in_total: number }>(
-        `SELECT id, kind, include_in_total FROM accounts
+      const accounts = await driver.select<OwnAccount>(
+        `SELECT id, kind, include_in_total, institution FROM accounts
          WHERE deleted_at IS NULL AND archived_at IS NULL
          ORDER BY created_at`,
       );
       const firstOfKind = (kind: string, fallback: string) =>
         accounts.find((account) => account.kind === kind && account.id !== input.accountId)?.id ??
         fallback;
-      const otherOwnAccount =
-        accounts.find(
-          (account) =>
-            account.kind === 'checking' &&
-            account.include_in_total === 0 &&
-            account.id !== input.accountId,
-        )?.id ?? newOtherOwnAccount;
       const ownNames = input.ownNames ?? [];
       const ownDirections = input.lines.map((line) =>
         knownMove(line.rawDescription) ? null : ownTransferDirection(line.rawDescription, ownNames),
@@ -476,6 +654,31 @@ export function importsRepository(deps: RepositoryDeps) {
             row.amount_cents === -line.amountCents &&
             Math.abs(daysBetween(row.occurred_on, line.occurredOn)) <= transferWindowDays,
         );
+      const covered = ownDirections.some(Boolean)
+        ? await driver.select<{ account_id: string; period_start: string; period_end: string }>(
+            `SELECT account_id, period_start, period_end FROM import_batches
+             WHERE status = 'committed' AND period_start IS NOT NULL AND period_end IS NOT NULL`,
+          )
+        : [];
+      // A statement that already covers the day would have brought the other side.
+      const otherSideOf = (line: StatementLine): string | null => {
+        if (hasCounterpart(line)) {
+          return null;
+        }
+        const bank = counterpartBank(line.rawDescription);
+        const target = ownTransferAccount(accounts, input.accountId, bank);
+        if (!target) {
+          return bank ? newBankAccount(bank) : newOtherOwnAccount;
+        }
+        return covered.some(
+          (batch) =>
+            batch.account_id === target &&
+            batch.period_start <= line.occurredOn &&
+            line.occurredOn < batch.period_end,
+        )
+          ? null
+          : target;
+      };
       const byHash = new Map(
         existing.filter((row) => row.dedupe_hash).map((row) => [row.dedupe_hash, row.id]),
       );
@@ -510,6 +713,14 @@ export function importsRepository(deps: RepositoryDeps) {
           : (byHash.get(hashes[index] ?? '') ?? null),
       );
       const duplicates = await withManualDuplicates(input, knownDuplicates);
+      const planned = await plannedMatches(
+        input,
+        (index) =>
+          !duplicates[index] &&
+          !ownDirections[index] &&
+          !knownMove(input.lines[index]?.rawDescription ?? ''),
+      );
+      const plannedById = await plannedSources([...planned.values()].map((match) => match.id));
 
       const batchId = context.newId();
       const statements: Statement[] = [
@@ -546,8 +757,8 @@ export function importsRepository(deps: RepositoryDeps) {
             ? firstOfKind('savings', newSavingsAccount)
             : move === 'cardTopUp'
               ? firstOfKind('credit_card', newCardAccount)
-              : own && !hasCounterpart(line)
-                ? otherOwnAccount
+              : own
+                ? otherSideOf(line)
                 : null;
         const suggestion =
           move || own
@@ -560,14 +771,18 @@ export function importsRepository(deps: RepositoryDeps) {
                 },
                 categorize,
               );
+        const match = planned.get(index);
+        const source = match?.isSure ? plannedById.get(match.id) : undefined;
+        const finals = source ? plannedFinals(source, line.amountCents) : null;
         statements.push({
           sql: `INSERT INTO import_rows
                 (id, batch_id, line, occurred_on, amount_cents, raw_description, merchant_key,
                  external_id, dedupe_hash, duplicate_of, suggested_category_id, suggestion_source,
                  suggestion_detail, suggested_rule_id, final_category_id, final_description, status,
                  suggested_move, final_transfer_account_id, final_excluded,
-                 suggested_own_transfer)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                 suggested_own_transfer, planned_id, planned_accepted, final_tag_ids_json,
+                 final_splits_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           params: [
             context.newId(),
             batchId,
@@ -583,13 +798,17 @@ export function importsRepository(deps: RepositoryDeps) {
             suggestion?.source ?? null,
             suggestion?.detail ?? null,
             suggestion?.ruleId ?? null,
-            suggestion?.categoryId ?? null,
-            friendlyDescription(line.rawDescription),
+            finals?.splitsJson ? null : (finals?.categoryId ?? suggestion?.categoryId ?? null),
+            finals?.description || friendlyDescription(line.rawDescription),
             duplicateOf ? 'duplicate' : 'new',
             move,
             transferAccountId,
             move === 'loan' ? 1 : 0,
             own,
+            match?.id ?? null,
+            finals ? 1 : 0,
+            finals?.tagIdsJson ?? null,
+            finals?.splitsJson ?? null,
           ],
         });
       });
@@ -626,7 +845,38 @@ export function importsRepository(deps: RepositoryDeps) {
     },
 
     async listRows(batchId: string): Promise<ImportRow[]> {
-      return (await rowsOf(batchId)).map(toImportRow);
+      const rows = await rowsOf(batchId);
+      const planned = await plannedSources(
+        rows.flatMap((row) => (row.planned_id ? [row.planned_id] : [])),
+      );
+      return rows.map((row) => toImportRow(row, planned));
+    },
+
+    async setPlanned(rowId: string, accepted: boolean): Promise<void> {
+      const [row] = await driver.select<RowRow>(
+        'SELECT * FROM import_rows WHERE id = ? AND transaction_id IS NULL',
+        [rowId],
+      );
+      const source = (await plannedSources([row?.planned_id ?? ''])).get(row?.planned_id ?? '');
+      if (!row || !source) {
+        return;
+      }
+      const finals = accepted ? plannedFinals(source, row.amount_cents) : null;
+      await write([
+        {
+          sql: `UPDATE import_rows SET planned_accepted = ?, final_category_id = ?,
+                  final_description = ?, final_tag_ids_json = ?, final_splits_json = ?
+                WHERE id = ?`,
+          params: [
+            accepted ? 1 : 0,
+            finals?.splitsJson ? null : (finals?.categoryId ?? row.suggested_category_id),
+            finals?.description || friendlyDescription(row.raw_description),
+            finals?.tagIdsJson ?? null,
+            finals?.splitsJson ?? null,
+            rowId,
+          ],
+        },
+      ]);
     },
 
     async updateRows(ids: readonly string[], patch: ImportRowPatch): Promise<void> {
@@ -769,10 +1019,13 @@ export function importsRepository(deps: RepositoryDeps) {
       const createdAccounts = new Map<string, string>();
       const targetOf = (row: RowRow): string | null => {
         const target = row.final_transfer_account_id;
+        const bank = target ? bankOfNewAccount(target) : null;
         if (
-          target !== newSavingsAccount &&
-          target !== newCardAccount &&
-          target !== newOtherOwnAccount
+          !target ||
+          (!bank &&
+            target !== newSavingsAccount &&
+            target !== newCardAccount &&
+            target !== newOtherOwnAccount)
         ) {
           return target;
         }
@@ -792,14 +1045,17 @@ export function importsRepository(deps: RepositoryDeps) {
                   ? names.savings
                   : target === newCardAccount
                     ? names.creditCard
-                    : (names.otherOwn ?? defaultOtherOwnName),
+                    : bank
+                      ? (names.checking ?? defaultCheckingName)
+                      : (names.otherOwn ?? defaultOtherOwnName),
+              institution: bank,
               kind:
                 target === newSavingsAccount
                   ? 'savings'
                   : target === newCardAccount
                     ? 'credit_card'
                     : 'checking',
-              include_in_total: target === newOtherOwnAccount ? 0 : 1,
+              include_in_total: bank || target === newOtherOwnAccount ? 0 : 1,
               currency: 'BRL',
               color: null,
               icon: null,
@@ -809,10 +1065,23 @@ export function importsRepository(deps: RepositoryDeps) {
         );
         return id;
       };
+      const planned = await plannedSources(
+        rows.flatMap((row) => (row.planned_accepted && row.planned_id ? [row.planned_id] : [])),
+      );
+      const plannedFields = await driver.select<{
+        field_id: string;
+        entity_id: string;
+        value: string;
+      }>(
+        `SELECT field_id, entity_id, value FROM custom_field_values
+         WHERE deleted_at IS NULL AND entity_id IN (${[...planned].map(() => '?').join(', ') || "''"})`,
+        [...planned.keys()],
+      );
       const createdIds: string[] = [];
       for (const [index, row] of rows.entries()) {
         const transactionId = context.newId();
         createdIds.push(transactionId);
+        const source = row.planned_accepted ? planned.get(row.planned_id ?? '') : undefined;
         const target = targetOf(row);
         const pairId = target && target !== row.accountId ? context.newId() : null;
         if (pairId && target) {
@@ -849,12 +1118,12 @@ export function importsRepository(deps: RepositoryDeps) {
               description: row.final_description,
               raw_description: row.raw_description,
               merchant_key: row.merchant_key || null,
-              notes: null,
+              notes: source?.notes ?? null,
               source: 'import',
               import_batch_id: batchId,
               external_id: row.external_id,
               dedupe_hash: row.dedupeHash,
-              recurrence_id: links.recurrenceIds[index] ?? null,
+              recurrence_id: links.recurrenceIds[index] ?? source?.recurrence_id ?? null,
             },
             context,
           ),
@@ -884,6 +1153,30 @@ export function importsRepository(deps: RepositoryDeps) {
             params: [transactionId, row.id],
           },
         );
+        if (source) {
+          statements.push(
+            ...softDeleteRow('transactions', source.id, context),
+            ...plannedFields
+              .filter((field) => field.entity_id === source.id)
+              .flatMap((field) =>
+                insertRow(
+                  'custom_field_values',
+                  {
+                    id: context.newId(),
+                    field_id: field.field_id,
+                    entity_id: transactionId,
+                    value: field.value,
+                  },
+                  context,
+                ),
+              ),
+          );
+        } else if (row.planned_accepted) {
+          statements.push({
+            sql: 'UPDATE import_rows SET planned_accepted = 0 WHERE id = ?',
+            params: [row.id],
+          });
+        }
       }
       const declinedOwn = rows.flatMap((row, index) =>
         row.suggested_own_transfer && !row.final_transfer_account_id
@@ -918,9 +1211,14 @@ export function importsRepository(deps: RepositoryDeps) {
         'SELECT id FROM transactions WHERE import_batch_id = ? AND deleted_at IS NULL',
         [batchId],
       );
-      const statements: Statement[] = live.flatMap((row) =>
-        softDeleteRow('transactions', row.id, context),
-      );
+      const statements: Statement[] = [
+        ...live.flatMap((row) => softDeleteRow('transactions', row.id, context)),
+        ...rows.flatMap((row) =>
+          row.planned_accepted && row.planned_id
+            ? restoreRow('transactions', row.planned_id, context)
+            : [],
+        ),
+      ];
       for (const delta of memoryDeltas(rows).values()) {
         statements.push(
           ...merchantMemoryStatements(delta.merchantKey, delta.categoryId, -delta.count, context),
