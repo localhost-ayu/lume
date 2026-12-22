@@ -11,6 +11,7 @@ export * from './crop';
 export * from './dates';
 export * from './dedupe';
 export * from './greeting';
+export * from './groupBy';
 export * from './installments';
 export * from './knownMoves';
 export * from './merchant';

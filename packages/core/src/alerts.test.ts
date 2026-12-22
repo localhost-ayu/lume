@@ -80,6 +80,16 @@ describe('unusual purchases', () => {
     ]);
   });
 
+  it('warns about a purchase in installments only once', () => {
+    const parts = [1, 2, 3].map((part) =>
+      sample(`2026-${part + 9}-10`, -9000, { rawDescription: `Loja - Parcela ${part}/10` }),
+    );
+    const before = usual.map((item) => ({ ...item, occurredOn: '2026-09-01' }));
+    const first = { ...parts[0]!, occurredOn: '2026-10-30' };
+    const found = spendingAlerts([...before, first, ...parts.slice(1)], [], today);
+    expect(found.map((alert) => alert.transactionId)).toEqual([first.id]);
+  });
+
   it('stays quiet within the usual range, under the floor or without history', () => {
     expect(kinds([...usual, sample('2026-12-10', -6000)])).toEqual([]);
     expect(kinds([...usual.slice(1), sample('2026-12-10', -9000)])).toEqual([]);

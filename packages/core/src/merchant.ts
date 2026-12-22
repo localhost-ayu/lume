@@ -147,14 +147,19 @@ export function withoutBankDetails(rawDescription: string): string {
   return label + rest;
 }
 
-function cleanWords(raw: string, keepLoneGateway = true): string[] {
-  const { label, rest } = stripStatementPrefix(raw);
+const prefixUnknownToDedupe = /^\s*transfer[eê]ncia recebida pelo pix via open banking\b/i;
+
+function cleanWords(raw: string, forDedupe = false): string[] {
+  const { label, rest } =
+    forDedupe && prefixUnknownToDedupe.test(raw)
+      ? { label: '', rest: raw }
+      : stripStatementPrefix(raw);
   const segments = rest
     .split('*')
     .map((segment) => segment.trim())
     .filter(Boolean);
   const merchants = segments.filter((segment) => !isGateway(segment));
-  const words = (merchants.length === 0 && keepLoneGateway ? segments : merchants)
+  const words = (merchants.length === 0 && !forDedupe ? segments : merchants)
     .join(' ')
     .replace(/\.com(?:\.br)?\b/gi, ' ')
     .replace(installment, ' ')
@@ -182,7 +187,7 @@ export function merchantKey(rawDescription: string): string {
 
 // Saved in dedupe hashes: changing the result makes old lines import again.
 export function dedupeKey(rawDescription: string): string {
-  return keyOf(cleanWords(rawDescription, false));
+  return keyOf(cleanWords(rawDescription, true));
 }
 
 function titleCase(word: string, index: number): string {

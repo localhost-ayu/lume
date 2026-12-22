@@ -55,6 +55,14 @@ describe('dedupeKey', () => {
     expect(dedupeKey('Pix enviado Ebanx')).toBe('pix para');
     expect(dedupeKey('Pix enviado Loja exemplo ltda')).toBe('pix para loja exemplo ltda');
   });
+
+  it('keeps the key saved before open banking transfers were read', () => {
+    expect(
+      dedupeKey(
+        'Transferência recebida pelo Pix via Open Banking - Fulana Teste - •••.111.222-•• - BCO TESTE (0001) Agência: 1 Conta: 2-3',
+      ),
+    ).toBe('transferencia recebida pelo pix via open banking fulana teste bco teste agencia conta');
+  });
 });
 
 describe('withoutBankDetails', () => {

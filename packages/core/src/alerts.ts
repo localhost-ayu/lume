@@ -1,4 +1,5 @@
 import { addDays, daysBetween, type IsoDate } from './dates';
+import { groupBy } from './groupBy';
 import { installmentOf } from './installments';
 import type { Cents } from './money';
 import { median } from './recurrence';
@@ -55,13 +56,8 @@ function alertOf(
   };
 }
 
-function groupBy(samples: readonly AlertSample[], keyOf: (sample: AlertSample) => string) {
-  const groups = new Map<string, AlertSample[]>();
-  for (const sample of samples) {
-    const key = keyOf(sample);
-    groups.set(key, [...(groups.get(key) ?? []), sample]);
-  }
-  return [...groups.values()];
+function isLaterInstallment(sample: AlertSample): boolean {
+  return (installmentOf(sample.rawDescription, true)?.current ?? 1) > 1;
 }
 
 function repeatedCharges(samples: readonly AlertSample[], since: IsoDate): SpendingAlert[] {
@@ -69,11 +65,11 @@ function repeatedCharges(samples: readonly AlertSample[], since: IsoDate): Spend
     (sample) =>
       sample.occurredOn >= since &&
       sample.amountCents <= -repeatedFloor &&
-      (installmentOf(sample.rawDescription, true)?.current ?? 1) === 1,
+      !isLaterInstallment(sample),
   );
   const sameCharge = (sample: AlertSample) =>
     [sample.accountId, sample.occurredOn, sample.merchantKey, sample.amountCents].join('|');
-  return groupBy(charges, sameCharge).flatMap((group) => {
+  return [...groupBy(charges, sameCharge).values()].flatMap((group) => {
     const latest = group.at(-1);
     if (!latest || group.length < 2) {
       return [];
@@ -120,9 +116,12 @@ function pricierRecurrences(
 
 function unusualPurchases(samples: readonly AlertSample[], since: IsoDate): SpendingAlert[] {
   const outgoing = samples.filter(
-    (sample) => sample.amountCents < 0 && !sentToSomeone.test(sample.merchantKey),
+    (sample) =>
+      sample.amountCents < 0 &&
+      !sentToSomeone.test(sample.merchantKey) &&
+      !isLaterInstallment(sample),
   );
-  return groupBy(outgoing, (sample) => sample.merchantKey).flatMap((visits) =>
+  return [...groupBy(outgoing, (sample) => sample.merchantKey).values()].flatMap((visits) =>
     visits.flatMap((visit, index) => {
       if (index < unusualHistory || visit.occurredOn < since || visit.recurrenceId !== null) {
         return [];

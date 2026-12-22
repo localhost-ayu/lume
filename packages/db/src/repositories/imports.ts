@@ -4,6 +4,7 @@ import {
   dedupeHashes,
   dedupeKey,
   friendlyDescription,
+  groupBy,
   knownMove,
   matchManualDuplicates,
   merchantKey,
@@ -236,19 +237,6 @@ function isSameLine(saved: SavedLine, amountCents: Cents, rawDescription: string
     saved.raw_description === null ||
     saved.raw_description === rawDescription
   );
-}
-
-function groupBy<T>(rows: readonly T[], keyOf: (row: T) => string): Map<string, T[]> {
-  const groups = new Map<string, T[]>();
-  for (const row of rows) {
-    const group = groups.get(keyOf(row));
-    if (group) {
-      group.push(row);
-    } else {
-      groups.set(keyOf(row), [row]);
-    }
-  }
-  return groups;
 }
 
 function placeRows(rows: readonly RowRow[], batchAccountId: string): PlacedRow[] {
