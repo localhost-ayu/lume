@@ -751,6 +751,117 @@ describe('simulated lives', () => {
     },
   );
 
+  it.each([true, false])(
+    'does not take money from someone else for the other side (opened first: %s)',
+    async (openedFirst) => {
+      const store = await freshStore();
+      const { nubank, santander } = await twoBanks(store);
+      const open = () => stageLines(store, nubank, [sentLine], own);
+      const early = openedFirst ? await open() : null;
+      const company = { on: '2026-12-11', cents: 15000, text: 'Pix recebido Empresa Ficticia' };
+      await store.imports.commit(
+        await stageLines(store, santander, [company], {
+          period: { start: '2026-12-01', end: '2026-12-13' },
+        }),
+      );
+      await store.imports.commit(early ?? (await open()));
+      expect(await store.transfers.suggestions(today)).toEqual([]);
+      expect(await brief(store)).toEqual([
+        [nubank, -15000, true],
+        [santander, 15000, false],
+        [santander, 15000, true],
+      ]);
+    },
+  );
+
+  it('asks about the transfer again when the suggested pair is refused', async () => {
+    const store = await freshStore();
+    const { nubank, santander } = await twoBanks(store);
+    const company = { on: '2026-12-14', cents: 15000, text: 'Pix recebido Empresa Ficticia' };
+    await store.imports.commit(await stageLines(store, santander, [company], own));
+    await store.imports.commit(await stageLines(store, nubank, [sentLine], own));
+    expect(await store.transfers.knownMoves([owner])).toEqual([]);
+    for (const pair of await store.transfers.suggestions(today)) {
+      await store.transfers.dismiss(pair);
+    }
+    expect(await store.transfers.knownMoves([owner])).toMatchObject([{ accountId: nubank }]);
+  });
+
+  it('keeps shared lines in both accounts when one statement moves, and once when it returns', async () => {
+    const store = await freshStore();
+    const make = (name: string) => store.accounts.create({ name, kind: 'checking' });
+    const right = await make('Conta');
+    const wrong = await make('Outra');
+    const [category] = await store.categories.list();
+    const lines = [
+      { on: '2026-12-10', cents: -5000, text: 'Compra - Mercado Modelo' },
+      { on: '2026-12-11', cents: -700, text: 'Compra - Padaria Exemplo' },
+    ];
+    const first = await stageLines(store, right, lines, own);
+    await store.imports.commit(first);
+    const second = await stageLines(store, right, lines.slice(0, 1), own);
+    await store.imports.commit(second);
+    const market = (await store.transactions.list()).find((item) => item.amountCents === -5000);
+    await store.transactions.update(market?.id ?? '', {
+      categoryId: category?.id ?? null,
+      description: 'Feira',
+    });
+    const start = await brief(store);
+    for (const [batchId, moved] of [
+      [first, lines],
+      [second, lines.slice(0, 1)],
+    ] as const) {
+      await store.imports.moveBatch(batchId, wrong);
+      const all = await store.transactions.list();
+      const inAccount = (id: string) =>
+        all
+          .filter((item) => item.accountId === id)
+          .map((item) => item.amountCents)
+          .sort((a, b) => a - b);
+      expect(inAccount(wrong)).toEqual(moved.map((line) => line.cents));
+      expect(inAccount(right)).toEqual(
+        (batchId === first ? lines.slice(0, 1) : lines).map((line) => line.cents),
+      );
+      expect(
+        all
+          .filter((item) => item.amountCents === -5000)
+          .every((item) => item.description === 'Feira' && item.categoryId === category?.id),
+      ).toBe(true);
+      await store.imports.moveBatch(batchId, right);
+      expect(await brief(store)).toEqual(start);
+    }
+  });
+
+  it('gives a planned entry back while its statement is in another account', async () => {
+    const store = await freshStore(Date.UTC(2026, 10, 25, 12));
+    const make = (name: string) => store.accounts.create({ name, kind: 'checking' });
+    const right = await make('Conta');
+    const wrong = await make('Outra');
+    await store.transactions.create({
+      accountId: right,
+      categoryId: null,
+      occurredOn: '2026-12-10',
+      amountCents: -5000,
+      description: 'Mercado Modelo',
+    });
+    const line = { on: '2026-12-12', cents: -5000, text: 'Compra - Mercado Modelo' };
+    const batchId = await stageLines(store, right, [line], own);
+    await store.imports.commit(batchId);
+    const sources = async () =>
+      (await store.transactions.list()).map((item) => [item.accountId, item.source]).sort();
+    await store.imports.moveBatch(batchId, wrong);
+    expect(await sources()).toEqual(
+      [
+        [right, 'manual'],
+        [wrong, 'import'],
+      ].sort(),
+    );
+    await store.imports.moveBatch(batchId, right);
+    expect(await sources()).toEqual([[right, 'import']]);
+    await store.imports.revert(batchId);
+    expect(await sources()).toEqual([[right, 'manual']]);
+  });
+
   it('offers the transfer, not another expense of the same value, to replace the stand-in', async () => {
     const store = await freshStore();
     const { nubank, santander } = await twoBanks(store);
@@ -867,7 +978,7 @@ describe('simulated lives', () => {
   const brief = async (store: LumeStore) =>
     (await store.transactions.list())
       .map((item) => [item.accountId, item.amountCents, item.isTransfer] as const)
-      .sort((a, b) => a[1] - b[1]);
+      .sort((a, b) => a[1] - b[1] || Number(a[2]) - Number(b[2]));
 
   it('keeps the line of a confirmed statement when the one that brought it is undone', async () => {
     const store = await freshStore();
@@ -1089,6 +1200,12 @@ describe('simulated lives', () => {
     const amounts = (items: readonly { amountCents: number }[]) =>
       items.map((item) => item.amountCents).sort((a, b) => a - b);
 
+    // The first ones, plus those that found a bug.
+    const seeds = [
+      ...Array.from({ length: 60 }, (_, index) => index + 1),
+      ...[68, 86, 166, 205, 374, 521, 562, 693],
+    ];
+
     async function live(seed: number, planned: boolean) {
       const roll = dice(seed);
       const pick = (count: number) => Math.floor((roll(0, 999999) * count) / 1000000);
@@ -1104,6 +1221,7 @@ describe('simulated lives', () => {
           description: 'Mercado Modelo',
         });
       }
+      const elsewhere = await store.accounts.create({ name: 'Outra', kind: 'checking' });
       const start = await store.transactions.list();
       const early = { start: '2026-12-01', end: '2026-12-16' };
       const late = { start: '2026-12-08', end: '2026-12-22' };
@@ -1121,11 +1239,18 @@ describe('simulated lives', () => {
         file(savings, savingsLines, december),
       ];
       const steps: string[] = [];
+      let hasSplit = false;
 
       const check = async () => {
         const trail = `seed ${seed}: ${steps.join(', ')}`;
         const all = await store.transactions.list();
-        for (const accountId of [nubank, santander, savings]) {
+        const nubankAccounts = new Set(
+          files.slice(0, 2).flatMap((item) => (item.confirmed ? [item.accountId] : [])),
+        );
+        // The same transfer in two accounts leaves two other sides, so those stop counting.
+        hasSplit ||= nubankAccounts.size > 1;
+        const checked = hasSplit ? [] : [santander, savings];
+        for (const accountId of [nubank, elsewhere, ...checked]) {
           const confirmed = files.filter((item) => item.confirmed && item.accountId === accountId);
           const lines = new Set(
             confirmed.flatMap((item) => item.lines.map((line) => JSON.stringify(line))),
@@ -1163,7 +1288,7 @@ describe('simulated lives', () => {
             !item.description.includes('Empresa') &&
             !asked.has(item.id),
         );
-        expect(forgotten, trail).toEqual([]);
+        expect(checked.length ? forgotten : [], trail).toEqual([]);
       };
 
       for (let step = 0; step < 9; step += 1) {
@@ -1172,13 +1297,18 @@ describe('simulated lives', () => {
         if (!item) {
           continue;
         }
-        if (item.confirmed && item.batchId) {
+        if (item.confirmed && item.batchId && index < 2 && pick(3) === 0) {
+          item.accountId = item.accountId === nubank ? elsewhere : nubank;
+          await store.imports.moveBatch(item.batchId, item.accountId);
+          steps.push(`move ${index}`);
+        } else if (item.confirmed && item.batchId) {
           await store.imports.revert(item.batchId);
           item.confirmed = false;
           steps.push(`undo ${index}`);
           if (pick(3) === 0) {
             await store.imports.discard(item.batchId);
             item.batchId = null;
+            item.accountId = index < 2 ? nubank : item.accountId;
             steps.push(`discard ${index}`);
           }
         } else {
@@ -1212,7 +1342,7 @@ describe('simulated lives', () => {
     it.each([false, true])(
       'keeps every account true (planned entry: %s)',
       async (planned) => {
-        for (let seed = 1; seed <= 60; seed += 1) {
+        for (const seed of seeds) {
           await live(seed, planned);
         }
       },

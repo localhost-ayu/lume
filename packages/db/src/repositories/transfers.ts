@@ -513,7 +513,7 @@ export function transfersRepository(deps: RepositoryDeps) {
     },
 
     async knownMoves(ownNames: readonly string[] = []): Promise<KnownMoveRow[]> {
-      const [rows, dismissed] = await Promise.all([
+      const [rows, dismissed, refused] = await Promise.all([
         driver.select<
           SideRow & { raw_description: string | null; was_brought: number; was_answered: number }
         >(
@@ -530,7 +530,9 @@ export function transfersRepository(deps: RepositoryDeps) {
            ORDER BY t.occurred_on DESC, t.id`,
         ),
         settings.get<string[]>(dismissedMovesKey),
+        settings.get<string[]>(dismissedKey),
       ]);
+      const refusedPairs = new Set(refused ?? []);
       const skipped = new Set(dismissed ?? []);
       const byAmount = new Map<number, SideRow[]>();
       for (const row of rows) {
@@ -540,7 +542,14 @@ export function transfersRepository(deps: RepositoryDeps) {
         (byAmount.get(-row.amount_cents) ?? []).some(
           (other) =>
             other.account_id !== row.account_id &&
-            Math.abs(daysBetween(other.occurred_on, row.occurred_on)) <= transferWindowDays,
+            Math.abs(daysBetween(other.occurred_on, row.occurred_on)) <= transferWindowDays &&
+            !refusedPairs.has(
+              transferPairKey(
+                row.amount_cents < 0
+                  ? { outgoingId: row.id, incomingId: other.id }
+                  : { outgoingId: other.id, incomingId: row.id },
+              ),
+            ),
         );
       const moveOf = (row: SideRow & { was_brought: number }): KnownMove | 'own' | null => {
         const move = knownMove(row.description);

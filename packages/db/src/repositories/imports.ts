@@ -329,6 +329,7 @@ type RowRow = {
   transaction_id: string | null;
   suggested_move: KnownMove | null;
   suggested_own_transfer: OwnTransferDirection | null;
+  brought_transfer_account_id: string | null;
   final_transfer_account_id: string | null;
   final_excluded: number;
   planned_id: string | null;
@@ -464,18 +465,27 @@ function toImportRow(row: RowRow, planned: ReadonlyMap<string, PlannedSource>): 
   };
 }
 
-function takeOpposite<T extends DatedAmount & { accountId?: string }>(
+type FreeLine = DatedAmount & { accountId?: string; isOwn: boolean };
+
+// Someone else's line of the same value only counts when it is a day away at most.
+function takeOpposite<T extends FreeLine>(
   free: T[],
   line: DatedAmount,
   accountId: string | null = null,
 ): T | null {
-  const index = free.findIndex(
-    (row) =>
-      row.amountCents === -line.amountCents &&
-      (accountId === null || row.accountId === accountId) &&
-      Math.abs(daysBetween(row.occurredOn, line.occurredOn)) <= transferWindowDays,
-  );
-  return index < 0 ? null : (free.splice(index, 1)[0] ?? null);
+  const distance = (row: T) => Math.abs(daysBetween(row.occurredOn, line.occurredOn));
+  const [best] = free
+    .filter(
+      (row) =>
+        row.amountCents === -line.amountCents &&
+        (accountId === null || row.accountId === accountId) &&
+        distance(row) <= (row.isOwn ? transferWindowDays : 1),
+    )
+    .sort((a, b) => Number(b.isOwn) - Number(a.isOwn) || distance(a) - distance(b));
+  if (best) {
+    free.splice(free.indexOf(best), 1);
+  }
+  return best ?? null;
 }
 
 type PlannedSource = {
@@ -553,6 +563,28 @@ const sharedRowColumns = `planned_id, planned_accepted, final_category_id, final
   final_tag_ids_json, final_splits_json, final_excluded, final_transfer_account_id,
   brought_by_batch_id, brought_transfer_account_id`;
 
+// planned_accepted: the entry went back to its account when the statement moved to another.
+const setAside = 2;
+
+type StoredLine = {
+  id: string;
+  account_id: string;
+  category_id: string | null;
+  occurred_on: string;
+  amount_cents: number;
+  description: string;
+  raw_description: string | null;
+  merchant_key: string | null;
+  notes: string | null;
+  source: string;
+  import_batch_id: string | null;
+  external_id: string | null;
+  dedupe_hash: string | null;
+  transfer_pair_id: string | null;
+  recurrence_id: string | null;
+  excluded: number;
+};
+
 type LiveRow = { id: string; source: string; transfer_pair_id: string | null };
 
 export function importsRepository(deps: RepositoryDeps) {
@@ -562,23 +594,27 @@ export function importsRepository(deps: RepositoryDeps) {
   const settings = settingsRepository(deps);
   const balanceChecks = balanceChecksRepository(deps);
 
-  async function ruleHitStatements(rows: readonly RowRow[], direction: 1 | -1) {
-    const accepted = countBy(
-      rows
-        .filter(
-          (row) => row.suggested_rule_id && row.final_category_id === row.suggested_category_id,
-        )
-        .map((row) => row.suggested_rule_id ?? ''),
-    );
+  async function ruleHitStatements(gained: readonly RowRow[], lost: readonly RowRow[]) {
+    const acceptedIn = (rows: readonly RowRow[]) =>
+      countBy(
+        rows
+          .filter(
+            (row) => row.suggested_rule_id && row.final_category_id === row.suggested_category_id,
+          )
+          .map((row) => row.suggested_rule_id ?? ''),
+      );
+    const plus = acceptedIn(gained);
+    const minus = acceptedIn(lost);
     const ruleList = await rules.list();
     const statements: Statement[] = [];
-    for (const [ruleId, hits] of accepted) {
+    for (const ruleId of new Set([...plus.keys(), ...minus.keys()])) {
       const rule = ruleList.find((candidate) => candidate.id === ruleId);
-      if (rule) {
-        const changes =
-          direction === 1
-            ? { hits: rule.hits + hits, last_hit_at: context.now() }
-            : { hits: Math.max(0, rule.hits - hits) };
+      const change = (plus.get(ruleId) ?? 0) - (minus.get(ruleId) ?? 0);
+      if (rule && change !== 0) {
+        const changes = {
+          hits: Math.max(0, rule.hits + change),
+          ...(change > 0 ? { last_hit_at: context.now() } : {}),
+        };
         statements.push(...updateRow('category_rules', ruleId, changes, context));
       }
     }
@@ -591,7 +627,7 @@ export function importsRepository(deps: RepositoryDeps) {
     batchId: string;
     accountId: string;
     period: DateRange | null;
-    lines: readonly DatedAmount[];
+    lines: readonly FreeLine[];
     standIns: readonly (DatedAmount & { id: string; accountId: string })[];
     accounts: readonly OwnAccount[];
   }): Promise<Statement[]> {
@@ -603,7 +639,7 @@ export function importsRepository(deps: RepositoryDeps) {
        ORDER BY r.batch_id, r.line`,
       [confirmed.batchId],
     );
-    const isOtherSide = (row: RowRow & { account_id: string }, free: DatedAmount[]) =>
+    const isOtherSide = (row: RowRow & { account_id: string }, free: FreeLine[]) =>
       row.final_transfer_account_id !== null &&
       row.account_id !== confirmed.accountId &&
       existingTarget(confirmed.accounts, row.final_transfer_account_id, row.account_id) ===
@@ -658,8 +694,14 @@ export function importsRepository(deps: RepositoryDeps) {
       occurred_on: string;
       amount_cents: number;
       import_batch_id: string | null;
+      is_own: number;
     }>(
-      `SELECT account_id, occurred_on, amount_cents, import_batch_id FROM transactions
+      `SELECT account_id, occurred_on, amount_cents, import_batch_id,
+              EXISTS (SELECT 1 FROM import_rows r
+                      WHERE r.transaction_id = transactions.id
+                        AND (r.suggested_own_transfer IS NOT NULL OR r.suggested_move IS NOT NULL))
+                AS is_own
+       FROM transactions
        WHERE deleted_at IS NULL AND transfer_pair_id IS NULL AND account_id <> ?`,
       [besides],
     );
@@ -668,7 +710,272 @@ export function importsRepository(deps: RepositoryDeps) {
       amountCents: row.amount_cents,
       accountId: row.account_id,
       batchId: row.import_batch_id,
+      isOwn: !!row.is_own,
     }));
+  }
+
+  async function copyLine(
+    line: StoredLine,
+    row: RowRow,
+    place: { accountId: string; hash: string | null },
+  ): Promise<{ id: string; statements: Statement[] }> {
+    const id = context.newId();
+    const details = [
+      ['transaction_splits', 'transaction_id', ['category_id', 'amount_cents']],
+      ['transaction_tags', 'transaction_id', ['tag_id']],
+      ['custom_field_values', 'entity_id', ['field_id', 'value']],
+    ] as const;
+    const statements = insertRow(
+      'transactions',
+      {
+        id,
+        account_id: place.accountId,
+        category_id: line.category_id,
+        excluded: line.excluded,
+        occurred_on: row.occurred_on,
+        amount_cents: row.amount_cents,
+        description: line.description,
+        raw_description: row.raw_description,
+        merchant_key: row.merchant_key || null,
+        notes: line.notes,
+        source: 'import',
+        import_batch_id: row.batch_id,
+        external_id: row.external_id,
+        dedupe_hash: place.hash,
+        recurrence_id: line.recurrence_id,
+      },
+      context,
+    );
+    for (const [table, owner, columns] of details) {
+      const items = await driver.select(
+        `SELECT ${columns.join(', ')} FROM ${table} WHERE ${owner} = ? AND deleted_at IS NULL`,
+        [line.id],
+      );
+      statements.push(
+        ...items.flatMap((item) =>
+          insertRow(table, { ...item, id: context.newId(), [owner]: id }, context),
+        ),
+      );
+    }
+    // The copy has no other side yet, so its transfer waits to be asked about.
+    statements.push({
+      sql: `UPDATE import_rows SET status = 'new', duplicate_of = NULL, transaction_id = ?,
+              brought_by_batch_id = CASE WHEN final_transfer_account_id IS NULL
+                THEN brought_by_batch_id ELSE batch_id END,
+              brought_transfer_account_id =
+                COALESCE(final_transfer_account_id, brought_transfer_account_id),
+              final_transfer_account_id = NULL
+            WHERE id = ?`,
+      params: [id, row.id],
+    });
+    return { id, statements };
+  }
+
+  // Each statement keeps its lines in its own account, even the ones two of them share.
+  async function moveLines(
+    batchId: string,
+    from: string,
+    to: string,
+    moving: readonly StoredLine[],
+  ): Promise<{ statements: Statement[]; gained: RowRow[]; lost: RowRow[] }> {
+    const statements: Statement[] = [];
+    const gained: RowRow[] = [];
+    const lost: RowRow[] = [];
+    const ownRows = await rowsOf(batchId);
+    const rowByLine = new Map(ownRows.map((row) => [row.transaction_id, row]));
+    const shared = await driver.select<StoredLine>(
+      `SELECT DISTINCT t.* FROM import_rows r
+       JOIN transactions t ON t.id = r.duplicate_of AND t.deleted_at IS NULL
+       WHERE r.batch_id = ? AND r.status = 'duplicate' AND r.transaction_id IS NULL
+         AND t.account_id = ?`,
+      [batchId, from],
+    );
+    const sharedById = new Map(shared.map((line) => [line.id, line]));
+    const borrowed = ownRows.flatMap((row) => {
+      const line = row.status === 'duplicate' ? sharedById.get(row.duplicate_of ?? '') : undefined;
+      return line && !row.transaction_id ? [{ line, row }] : [];
+    });
+    const claims = await driver.select<RowRow & { is_confirmed: number }>(
+      `SELECT r.*, b.status = 'committed' AS is_confirmed FROM import_rows r
+       JOIN import_batches b ON b.id = r.batch_id AND b.status IN ('committed', 'staged')
+       JOIN transactions t ON t.id = r.duplicate_of AND t.deleted_at IS NULL
+       WHERE t.import_batch_id = ? AND t.account_id = ? AND r.batch_id <> ?
+         AND r.status = 'duplicate' AND r.transaction_id IS NULL
+         AND COALESCE(r.final_account_id, b.account_id) = ?
+       ORDER BY is_confirmed DESC, b.committed_at, r.line`,
+      [batchId, from, batchId, from],
+    );
+    const plannedIds = ownRows.flatMap((row) => (row.planned_id ? [row.planned_id] : []));
+    const planned = new Map(
+      (
+        await driver.select<{ id: string; account_id: string; deleted_at: string | null }>(
+          `SELECT id, account_id, deleted_at FROM transactions
+           WHERE id IN (${plannedIds.map(() => '?').join(', ') || "''"})`,
+          plannedIds,
+        )
+      ).map((entry) => [entry.id, entry]),
+    );
+    const claimsOf = groupBy(claims, (row) => row.duplicate_of ?? '');
+    const there = await driver.select<StoredLine>(
+      'SELECT * FROM transactions WHERE account_id = ? AND deleted_at IS NULL',
+      [to],
+    );
+    const byExternalId = groupBy(there, (row) => row.external_id ?? '');
+    const byHash = new Map(there.map((row) => [row.dedupe_hash, row]));
+    const items = [
+      ...moving.map((line) => ({ line, row: rowByLine.get(line.id), isBorrowed: false })),
+      ...borrowed.map((item) => ({ ...item, isBorrowed: true })),
+    ];
+    const hashes = dedupeHashes(
+      items.map(({ line, row }) => ({
+        accountId: to,
+        occurredOn: row?.occurred_on ?? line.occurred_on,
+        amountCents: row?.amount_cents ?? line.amount_cents,
+        merchantKey: dedupeKey(
+          row?.raw_description ?? line.raw_description ?? line.merchant_key ?? '',
+        ),
+      })),
+    );
+    for (const [index, { line, row, isBorrowed }] of items.entries()) {
+      const hash = hashes[index] ?? null;
+      if (row) {
+        statements.push({
+          sql: 'UPDATE import_rows SET dedupe_hash = ? WHERE id = ?',
+          params: [hash, row.id],
+        });
+      }
+      const saved = row?.external_id
+        ? byExternalId
+            .get(row.external_id)
+            ?.find((other) => isSameLine(other, row.amount_cents, row.raw_description))
+        : byHash.get(hash);
+      const entry = planned.get(row?.planned_id ?? '');
+      if (
+        row?.planned_accepted === setAside &&
+        entry?.account_id === to &&
+        !entry.deleted_at &&
+        !saved
+      ) {
+        statements.push(...softDeleteRow('transactions', entry.id, context), {
+          sql: 'UPDATE import_rows SET planned_accepted = 1 WHERE id = ?',
+          params: [row.id],
+        });
+      }
+      if (isBorrowed && row) {
+        statements.push({
+          sql: `UPDATE import_rows SET planned_accepted = ${setAside}
+                WHERE id = ? AND planned_accepted = 1 AND ? <> ?`,
+          params: [row.id, entry?.account_id ?? to, to],
+        });
+        statements.push({
+          sql: `UPDATE import_rows SET planned_accepted = ${setAside}, planned_id = (
+                  SELECT planned_id FROM import_rows WHERE transaction_id = ?)
+                WHERE id = ? AND planned_id IS NULL AND EXISTS (
+                  SELECT 1 FROM import_rows WHERE transaction_id = ? AND planned_accepted = 1)`,
+          params: [line.id, row.id, line.id],
+        });
+        if (saved) {
+          statements.push({
+            sql: 'UPDATE import_rows SET duplicate_of = ? WHERE id = ?',
+            params: [saved.id, row.id],
+          });
+        } else {
+          statements.push(...(await copyLine(line, row, { accountId: to, hash })).statements);
+          gained.push(row);
+        }
+        continue;
+      }
+      const waiting = claimsOf.get(line.id) ?? [];
+      const [heir] = waiting;
+      if (heir?.is_confirmed) {
+        const copy = await copyLine(line, heir, { accountId: from, hash: heir.dedupe_hash });
+        gained.push(heir);
+        if (row?.planned_id && entry?.account_id === from) {
+          statements.push(
+            {
+              sql: 'UPDATE import_rows SET planned_id = ?, planned_accepted = ? WHERE id = ?',
+              params: [row.planned_id, row.planned_accepted, heir.id],
+            },
+            {
+              sql: `UPDATE import_rows SET planned_accepted = ${setAside}
+                    WHERE id = ? AND planned_accepted = 1`,
+              params: [row.id],
+            },
+          );
+        }
+        statements.push(...copy.statements, {
+          sql: `UPDATE import_rows SET duplicate_of = ?
+                WHERE duplicate_of = ? AND batch_id <> ? AND status = 'duplicate'`,
+          params: [copy.id, line.id, batchId],
+        });
+      } else {
+        statements.push(
+          ...waiting.flatMap((claim) => [
+            {
+              sql: `UPDATE import_rows SET (${sharedRowColumns}) = (
+                      SELECT ${sharedRowColumns} FROM import_rows WHERE id = ?)
+                    WHERE id = ? AND ? IS NOT NULL`,
+              params: [row?.id ?? null, claim.id, row?.id ?? null],
+            },
+            {
+              sql: `UPDATE import_rows SET status = 'new', duplicate_of = NULL WHERE id = ?`,
+              params: [claim.id],
+            },
+          ]),
+        );
+      }
+      const [partner] = line.transfer_pair_id
+        ? await driver.select<{ id: string; account_id: string; import_batch_id: string | null }>(
+            `SELECT id, account_id, import_batch_id FROM transactions
+             WHERE transfer_pair_id = ? AND id <> ? AND deleted_at IS NULL`,
+            [line.transfer_pair_id, line.id],
+          )
+        : [];
+      if (entry?.account_id === from && row?.planned_accepted === 1 && !heir?.is_confirmed) {
+        statements.push(...restoreRow('transactions', entry.id, context), {
+          sql: `UPDATE import_rows SET planned_accepted = ${setAside} WHERE id = ?`,
+          params: [row.id],
+        });
+      }
+      if (!saved || !row) {
+        if (partner?.account_id === to) {
+          statements.push(...(await unpairStatements(deps, line.id)));
+        }
+        statements.push(
+          ...updateRow('transactions', line.id, { account_id: to, dedupe_hash: hash }, context),
+        );
+        continue;
+      }
+      if (partner && !saved.transfer_pair_id && partner.account_id !== to) {
+        statements.push(
+          ...updateRow(
+            'transactions',
+            saved.id,
+            { transfer_pair_id: line.transfer_pair_id, category_id: null },
+            context,
+          ),
+          ...(partner.import_batch_id === batchId
+            ? updateRow(
+                'transactions',
+                partner.id,
+                { import_batch_id: saved.import_batch_id },
+                context,
+              )
+            : []),
+        );
+      } else if (partner?.import_batch_id === batchId) {
+        statements.push(...softDeleteRow('transactions', partner.id, context));
+      } else if (partner) {
+        statements.push(...(await unpairStatements(deps, line.id)));
+      }
+      lost.push(row);
+      statements.push(...softDeleteRow('transactions', line.id, context), {
+        sql: `UPDATE import_rows SET status = 'duplicate', duplicate_of = ?, transaction_id = NULL
+              WHERE id = ?`,
+        params: [saved.id, row.id],
+      });
+    }
+    return { statements, gained, lost };
   }
 
   // Lines another confirmed statement also has: undoing this one hands them over to it.
@@ -1408,7 +1715,9 @@ export function importsRepository(deps: RepositoryDeps) {
         return id;
       };
       const planned = await plannedSources(
-        rows.flatMap((row) => (row.planned_accepted && row.planned_id ? [row.planned_id] : [])),
+        rows.flatMap((row) =>
+          row.planned_accepted === 1 && row.planned_id ? [row.planned_id] : [],
+        ),
       );
       const plannedFields = await driver.select<{
         field_id: string;
@@ -1426,7 +1735,7 @@ export function importsRepository(deps: RepositoryDeps) {
       for (const [index, row] of rows.entries()) {
         const transactionId = context.newId();
         createdIds.push(transactionId);
-        const source = row.planned_accepted ? planned.get(row.planned_id ?? '') : undefined;
+        const source = row.planned_accepted === 1 ? planned.get(row.planned_id ?? '') : undefined;
         const target = targetOf(row);
         // What the review said can be old: the other side may have arrived since.
         const arrived =
@@ -1545,7 +1854,7 @@ export function importsRepository(deps: RepositoryDeps) {
                 ),
               ),
           );
-        } else if (row.planned_accepted) {
+        } else if (row.planned_accepted === 1) {
           statements.push({
             sql: 'UPDATE import_rows SET planned_accepted = 0 WHERE id = ?',
             params: [row.id],
@@ -1553,7 +1862,9 @@ export function importsRepository(deps: RepositoryDeps) {
         }
       }
       const declinedOwn = rows.flatMap((row, index) =>
-        row.suggested_own_transfer && !row.final_transfer_account_id
+        row.suggested_own_transfer &&
+        !row.final_transfer_account_id &&
+        !row.brought_transfer_account_id
           ? [createdIds[index] ?? '']
           : [],
       );
@@ -1568,7 +1879,7 @@ export function importsRepository(deps: RepositoryDeps) {
           ...merchantMemoryStatements(delta.merchantKey, delta.categoryId, delta.count, context),
         );
       }
-      statements.push(...(await ruleHitStatements(rows, 1)));
+      statements.push(...(await ruleHitStatements(rows, [])));
       statements.push(...links.statements);
       statements.push({
         sql: `UPDATE import_batches SET status = 'committed', committed_at = ? WHERE id = ?`,
@@ -1584,7 +1895,11 @@ export function importsRepository(deps: RepositoryDeps) {
               : null,
           lines: rows
             .filter((row) => row.accountId === batch.account_id)
-            .map((row) => ({ occurredOn: row.occurred_on, amountCents: row.amount_cents })),
+            .map((row) => ({
+              occurredOn: row.occurred_on,
+              amountCents: row.amount_cents,
+              isOwn: row.suggested_own_transfer !== null || row.suggested_move !== null,
+            })),
           standIns,
           accounts,
         })),
@@ -1638,6 +1953,7 @@ export function importsRepository(deps: RepositoryDeps) {
            AND NOT EXISTS (
              SELECT 1 FROM import_rows r
              JOIN transactions t ON t.id = r.transaction_id AND t.deleted_at IS NULL
+               AND t.account_id = p.account_id
              WHERE r.planned_id = p.id AND r.batch_id <> own.batch_id AND ${standsFor('r')})`,
         [batchId, ...handed.keptIds],
       );
@@ -1681,7 +1997,7 @@ export function importsRepository(deps: RepositoryDeps) {
           ...merchantMemoryStatements(delta.merchantKey, delta.categoryId, delta.count, context),
         );
       }
-      statements.push(...(await ruleHitStatements(undone, -1)));
+      statements.push(...(await ruleHitStatements([], undone)));
       statements.push(...(await leaveTotal(batchId)));
       statements.push(
         {
@@ -1730,64 +2046,29 @@ export function importsRepository(deps: RepositoryDeps) {
       if (from === accountId) {
         return from;
       }
-      const moving = await driver.select<{
-        id: string;
-        occurred_on: string;
-        amount_cents: number;
-        raw_description: string | null;
-        merchant_key: string | null;
-        transfer_pair_id: string | null;
-      }>(
-        `SELECT id, occurred_on, amount_cents, raw_description, merchant_key, transfer_pair_id
-         FROM transactions
+      const moving = await driver.select<StoredLine>(
+        `SELECT * FROM transactions
          WHERE import_batch_id = ? AND account_id = ? AND deleted_at IS NULL
          ORDER BY occurred_on, id`,
         [batchId, from],
       );
-      const hashes = dedupeHashes(
-        moving.map((row) => ({
-          accountId,
-          occurredOn: row.occurred_on,
-          amountCents: row.amount_cents,
-          merchantKey: row.raw_description
-            ? dedupeKey(row.raw_description)
-            : (row.merchant_key ?? ''),
-        })),
-      );
-      const pairIds = moving.flatMap((row) => (row.transfer_pair_id ? [row.transfer_pair_id] : []));
-      const partners =
-        pairIds.length === 0
-          ? []
-          : await driver.select<{ id: string; account_id: string; transfer_pair_id: string }>(
-              `SELECT id, account_id, transfer_pair_id FROM transactions
-               WHERE deleted_at IS NULL AND transfer_pair_id IN (${pairIds.map(() => '?').join(', ')})
-                 AND id NOT IN (${moving.map(() => '?').join(', ')})`,
-              [...pairIds, ...moving.map((row) => row.id)],
-            );
-      const broken = new Set(
-        partners
-          .filter((partner) => partner.account_id === accountId)
-          .map((partner) => partner.transfer_pair_id),
-      );
-      const statements: Statement[] = moving.flatMap((row, index) =>
-        updateRow(
-          'transactions',
-          row.id,
-          {
-            account_id: accountId,
-            dedupe_hash: hashes[index] ?? null,
-            ...(row.transfer_pair_id && broken.has(row.transfer_pair_id)
-              ? { transfer_pair_id: null }
-              : {}),
-          },
-          context,
-        ),
-      );
-      for (const partner of partners.filter((item) => broken.has(item.transfer_pair_id))) {
-        statements.push(
-          ...updateRow('transactions', partner.id, { transfer_pair_id: null }, context),
-        );
+      const { statements, gained, lost } = await moveLines(batchId, from, accountId, moving);
+      for (const [rows, sign] of [
+        [gained, 1],
+        [lost, -1],
+      ] as const) {
+        for (const delta of memoryDeltas(rows).values()) {
+          statements.push(
+            ...merchantMemoryStatements(
+              delta.merchantKey,
+              delta.categoryId,
+              sign * delta.count,
+              context,
+            ),
+          );
+        }
       }
+      statements.push(...(await ruleHitStatements(gained, lost)));
       let joinsTotal = batch.joins_total;
       if (joinsTotal) {
         const [target] = await driver.select<{ include_in_total: number }>(
