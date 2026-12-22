@@ -28,7 +28,7 @@ A ideia é simples: em vez de digitar cada gasto, você importa o extrato que o 
 
 ## Funcionalidades
 
-- **Importação de extrato com revisão.** CSV da conta e do cartão Nubank, e OFX da maioria dos bancos brasileiros. Nada vira dado antes de você confirmar, e toda importação pode ser desfeita.
+- **Importação de extrato com revisão.** CSV da conta e do cartão Nubank, CSV da conta Santander, e OFX da maioria dos bancos brasileiros. Nada vira dado antes de você confirmar, e toda importação pode ser desfeita.
 - **Categorias que aprendem.** Suas regras, regras aprendidas com as suas correções e a memória de como você costuma classificar cada estabelecimento. Cada sugestão mostra por que foi feita.
 - **Caixa de entrada.** Tudo o que ainda espera por você num lugar só: sem categoria, recorrências novas, regras sugeridas.
 - **Recorrências e fechamento do mês.** Pagamentos recorrentes são detectados sozinhos, e cada mês ganha uma retrospectiva de para onde foi o dinheiro.
