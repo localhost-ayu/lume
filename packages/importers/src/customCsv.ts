@@ -22,6 +22,7 @@ export type CustomCsvFormat = {
   roles: ColumnRole[];
   accountKind: StatementParser['accountKind'];
   institution?: string;
+  replaces?: string;
 };
 
 export type CsvColumn = { name: string; sample: string; guess: ColumnRole };
