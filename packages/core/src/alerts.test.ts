@@ -11,6 +11,7 @@ function sample(
   return {
     id: String(nextId++),
     accountId: 'a',
+    isCard: true,
     merchantKey: 'loja',
     description: 'Loja',
     rawDescription: 'Loja',
@@ -88,6 +89,13 @@ describe('unusual purchases', () => {
     const first = { ...parts[0]!, occurredOn: '2026-10-30' };
     const found = spendingAlerts([...before, first, ...parts.slice(1)], [], today);
     expect(found.map((alert) => alert.transactionId)).toEqual([first.id]);
+  });
+
+  it('reads a bare 5/12 as a date outside cards', () => {
+    const dated = (isCard: boolean) =>
+      kinds([...usual, sample('2026-12-05', -9000, { rawDescription: 'Loja 05/12', isCard })]);
+    expect(dated(false)).toEqual(['unusual']);
+    expect(dated(true)).toEqual([]);
   });
 
   it('stays quiet within the usual range, under the floor or without history', () => {

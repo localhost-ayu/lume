@@ -7,6 +7,7 @@ import { median } from './recurrence';
 export type AlertSample = {
   id: string;
   accountId: string;
+  isCard: boolean;
   merchantKey: string;
   description: string;
   rawDescription: string;
@@ -57,7 +58,7 @@ function alertOf(
 }
 
 function isLaterInstallment(sample: AlertSample): boolean {
-  return (installmentOf(sample.rawDescription, true)?.current ?? 1) > 1;
+  return (installmentOf(sample.rawDescription, sample.isCard)?.current ?? 1) > 1;
 }
 
 function repeatedCharges(samples: readonly AlertSample[], since: IsoDate): SpendingAlert[] {

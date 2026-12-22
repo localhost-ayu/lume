@@ -47,6 +47,17 @@ describe('alerts', () => {
     expect(await store.alerts.list('2026-12-03')).toHaveLength(1);
   });
 
+  it('reads installments without a label only on cards', async () => {
+    const later = 'Livraria Exemplo 05/12';
+    await spend('2026-12-01', -4000, later);
+    await spend('2026-12-01', -4000, later);
+    expect(await store.alerts.list('2026-12-03')).toEqual([]);
+    accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+    await spend('2026-12-01', -4000, later);
+    await spend('2026-12-01', -4000, later);
+    expect(await store.alerts.list('2026-12-03')).toHaveLength(1);
+  });
+
   it('ignores card bill payments', async () => {
     await spend('2026-12-01', -40000, 'Pagamento de fatura');
     await spend('2026-12-01', -40000, 'Pagamento de fatura');

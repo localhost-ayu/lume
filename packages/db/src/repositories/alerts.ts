@@ -25,6 +25,7 @@ export function alertsRepository(deps: RepositoryDeps) {
         driver.select<{
           id: string;
           account_id: string;
+          account_kind: string | null;
           merchant_key: string;
           description: string;
           raw_description: string | null;
@@ -32,11 +33,12 @@ export function alertsRepository(deps: RepositoryDeps) {
           amount_cents: number;
           recurrence_id: string | null;
         }>(
-          `SELECT id, account_id, merchant_key, description, raw_description, occurred_on,
-                  amount_cents, recurrence_id
-           FROM transactions
-           WHERE deleted_at IS NULL AND excluded = 0 AND transfer_pair_id IS NULL
-             AND merchant_key IS NOT NULL AND merchant_key <> '' AND occurred_on >= ?`,
+          `SELECT t.id, t.account_id, a.kind AS account_kind, t.merchant_key, t.description,
+                  t.raw_description, t.occurred_on, t.amount_cents, t.recurrence_id
+           FROM transactions t
+           LEFT JOIN accounts a ON a.id = t.account_id
+           WHERE t.deleted_at IS NULL AND t.excluded = 0 AND t.transfer_pair_id IS NULL
+             AND t.merchant_key IS NOT NULL AND t.merchant_key <> '' AND t.occurred_on >= ?`,
           [addDays(today, -historyDays)],
         ),
         driver.select<{ id: string; account_id: string; merchant_key: string }>(
@@ -51,6 +53,7 @@ export function alertsRepository(deps: RepositoryDeps) {
           .map((row) => ({
             id: row.id,
             accountId: row.account_id,
+            isCard: row.account_kind === 'credit_card',
             merchantKey: row.merchant_key,
             description: row.description,
             rawDescription: row.raw_description ?? row.description,
