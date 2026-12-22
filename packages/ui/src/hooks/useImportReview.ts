@@ -210,6 +210,11 @@ export function useImportReview(batchId: string) {
     [store],
   );
 
+  const setPlanned = useCallback(
+    (id: string, accepted: boolean) => store.imports.setPlanned(id, accepted),
+    [store],
+  );
+
   const setExcluded = useCallback(
     async (ids: readonly string[], excluded: boolean) => {
       await store.imports.updateRows(ids, { excluded });
@@ -222,6 +227,7 @@ export function useImportReview(batchId: string) {
       savings: t('account.savingsName'),
       creditCard: t('account.kind.credit_card'),
       otherOwn: t('account.otherOwnName'),
+      checking: t('account.kind.checking'),
     });
     const toPair = transferMatches.filter((match) => transferChoices.get(match.rowId) === 'pair');
     if (toPair.length > 0) {
@@ -291,6 +297,7 @@ export function useImportReview(batchId: string) {
     removeTag,
     toggleIncluded,
     setTransfer,
+    setPlanned,
     setExcluded,
     commit,
     discard,

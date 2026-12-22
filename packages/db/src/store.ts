@@ -1,6 +1,7 @@
 import type { BackupReason } from '@lume/core';
 import type { SqlDriver, Statement } from './driver';
 import { accountsRepository } from './repositories/accounts';
+import { alertsRepository } from './repositories/alerts';
 import { balanceChecksRepository } from './repositories/balanceChecks';
 import { categoriesRepository } from './repositories/categories';
 import { customFieldsRepository } from './repositories/customFields';
@@ -74,6 +75,7 @@ export function createStore(driver: SqlDriver, context: WriteContext, options: S
       };
     },
     accounts: accountsRepository(deps),
+    alerts: alertsRepository(deps),
     balanceChecks: balanceChecksRepository(deps),
     categories: categoriesRepository(deps),
     transactions: transactionsRepository(deps),

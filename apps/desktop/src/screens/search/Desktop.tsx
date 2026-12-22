@@ -377,7 +377,19 @@ function ResultRow({
         <span className="search-row-text">
           <span>{row.description || t('transactions.noDescription')}</span>
           <span className="muted">
-            {[row.categoryName || t('home.reason.none'), row.accountName].join(' · ')}
+            {[
+              row.categoryName || t('home.reason.none'),
+              row.accountName,
+              ...(row.amountCents === row.transaction.amountCents
+                ? []
+                : [
+                    t('search.partOf', {
+                      amount: formatMoney(Math.abs(row.transaction.amountCents), {
+                        locale: settings.locale,
+                      }),
+                    }),
+                  ]),
+            ].join(' · ')}
           </span>
         </span>
       </button>

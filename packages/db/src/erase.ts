@@ -34,6 +34,7 @@ const transactionSettings = [
   'transfers.dismissedPairs',
   'transfers.dismissedMoves',
   'transfers.dismissedBills',
+  'alerts.dismissed',
 ];
 
 async function liveIds(driver: SqlDriver, table: SyncedEntity): Promise<string[]> {

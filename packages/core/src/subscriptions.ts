@@ -85,6 +85,29 @@ export function findSubscription(
   );
 }
 
+const chargesPerYear: Record<Cadence, number> = { weekly: 52, monthly: 12, yearly: 1 };
+
+export type RadarItem<T> = { name: string; yearlyCents: number; recurrences: T[] };
+
+export function subscriptionRadar<
+  T extends { merchantKey: string; cadence: Cadence; expectedAmountCents: number },
+>(recurrences: readonly T[], list: readonly KnownSubscription[] = knownSubscriptions) {
+  const byName = new Map<string, RadarItem<T>>();
+  for (const recurrence of recurrences) {
+    const name = findSubscription(recurrence.merchantKey, list)?.name;
+    if (!name || recurrence.expectedAmountCents >= 0) {
+      continue;
+    }
+    const item = byName.get(name) ?? { name, yearlyCents: 0, recurrences: [] };
+    item.yearlyCents -= recurrence.expectedAmountCents * chargesPerYear[recurrence.cadence];
+    item.recurrences.push(recurrence);
+    byName.set(name, item);
+  }
+  const items = [...byName.values()].sort((a, b) => b.yearlyCents - a.yearlyCents);
+  const yearlyCents = items.reduce((sum, item) => sum + item.yearlyCents, 0);
+  return { items, yearlyCents, monthlyCents: Math.round(yearlyCents / 12) };
+}
+
 export function detectSubscriptions(
   samples: readonly RecurrenceSample[],
   knownKeys: ReadonlySet<string> = new Set(),

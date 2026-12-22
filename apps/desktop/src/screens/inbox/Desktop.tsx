@@ -19,6 +19,7 @@ type Props = {
   onCloseMonth: (range: DateRange) => void;
   onBalances: (accountIds: string[]) => void;
   onHome: () => void;
+  onOpenTransaction: (id: string) => void;
 };
 
 const pipLimit = 14;
@@ -31,7 +32,14 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
-export function InboxDesktop({ onReview, onImport, onCloseMonth, onBalances, onHome }: Props) {
+export function InboxDesktop({
+  onReview,
+  onImport,
+  onCloseMonth,
+  onBalances,
+  onHome,
+  onOpenTransaction,
+}: Props) {
   const { t, settings } = useSettings();
   const toast = useToast();
   const locale = settings.locale;
@@ -42,6 +50,7 @@ export function InboxDesktop({ onReview, onImport, onCloseMonth, onBalances, onH
     onCloseMonth,
     onImport,
     onBalances,
+    onOpenTransaction,
   });
   const entries = queue.entries;
   const slow = useDelayedFlag(queue.loading);

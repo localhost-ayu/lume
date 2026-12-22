@@ -33,6 +33,13 @@ describe('pickAccount', () => {
     expect(pickAccount(accounts, 'checking', 'savings')).toBe('savings');
   });
 
+  it('asks for a new account when only a card, a stand-in or another bank exists', () => {
+    const card = { ...account('card', 'credit_card'), institution: 'Nubank' };
+    const standIn = { ...account('mine', 'checking'), includeInTotal: false };
+    const other = { ...account('other', 'checking'), institution: 'Santander' };
+    expect(pickAccount([card, standIn, other], 'checking', undefined, 'Nubank')).toBeNull();
+  });
+
   it('falls back to the first active account of the parser kind', () => {
     expect(pickAccount(accounts, 'checking', undefined)).toBe('checking');
   });

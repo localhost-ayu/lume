@@ -1,6 +1,14 @@
 import { useInboxCount, useSettings } from '@lume/ui';
 import { Avatar } from '../screens/Avatar';
-import { ChartColumnStacked, Inbox, LayoutDashboard, List, Repeat, Settings } from 'lucide-react';
+import {
+  ChartColumnStacked,
+  Inbox,
+  LayoutDashboard,
+  List,
+  Repeat,
+  Settings,
+  Target,
+} from 'lucide-react';
 import { LumeMark } from './LumeMark';
 import { useWindowIcon } from './useWindowIcon';
 import type { Screen } from './screen';
@@ -9,6 +17,7 @@ const items = [
   { screen: 'home', icon: LayoutDashboard, label: 'nav.home' },
   { screen: 'transactions', icon: List, label: 'nav.transactions' },
   { screen: 'recurrences', icon: Repeat, label: 'nav.recurrences' },
+  { screen: 'plan', icon: Target, label: 'nav.plan' },
   { screen: 'reports', icon: ChartColumnStacked, label: 'nav.reports' },
   { screen: 'inbox', icon: Inbox, label: 'nav.inbox' },
 ] as const;

@@ -1,3 +1,4 @@
+import { transferWindowDays } from './transfers';
 import type { Cents } from './money';
 import { daysBetween, type IsoDate } from './dates';
 
@@ -43,27 +44,29 @@ export type DatedAmount = {
 };
 
 export function matchManualDuplicates(
-  lines: readonly DatedAmount[],
-  manual: readonly (DatedAmount & { id: string })[],
-  toleranceDays = 1,
+  lines: readonly (DatedAmount & { isTransfer?: boolean })[],
+  manual: readonly (DatedAmount & { id: string; isStandIn?: boolean })[],
 ): (string | null)[] {
-  const used = new Set<string>();
-  return lines.map((line) => {
-    let best: { id: string; distance: number } | null = null;
-    for (const candidate of manual) {
-      if (used.has(candidate.id) || candidate.amountCents !== line.amountCents) {
-        continue;
-      }
+  const options = lines.flatMap((line, index) =>
+    manual.flatMap((candidate) => {
       const distance = Math.abs(daysBetween(candidate.occurredOn, line.occurredOn));
-      if (distance <= toleranceDays && (!best || distance < best.distance)) {
-        best = { id: candidate.id, distance };
-      }
+      const isNamed = !!candidate.isStandIn && !!line.isTransfer;
+      return candidate.amountCents === line.amountCents &&
+        distance <= (isNamed ? transferWindowDays : 1)
+        ? [{ index, id: candidate.id, distance, isNamed }]
+        : [];
+    }),
+  );
+  options.sort((a, b) => Number(b.isNamed) - Number(a.isNamed) || a.distance - b.distance);
+  const matches: (string | null)[] = lines.map(() => null);
+  const used = new Set<string>();
+  for (const { index, id } of options) {
+    if (!matches[index] && !used.has(id)) {
+      matches[index] = id;
+      used.add(id);
     }
-    if (best) {
-      used.add(best.id);
-    }
-    return best?.id ?? null;
-  });
+  }
+  return matches;
 }
 
 export type LineFingerprint = {

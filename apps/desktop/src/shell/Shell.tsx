@@ -17,6 +17,7 @@ import {
   Dashboard,
   Inbox,
   MonthClose,
+  Plan,
   Profile,
   Recurrences,
   Reports,
@@ -237,6 +238,7 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
             onCloseMonth={openMonthClose}
             onBalances={setBalanceIds}
             onHome={() => setScreen('home')}
+            onOpenTransaction={openDetail}
           />
         )}
         {screen === 'close' && closeRange && (
@@ -258,6 +260,7 @@ export function Shell({ firstReview = null }: { firstReview?: string | null }) {
           />
         )}
         {screen === 'recurrences' && <Recurrences onBack={() => setScreen('home')} />}
+        {screen === 'plan' && <Plan onBack={() => setScreen('home')} />}
         {screen === 'profile' && (
           <Profile onBack={() => setScreen('home')} onOpenSettings={() => setScreen('settings')} />
         )}

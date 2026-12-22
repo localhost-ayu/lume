@@ -3,6 +3,7 @@ export { DashboardDesktop as Dashboard } from './dashboard/Desktop';
 export { MonthCloseDesktop as MonthClose } from './close/Desktop';
 export { InboxDesktop as Inbox } from './inbox/Desktop';
 export { OnboardingDesktop as Onboarding } from './onboarding/Desktop';
+export { PlanDesktop as Plan } from './plan/Desktop';
 export { ProfileDesktop as Profile } from './profile/Desktop';
 export { RecurrencesDesktop as Recurrences } from './recurrences/Desktop';
 export { ReportsDesktop as Reports } from './reports/Desktop';

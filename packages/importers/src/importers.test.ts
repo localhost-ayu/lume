@@ -11,6 +11,7 @@ import {
   parseCsv,
   parseStatementAmount,
   repairBrokenText,
+  santanderAccountCsv,
   parseStatementDate,
   toFileInput,
 } from './index';
@@ -263,5 +264,37 @@ describe('hashFile', () => {
     expect(await hashFile(new TextEncoder().encode('abc'))).toBe(
       'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
     );
+  });
+});
+
+describe('santanderAccountCsv', () => {
+  const input = fixture('santander-account.csv');
+
+  it('is recognized by the lines above the table', () => {
+    expect(detectParser(input)?.id).toBe('santander-account-csv');
+    const bare = input.text.slice(input.text.indexOf('Data;'));
+    expect(detectParser(toFileInput('x.csv', new TextEncoder().encode(bare)))).toBeNull();
+  });
+
+  it('reads two-line descriptions, the printed period and the balances', () => {
+    const { transactions, issues, statement } = santanderAccountCsv.parse(input);
+    expect(issues).toEqual([]);
+    expect(
+      transactions.map((row) => [row.occurredOn, row.amountCents, row.rawDescription]),
+    ).toEqual([
+      ['2026-11-28', -30000, 'Pagamento cartao credito bce 28/11 06:50 cartao visa'],
+      ['2026-11-20', -5000, 'Debito visa electron brasil 19/11 padaria exemplo'],
+      ['2026-11-05', 100000, 'Pix recebido Fulana de tal'],
+    ]);
+    expect(statement).toEqual({
+      period: { start: '2026-11-01', end: '2026-12-01' },
+      balance: { cents: 115000, on: '2026-11-28' },
+      openingCents: 50000,
+    });
+  });
+
+  it('gives way to a format the person taught for the same file', () => {
+    const taught = { ...santanderAccountCsv, id: 'custom:1' };
+    expect(detectParser(input, [], [taught])?.id).toBe('custom:1');
   });
 });

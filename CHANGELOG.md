@@ -2,6 +2,34 @@
 
 All notable changes to Lume are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-22
+
+Lume shows what is still to come, not only what already happened.
+
+### Added
+
+- Planejamento: an amount for each category of the month, suggested from your last 3 months, next to what was spent and what is still to come.
+- Home shows "livre até" the next payday: what is available, minus the card bills due and the recurring bills still expected. Open it to see the math and how much that gives per day.
+- Cards show the closed and the open bill, the limit, and the installments already committed on the next bills. An installment purchase says which one it is and how much is left.
+- "Vale conferir" in the inbox points out a repeated charge, a recurring bill that got more expensive and a purchase far above the usual. Each alert says why and can be dismissed.
+- Assinaturas adds up your subscriptions by month and by year, and shows the ones that appear twice.
+- The command palette answers questions like "Quanto gastei este mês?".
+- Santander account CSV. Before the review, Lume says which bank and account the file looks like, and you confirm or correct it.
+- When an entry typed by hand arrives in a statement, Lume uses it as the same purchase, or asks when it is not sure.
+- Transfers show where the money left and where it went. When the other account does not exist yet, the review suggests creating it.
+
+### Changed
+
+- "livre até" replaces "livre depois da fatura".
+
+### Fixed
+
+- Statements can be confirmed, undone and moved to another account in any order without losing or doubling lines, transfers, fees or your corrections.
+- The other side Lume makes for a bill payment or a transfer goes away when its statement is undone or its line moves to that account. The ones made from the inbox in earlier versions are not cleaned up.
+- An IOF charge that shares an id with its purchase is imported.
+- Salaries with extra payments and bills that vary are recognized as recurring.
+- A bank transfer is named after who was paid, not after the bank.
+
 ## [0.6.8] - 2026-12-13
 
 Linking a card bill payment never takes a regular expense.

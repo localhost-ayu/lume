@@ -21,6 +21,7 @@ export const inboxGroups = [
   'recurrences',
   'transfers',
   'suggestions',
+  'alerts',
 ] as const;
 
 export type InboxGroupId = (typeof inboxGroups)[number];
@@ -52,6 +53,7 @@ type Options = {
   onCloseMonth: (range: DateRange) => void;
   onImport: () => void;
   onBalances: (accountIds: string[]) => void;
+  onOpenTransaction: (id: string) => void;
 };
 
 const chipCategories = 2;
@@ -71,6 +73,7 @@ export function useInboxQueue({
   onCloseMonth,
   onImport,
   onBalances,
+  onOpenTransaction,
 }: Options) {
   const { t, settings } = useSettings();
   const store = useStore();
@@ -294,6 +297,7 @@ export function useInboxQueue({
                   savings: t('account.savingsName'),
                   creditCard: t('account.kind.credit_card'),
                   otherOwn: t('account.otherOwnName'),
+                  checking: t('account.kind.checking'),
                 },
                 inbox.ownNames,
               );
@@ -307,6 +311,42 @@ export function useInboxQueue({
             run: async () => {
               await store.transfers.dismissMoves(ids);
               return null;
+            },
+          },
+        ],
+      });
+    }
+
+    for (const same of inbox.samePurchases) {
+      list.push({
+        id: `same:${same.rowId}`,
+        group: 'suggestions',
+        title: same.description,
+        amountCents: same.amountCents,
+        sub: t('inbox.samePurchase', {
+          account: accountName(same.accountId),
+          date: formatDate(same.occurredOn),
+          description: same.planned.description,
+          amount: formatMoney(Math.abs(same.planned.amountCents), { locale: settings.locale }),
+          plannedDate: formatDate(same.planned.occurredOn),
+        }),
+        actions: [
+          {
+            label: t('inbox.samePurchase.join'),
+            tone: 'primary',
+            done: t('inbox.samePurchase.joined'),
+            run: async () => {
+              const joined = await store.imports.joinPurchase(same.rowId);
+              return joined ? () => store.imports.undoJoinPurchase(joined) : null;
+            },
+          },
+          {
+            label: t('inbox.samePurchase.apart'),
+            tone: 'ghost',
+            done: t('inbox.done.dismissed'),
+            run: async () => {
+              await store.imports.keepPurchasesApart(same.rowId);
+              return () => store.imports.keepPurchasesApart(same.rowId, false);
             },
           },
         ],
@@ -527,6 +567,37 @@ export function useInboxQueue({
       });
     }
 
+    for (const alert of inbox.alerts) {
+      list.push({
+        id: `alert:${alert.id}`,
+        group: 'alerts',
+        title: t(`inbox.alert.${alert.kind}`, { name: alert.description, count: alert.count }),
+        amountCents: alert.amountCents,
+        sub: t(`inbox.alert.${alert.kind}Meta`, {
+          date: formatDate(alert.occurredOn),
+          usual: money(Math.abs(alert.usualCents)),
+          amount: money(Math.abs(alert.amountCents)),
+          count: alert.count,
+        }),
+        actions: [
+          {
+            label: t('inbox.alert.open'),
+            tone: 'primary',
+            run: opened(() => onOpenTransaction(alert.transactionId)),
+          },
+          {
+            label: t('inbox.alert.fine'),
+            tone: 'ghost',
+            done: t('inbox.done.alert'),
+            run: async () => {
+              await store.alerts.dismiss(alert.id);
+              return () => store.alerts.undismiss(alert.id);
+            },
+          },
+        ],
+      });
+    }
+
     return list;
   }, [
     accounts,
@@ -538,6 +609,7 @@ export function useInboxQueue({
     onCloseMonth,
     onBalances,
     onImport,
+    onOpenTransaction,
     onReview,
     pendingMonth,
     settings.locale,

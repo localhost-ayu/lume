@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   closedStatementRange,
   dueBill,
+  statementHistory,
   limitUsage,
   openStatement,
   openStatementRange,
@@ -41,11 +42,17 @@ describe('statementDueDate', () => {
 
 describe('openStatement', () => {
   const transactions = [
-    { occurredOn: '2026-11-30', amountCents: -10_000, isTransfer: false },
-    { occurredOn: '2026-12-03', amountCents: -2_500, isTransfer: false },
-    { occurredOn: '2026-12-05', amountCents: -1_500, isTransfer: false },
-    { occurredOn: '2026-12-06', amountCents: 500, isTransfer: false },
-    { occurredOn: '2026-12-07', amountCents: 12_000, isTransfer: true },
+    { occurredOn: '2026-11-30', amountCents: -10_000, isTransfer: false, description: 'Loja' },
+    { occurredOn: '2026-12-03', amountCents: -2_500, isTransfer: false, description: 'Loja' },
+    { occurredOn: '2026-12-05', amountCents: -1_500, isTransfer: false, description: 'Loja' },
+    { occurredOn: '2026-12-06', amountCents: 500, isTransfer: false, description: 'Loja' },
+    { occurredOn: '2026-12-07', amountCents: 12_000, isTransfer: true, description: 'Pix' },
+    {
+      occurredOn: '2026-12-08',
+      amountCents: 9_000,
+      isTransfer: false,
+      description: 'Pagamento recebido',
+    },
   ];
 
   it('adds what was spent in the cycle, minus refunds, ignoring bill payments', () => {
@@ -123,5 +130,32 @@ describe('dueBill', () => {
       null,
     );
     expect(bill).toMatchObject({ owedCents: 0, dueOn: null });
+  });
+});
+
+describe('statementHistory', () => {
+  it('totals each closed bill, oldest first, without payments or empty months before the first', () => {
+    const line = (occurredOn: string, amountCents: number, description = 'Loja') => ({
+      occurredOn,
+      amountCents,
+      isTransfer: false,
+      description,
+    });
+    const history = statementHistory(
+      [
+        line('2026-10-05', -10000),
+        line('2026-11-05', 10000, 'Pagamento recebido'),
+        line('2026-11-20', -7000),
+        line('2026-11-21', 2000, 'Estorno'),
+        line('2026-12-05', -900),
+      ],
+      '2026-12-10',
+      3,
+      5,
+    );
+    expect(history.map((item) => [item.range.end, item.totalCents])).toEqual([
+      ['2026-11-03', 10000],
+      ['2026-12-03', 5000],
+    ]);
   });
 });

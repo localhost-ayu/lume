@@ -1,5 +1,6 @@
 import { daysBetween, type IsoDate } from './dates';
 import { isAccountFromCard, isCardToAccount } from './knownMoves';
+import { institutionByBankCode, institutionByName } from './institutions';
 import { normalizeText } from './text';
 import type { Cents } from './money';
 
@@ -9,6 +10,8 @@ export type TransferSample = {
   occurredOn: IsoDate;
   amountCents: Cents;
   description?: string;
+  isOwnTransfer?: boolean;
+  standInAccountId?: string;
 };
 
 export type TransferPair = {
@@ -34,6 +37,19 @@ export function cardPixFee(out: TransferSample, into: TransferSample): Cents | n
     : null;
 }
 
+// A line that already has a stand-in only trades it for the same amount in another account.
+function keepsStandIn(out: TransferSample, into: TransferSample): boolean {
+  if (!out.standInAccountId && !into.standInAccountId) {
+    return false;
+  }
+  return (
+    (!!out.standInAccountId && !!into.standInAccountId) ||
+    out.standInAccountId === into.accountId ||
+    into.standInAccountId === out.accountId ||
+    out.amountCents !== -into.amountCents
+  );
+}
+
 export function transferPairKey(pair: Pick<TransferPair, 'outgoingId' | 'incomingId'>): string {
   return `${pair.outgoingId}|${pair.incomingId}`;
 }
@@ -44,10 +60,10 @@ export function findTransferPairs(
 ): TransferPair[] {
   const outgoing = samples.filter((sample) => sample.amountCents < 0);
   const incoming = samples.filter((sample) => sample.amountCents > 0);
-  const options: TransferPair[] = [];
+  const options: { pair: TransferPair; ownSides: number }[] = [];
   for (const out of outgoing) {
     for (const into of incoming) {
-      if (into.accountId === out.accountId) {
+      if (into.accountId === out.accountId || keepsStandIn(out, into)) {
         continue;
       }
       const feeCents = into.amountCents === -out.amountCents ? 0 : cardPixFee(out, into);
@@ -63,20 +79,27 @@ export function findTransferPairs(
         feeCents,
       };
       if (daysApart <= transferWindowDays && !ignored.has(transferPairKey(pair))) {
-        options.push(pair);
+        options.push({
+          pair,
+          ownSides: Number(!!out.isOwnTransfer) + Number(!!into.isOwnTransfer),
+        });
       }
     }
   }
   options.sort(
-    (a, b) => a.feeCents - b.feeCents || a.daysApart - b.daysApart || b.amountCents - a.amountCents,
+    (a, b) =>
+      a.pair.feeCents - b.pair.feeCents ||
+      b.ownSides - a.ownSides ||
+      a.pair.daysApart - b.pair.daysApart ||
+      b.pair.amountCents - a.pair.amountCents,
   );
   const used = new Set<string>();
   const pairs: TransferPair[] = [];
-  for (const option of options) {
-    if (!used.has(option.outgoingId) && !used.has(option.incomingId)) {
-      used.add(option.outgoingId);
-      used.add(option.incomingId);
-      pairs.push(option);
+  for (const { pair } of options) {
+    if (!used.has(pair.outgoingId) && !used.has(pair.incomingId)) {
+      used.add(pair.outgoingId);
+      used.add(pair.incomingId);
+      pairs.push(pair);
     }
   }
   return pairs;
@@ -96,7 +119,7 @@ export type OwnTransferDirection = 'out' | 'in';
 
 const ownTransferPrefixes: readonly [RegExp, OwnTransferDirection][] = [
   [/^transferencia enviada pelo pix\s*-?\s*/, 'out'],
-  [/^transferencia recebida pelo pix\s*-?\s*/, 'in'],
+  [/^transferencia recebida pelo pix(?: via open banking)?\s*-?\s*/, 'in'],
   [/^transferencia enviada\s*-?\s*/, 'out'],
   [/^transferencia recebida\s*-?\s*/, 'in'],
   [/^pix enviado open finance\s*-?\s*/, 'out'],
@@ -132,6 +155,11 @@ function sameOwner(name: string, own: string): boolean {
     return true;
   }
   return name.length >= truncatedNameMinLength && own.startsWith(name);
+}
+
+export function counterpartBank(description: string): string | null {
+  const code = /\((\d{3,4})\)/.exec(description)?.[1];
+  return (code ? institutionByBankCode(code) : null) ?? institutionByName(description);
 }
 
 export function ownTransferDirection(

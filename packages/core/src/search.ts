@@ -1,3 +1,4 @@
+import type { IsoDate } from './dates';
 import type { Cents } from './money';
 import { normalizeText } from './text';
 
@@ -6,12 +7,14 @@ export type SearchAccountKind = 'checking' | 'credit_card' | 'cash' | 'savings';
 export type SearchVocabulary = {
   categories: readonly { id: string; name: string }[];
   accounts: readonly { id: string; name: string; kind: SearchAccountKind }[];
+  today?: IsoDate;
 };
 
 export type SearchToken =
   | { type: 'text'; word: string; value: string }
   | { type: 'amount'; word: string; op: '>' | '<'; cents: Cents }
-  | { type: 'month'; word: string; month: number }
+  | { type: 'month'; word: string; month: number; year: number | null }
+  | { type: 'year'; word: string; year: number }
   | { type: 'tag'; word: string; value: string }
   | { type: 'account'; word: string; accountIds: string[] }
   | { type: 'category'; word: string; categoryId: string }
@@ -23,6 +26,7 @@ export type SearchItem = {
   description: string;
   categoryId: string | null;
   categoryName: string;
+  splits?: readonly { categoryId: string | null; categoryName: string; amountCents: Cents }[];
   accountId: string;
   tagNames: readonly string[];
   amountCents: Cents;
@@ -45,6 +49,10 @@ const monthWords: Record<string, number> = {};
   ['dez', 'dezembro', 'dec', 'december'],
 ].forEach((words, index) => words.forEach((word) => (monthWords[word] = index + 1)));
 
+export function monthNumber(word: string): number | null {
+  return monthWords[normalizeText(word)] ?? null;
+}
+
 const kindWords: Record<string, SearchAccountKind> = {
   cartao: 'credit_card',
   credito: 'credit_card',
@@ -61,6 +69,7 @@ const kindWords: Record<string, SearchAccountKind> = {
 const outWords = new Set(['gasto', 'gastos', 'saida', 'saidas', 'expense', 'expenses']);
 const inWords = new Set(['entrada', 'entradas', 'income']);
 
+const yearPattern = /^20\d{2}$/;
 const amountPattern = /^(>=|<=|>|<)(\d+(?:[.,]\d{1,2})?)$/;
 
 export function searchWords(query: string): string[] {
@@ -80,7 +89,10 @@ function parseWord(word: string, vocabulary: SearchVocabulary): SearchToken {
   }
   const month = monthWords[normalized];
   if (month) {
-    return { type: 'month', word, month };
+    return { type: 'month', word, month, year: null };
+  }
+  if (yearPattern.test(normalized)) {
+    return { type: 'year', word, year: Number(normalized) };
   }
   if (outWords.has(normalized) || inWords.has(normalized)) {
     return { type: 'direction', word, direction: outWords.has(normalized) ? 'out' : 'in' };
@@ -103,12 +115,28 @@ function parseWord(word: string, vocabulary: SearchVocabulary): SearchToken {
   return { type: 'text', word, value: normalized };
 }
 
+function latestYear(month: number, today: IsoDate): number {
+  const year = Number(today.slice(0, 4));
+  return month <= monthOf(today) ? year : year - 1;
+}
+
 export function parseSearch(query: string, vocabulary: SearchVocabulary): SearchToken[] {
-  return searchWords(query).map((word) => parseWord(word, vocabulary));
+  const tokens = searchWords(query).map((word) => parseWord(word, vocabulary));
+  const { today } = vocabulary;
+  if (!today || tokens.some((token) => token.type === 'year')) {
+    return tokens;
+  }
+  return tokens.map((token) =>
+    token.type === 'month' ? { ...token, year: latestYear(token.month, today) } : token,
+  );
 }
 
 function monthOf(isoDate: string): number {
   return Number(isoDate.slice(5, 7));
+}
+
+function yearOf(isoDate: string): number {
+  return Number(isoDate.slice(0, 4));
 }
 
 function matchesToken(item: SearchItem, token: SearchToken): boolean {
@@ -120,7 +148,12 @@ function matchesToken(item: SearchItem, token: SearchToken): boolean {
         ? Math.abs(item.amountCents) >= token.cents
         : Math.abs(item.amountCents) < token.cents;
     case 'month':
-      return monthOf(item.occurredOn) === token.month;
+      return (
+        monthOf(item.occurredOn) === token.month &&
+        (token.year === null || yearOf(item.occurredOn) === token.year)
+      );
+    case 'year':
+      return yearOf(item.occurredOn) === token.year;
     case 'tag':
       return item.tagNames.some((name) => normalizeText(name).startsWith(token.value));
     case 'account':
@@ -132,9 +165,9 @@ function matchesToken(item: SearchItem, token: SearchToken): boolean {
   }
 }
 
-const anyOfTypes = new Set<SearchTokenType>(['category', 'account', 'month']);
+const anyOfTypes = new Set<SearchTokenType>(['category', 'account', 'month', 'year']);
 
-export function matchesSearch(item: SearchItem, tokens: readonly SearchToken[]): boolean {
+function matchesTokens(item: SearchItem, tokens: readonly SearchToken[]): boolean {
   const anyOf = new Map<SearchTokenType, boolean>();
   for (const token of tokens) {
     const matched = matchesToken(item, token);
@@ -145,6 +178,21 @@ export function matchesSearch(item: SearchItem, tokens: readonly SearchToken[]):
     }
   }
   return [...anyOf.values()].every(Boolean);
+}
+
+function matchedParts(item: SearchItem, tokens: readonly SearchToken[]) {
+  const parts = item.splits?.length ? item.splits : [item];
+  return parts.filter(({ categoryId, categoryName }) =>
+    matchesTokens({ ...item, categoryId, categoryName }, tokens),
+  );
+}
+
+export function matchesSearch(item: SearchItem, tokens: readonly SearchToken[]): boolean {
+  return matchedParts(item, tokens).length > 0;
+}
+
+export function matchedCents(item: SearchItem, tokens: readonly SearchToken[]): Cents {
+  return matchedParts(item, tokens).reduce((sum, part) => sum + part.amountCents, 0);
 }
 
 export function filterSearch<T extends SearchItem>(

@@ -38,6 +38,16 @@ describe('suggestCategory', () => {
     expect(suggestCategory('barbearia', 'expense')).toBeNull();
   });
 
+  it('does not take a marketplace for a grocery store', () => {
+    expect(suggestCategory('Mercado*Mercadolivre', 'expense')).toBeNull();
+    expect(suggestCategory('Mercado Pago', 'expense')).toBeNull();
+    expect(suggestCategory('Mercado do bairro', 'expense')?.categoryKey).toBe('food');
+    expect(
+      suggestCategory('Mercado Livre', 'expense', mergeHeuristics({ leisure: ['mercado livre'] }))
+        ?.categoryKey,
+    ).toBe('leisure');
+  });
+
   it('returns null when nothing matches', () => {
     expect(suggestCategory('', 'expense')).toBeNull();
     expect(suggestCategory('presente da Ana', 'expense')).toBeNull();

@@ -4,6 +4,7 @@ import {
   type ChangeRecord,
   splitProblem,
   splitRemainder,
+  type CardLine,
   type Cents,
   type DateRange,
   type IsoDate,
@@ -12,6 +13,8 @@ import {
 import type { SqlDriver, SqlValue, Statement } from '../driver';
 import type { RepositoryDeps } from '../store';
 import { insertRow, restoreRow, softDeleteRow, updateRow } from '../sync';
+import type { StoredLine } from './importRows';
+import { leaveAccount } from './moveStatement';
 import { linkToRecurrences } from './recurrences';
 
 export type TransactionSource = 'manual' | 'import' | 'recurring';
@@ -32,6 +35,7 @@ export type Transaction = {
   notes: string | null;
   source: TransactionSource;
   isTransfer: boolean;
+  otherAccountId?: string | null;
   excluded: boolean;
   pendingBillPayment?: boolean;
   merchantKey: string | null;
@@ -77,12 +81,15 @@ type TransactionRow = {
   merchant_key: string | null;
   created_at: string;
   account_kind: string | null;
+  other_account_id: string | null;
 };
 
 const columns = `t.id, t.account_id,
   CASE WHEN c.id IS NULL THEN NULL ELSE t.category_id END AS category_id,
   t.occurred_on, t.amount_cents, t.description, t.notes, t.source, t.transfer_pair_id, t.excluded, t.merchant_key, t.created_at,
-  (SELECT a.kind FROM accounts a WHERE a.id = t.account_id) AS account_kind`;
+  (SELECT a.kind FROM accounts a WHERE a.id = t.account_id) AS account_kind,
+  (SELECT o.account_id FROM transactions o WHERE o.transfer_pair_id = t.transfer_pair_id
+     AND o.id <> t.id AND o.deleted_at IS NULL LIMIT 1) AS other_account_id`;
 
 const fromClause = `FROM transactions t
   LEFT JOIN categories c ON c.id = t.category_id AND c.deleted_at IS NULL
@@ -99,6 +106,7 @@ function toTransaction(row: TransactionRow): Transaction {
     notes: row.notes,
     source: row.source,
     isTransfer: row.transfer_pair_id !== null,
+    otherAccountId: row.other_account_id,
     excluded: row.excluded === 1,
     pendingBillPayment:
       row.account_kind === 'credit_card' &&
@@ -171,7 +179,8 @@ function assertCents(amountCents: number) {
   }
 }
 
-export function transactionsRepository({ driver, context, write }: RepositoryDeps) {
+export function transactionsRepository(deps: RepositoryDeps) {
+  const { driver, context, write } = deps;
   return {
     async list(range?: DateRange): Promise<Transaction[]> {
       const params: SqlValue[] = range ? [range.start, range.end] : [];
@@ -182,6 +191,40 @@ export function transactionsRepository({ driver, context, write }: RepositoryDep
         params,
       );
       return attachSplits(driver, rows.map(toTransaction), range);
+    },
+
+    async cardLines(): Promise<{ lines: CardLine[]; latest: Map<string, IsoDate> }> {
+      const rows = await driver.select<{
+        id: string;
+        account_id: string;
+        merchant_key: string | null;
+        description: string;
+        raw_description: string | null;
+        occurred_on: string;
+        amount_cents: number;
+        category_id: string | null;
+      }>(
+        `SELECT t.id, t.account_id, t.merchant_key, t.description, t.raw_description,
+                t.occurred_on, t.amount_cents, t.category_id
+         FROM transactions t
+         JOIN accounts a ON a.id = t.account_id AND a.kind = 'credit_card'
+           AND a.deleted_at IS NULL
+         WHERE t.deleted_at IS NULL AND t.excluded = 0 AND t.transfer_pair_id IS NULL
+         ORDER BY t.occurred_on, t.id`,
+      );
+      return {
+        lines: rows.map((row) => ({
+          id: row.id,
+          accountId: row.account_id,
+          merchantKey: row.merchant_key ?? '',
+          description: row.description,
+          rawDescription: row.raw_description ?? row.description,
+          occurredOn: row.occurred_on,
+          amountCents: row.amount_cents,
+          categoryId: row.category_id,
+        })),
+        latest: new Map(rows.map((row) => [row.account_id, row.occurred_on])),
+      };
     },
 
     async paydays(): Promise<IsoDate[]> {
@@ -249,7 +292,19 @@ export function transactionsRepository({ driver, context, write }: RepositoryDep
       if (Object.keys(values).length === 0) {
         return;
       }
-      const statements: Statement[] = updateRow('transactions', id, values, context);
+      const statements: Statement[] = [];
+      if (patch.accountId !== undefined) {
+        const [line] = await driver.select<StoredLine>(
+          'SELECT * FROM transactions WHERE id = ? AND account_id <> ?',
+          [id, patch.accountId],
+        );
+        const left = line && (await leaveAccount(deps, line, patch.accountId));
+        statements.push(...(left?.statements ?? []));
+        if (left && patch.amountCents !== undefined) {
+          values['amount_cents'] = patch.amountCents + left.returnedCents;
+        }
+      }
+      statements.push(...updateRow('transactions', id, values, context));
       const splits = await liveSplitIds(driver, id);
       const dropSplits =
         splits.length > 0 &&

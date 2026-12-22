@@ -18,7 +18,15 @@ export type CardTransaction = {
   occurredOn: IsoDate;
   amountCents: number;
   isTransfer: boolean;
+  description: string;
 };
+
+function isPayment(transaction: CardTransaction): boolean {
+  return (
+    transaction.amountCents > 0 &&
+    (transaction.isTransfer || isBillPayment(transaction.description))
+  );
+}
 
 export function isValidMonthDay(day: number): boolean {
   return Number.isInteger(day) && day >= 1 && day <= 31;
@@ -41,7 +49,12 @@ export function openStatement(
 ): CardStatement {
   const range = openStatementRange(today, closingDay);
   const totalCents = transactions
-    .filter((transaction) => !transaction.isTransfer && isInRange(transaction.occurredOn, range))
+    .filter(
+      (transaction) =>
+        !transaction.isTransfer &&
+        !isPayment(transaction) &&
+        isInRange(transaction.occurredOn, range),
+    )
     .reduce((sum, transaction) => sum - transaction.amountCents, 0);
   return {
     range,
@@ -57,32 +70,47 @@ export function limitUsage(totalCents: number, limitCents: number): number {
   return Math.max(0, totalCents) / limitCents;
 }
 
-export type BillTransaction = CardTransaction & { description: string };
-
-export type DueBill = { range: DateRange; dueOn: IsoDate | null; owedCents: number };
-
-function isPayment(transaction: BillTransaction): boolean {
-  return (
-    transaction.amountCents > 0 &&
-    (transaction.isTransfer || isBillPayment(transaction.description))
-  );
-}
+export type DueBill = {
+  range: DateRange;
+  dueOn: IsoDate | null;
+  owedCents: number;
+};
 
 export function closedStatementRange(today: IsoDate, closingDay: number): DateRange {
   const open = openStatementRange(today, closingDay);
   return financialMonth(addDays(open.start, -1), closingDay);
 }
 
+function chargedIn(transactions: readonly CardTransaction[], range: DateRange): number {
+  return transactions
+    .filter((transaction) => isInRange(transaction.occurredOn, range) && !isPayment(transaction))
+    .reduce((sum, transaction) => sum - transaction.amountCents, 0);
+}
+
+export function statementHistory(
+  transactions: readonly CardTransaction[],
+  today: IsoDate,
+  closingDay: number,
+  count: number,
+): { range: DateRange; totalCents: number }[] {
+  const statements: { range: DateRange; totalCents: number }[] = [];
+  let range = closedStatementRange(today, closingDay);
+  for (let index = 0; index < count; index++) {
+    statements.unshift({ range, totalCents: chargedIn(transactions, range) });
+    range = closedStatementRange(range.start, closingDay);
+  }
+  const first = statements.findIndex((statement) => statement.totalCents !== 0);
+  return first < 0 ? [] : statements.slice(first);
+}
+
 export function dueBill(
-  transactions: readonly BillTransaction[],
+  transactions: readonly CardTransaction[],
   today: IsoDate,
   closingDay: number,
   dueDay: number | null,
 ): DueBill {
   const range = closedStatementRange(today, closingDay);
-  const charged = transactions
-    .filter((transaction) => isInRange(transaction.occurredOn, range) && !isPayment(transaction))
-    .reduce((sum, transaction) => sum - transaction.amountCents, 0);
+  const charged = chargedIn(transactions, range);
   const paid = transactions
     .filter((transaction) => transaction.occurredOn >= range.end && isPayment(transaction))
     .reduce((sum, transaction) => sum + transaction.amountCents, 0);

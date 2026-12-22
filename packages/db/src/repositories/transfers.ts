@@ -1,6 +1,7 @@
 import {
   addDays,
   cardPixFee,
+  counterpartBank,
   daysBetween,
   findTransferPairs,
   isAccountFromCard,
@@ -11,13 +12,24 @@ import {
   ownTransferDirection,
   transferPairKey,
   transferWindowDays,
+  type DateRange,
   type IsoDate,
   type KnownMove,
   type TransferPair,
 } from '@lume/core';
 import type { RepositoryDeps } from '../store';
 import type { Statement } from '../driver';
-import { defaultOtherOwnName, type NewAccountNames } from './imports';
+import {
+  existingTarget,
+  newAccountStatements,
+  newBankAccount,
+  newCardAccount,
+  newOtherOwnAccount,
+  newSavingsAccount,
+  openOwnAccounts,
+  type NewAccountNames,
+} from './imports';
+import { bankLines, feeExternalId, isTwin, unpairStatements } from './importRows';
 import { insertRow, restoreRow, softDeleteRow, updateRow } from '../sync';
 import { settingsRepository } from './settings';
 
@@ -76,6 +88,7 @@ export type KnownMoveRow = {
   amountCents: number;
   description: string;
   move: KnownMove | 'own';
+  bank: string | null;
 };
 
 export type AppliedMoves = {
@@ -84,12 +97,18 @@ export type AppliedMoves = {
   excludedIds: string[];
 };
 
+export type TransferFlow = {
+  fromId: string;
+  toId: string;
+  totalCents: number;
+  count: number;
+};
+
 const dismissedKey = 'transfers.dismissedPairs';
 export const dismissedMovesKey = 'transfers.dismissedMoves';
 const dismissedBillsKey = 'transfers.dismissedBills';
 const lookbackDays = 120;
 const billWindowDays = 7;
-const feeExternalId = (pairId: string) => `fee:${pairId}`;
 
 function toSide(row: SideRow): TransferSide {
   return {
@@ -100,6 +119,12 @@ function toSide(row: SideRow): TransferSide {
     categoryId: row.category_id ?? null,
   };
 }
+
+// A statement in two accounts brings its transfers twice. While one of them has its other side,
+// the second must not get another.
+const isSettledElsewhere = `t.id IN (
+  WITH ${bankLines}
+  SELECT line.id FROM bank_lines line JOIN bank_lines twin ON ${isTwin('line', 'line')})`;
 
 export function transfersRepository(deps: RepositoryDeps) {
   const { driver, context, write } = deps;
@@ -112,62 +137,125 @@ export function transfersRepository(deps: RepositoryDeps) {
     return (rows.find((row) => row.key === 'fees') ?? rows[0])?.id ?? null;
   }
 
+  // The pair takes the id of the side made here, which tells it from one typed by hand.
+  async function standInFor(transactionId: string, targetAccountId: string) {
+    const [row] = await driver.select<SideRow & { import_batch_id: string | null }>(
+      `SELECT id, account_id, occurred_on, amount_cents, description, import_batch_id
+       FROM transactions
+       WHERE id = ? AND deleted_at IS NULL AND transfer_pair_id IS NULL`,
+      [transactionId],
+    );
+    if (!row) {
+      throw new Error(`Transaction ${transactionId} cannot be paired`);
+    }
+    const counterpartId = context.newId();
+    const statements = [
+      ...insertRow(
+        'transactions',
+        {
+          id: counterpartId,
+          account_id: targetAccountId,
+          category_id: null,
+          occurred_on: row.occurred_on,
+          amount_cents: -row.amount_cents,
+          description: row.description,
+          merchant_key: merchantKey(row.description) || null,
+          source: 'manual',
+          import_batch_id: row.import_batch_id,
+          transfer_pair_id: counterpartId,
+        },
+        context,
+      ),
+      ...updateRow(
+        'transactions',
+        row.id,
+        { transfer_pair_id: counterpartId, category_id: null },
+        context,
+      ),
+    ];
+    return { counterpartId, statements };
+  }
+
   const repository = {
     async suggestions(today: IsoDate): Promise<TransferSuggestion[]> {
       const since = addDays(today, -lookbackDays);
       const [rows, provisional, dismissed] = await Promise.all([
-        driver.select<SideRow>(
-          `SELECT id, account_id, occurred_on, amount_cents, description, category_id FROM transactions
-           WHERE deleted_at IS NULL AND transfer_pair_id IS NULL AND occurred_on >= ?`,
+        driver.select<SideRow & { is_own_transfer?: number }>(
+          `SELECT id, account_id, occurred_on, amount_cents, description, category_id,
+                  id IN (SELECT transaction_id FROM import_rows
+                         WHERE suggested_own_transfer IS NOT NULL AND transaction_id IS NOT NULL)
+                    AS is_own_transfer
+           FROM transactions t
+           WHERE deleted_at IS NULL AND transfer_pair_id IS NULL AND occurred_on >= ?
+             AND NOT ${isSettledElsewhere}`,
           [since],
         ),
-        driver.select<SideRow & { pair_id: string; partner_id: string; partner_amount: number }>(
+        driver.select<SideRow & { partner_id: string; is_placeholder: number }>(
           `SELECT p.id, p.account_id, p.occurred_on, p.amount_cents, p.description, p.category_id,
-                  p.transfer_pair_id AS pair_id, o.id AS partner_id, o.amount_cents AS partner_amount
+                  o.id AS partner_id,
+                  a.kind = 'checking' AND a.include_in_total = 0 AND a.institution IS NULL
+                    AS is_placeholder
            FROM transactions p
+           JOIN accounts a ON a.id = p.account_id
            JOIN transactions o ON o.transfer_pair_id = p.transfer_pair_id AND o.id <> p.id
              AND o.deleted_at IS NULL
-           WHERE p.deleted_at IS NULL AND p.source = 'manual' AND p.amount_cents < 0
+           WHERE p.deleted_at IS NULL AND p.source = 'manual'
              AND p.occurred_on >= ?`,
           [since],
         ),
         settings.get<string[]>(dismissedKey),
       ]);
       const ignored = new Set(dismissed ?? []);
-      const byId = new Map(rows.map((row) => [row.id, row]));
-      const sample = (row: SideRow) => ({
-        id: row.id,
-        accountId: row.account_id,
-        occurredOn: row.occurred_on,
-        amountCents: row.amount_cents,
-        description: row.description,
-      });
-      const pairs: TransferSuggestion[] = findTransferPairs(rows.map(sample), ignored).flatMap(
-        (pair) => {
-          const outgoing = byId.get(pair.outgoingId);
-          const incoming = byId.get(pair.incomingId);
-          return outgoing && incoming
-            ? [
-                {
-                  ...pair,
-                  outgoing: toSide(outgoing),
-                  incoming: toSide(incoming),
-                  replacesId: null,
-                },
-              ]
-            : [];
-        },
-      );
-      const used = new Set(pairs.flatMap((pair) => [pair.outgoingId, pair.incomingId]));
       const partners = await driver.select<SideRow>(
         `SELECT id, account_id, occurred_on, amount_cents, description, category_id
          FROM transactions WHERE id IN (${provisional.map(() => '?').join(', ') || "''"})`,
         provisional.map((row) => row.partner_id),
       );
       const partnerById = new Map(partners.map((row) => [row.id, row]));
+      const placeholders = new Map(
+        provisional.filter((row) => row.is_placeholder).map((row) => [row.partner_id, row]),
+      );
+      const placed = partners.filter((row) => placeholders.has(row.id));
+      const byId = new Map<string, SideRow & { is_own_transfer?: number }>(
+        [...rows, ...placed].map((row) => [row.id, row]),
+      );
+      const sample = (row: SideRow & { is_own_transfer?: number }) => {
+        const placeholder = placeholders.get(row.id);
+        return {
+          id: row.id,
+          accountId: row.account_id,
+          occurredOn: row.occurred_on,
+          amountCents: row.amount_cents,
+          description: row.description,
+          isOwnTransfer: !!placeholder || !!row.is_own_transfer,
+          ...(placeholder ? { standInAccountId: placeholder.account_id } : {}),
+        };
+      };
+      const pairs: TransferSuggestion[] = findTransferPairs(
+        [...byId.values()].map(sample),
+        ignored,
+      ).flatMap((pair) => {
+        const outgoing = byId.get(pair.outgoingId);
+        const incoming = byId.get(pair.incomingId);
+        const placeholder = placeholders.get(pair.outgoingId) ?? placeholders.get(pair.incomingId);
+        return outgoing && incoming
+          ? [
+              {
+                ...pair,
+                outgoing: toSide(outgoing),
+                incoming: toSide(incoming),
+                replacesId: placeholder?.id ?? null,
+              },
+            ]
+          : [];
+      });
+      const used = new Set(pairs.flatMap((pair) => [pair.outgoingId, pair.incomingId]));
       for (const stand of provisional) {
         const partner = partnerById.get(stand.partner_id);
-        if (!partner || !isAccountFromCard(partner.description)) {
+        if (!partner || stand.is_placeholder) {
+          continue;
+        }
+        if (stand.amount_cents > 0 || !isAccountFromCard(partner.description)) {
           continue;
         }
         const real = rows.find(
@@ -267,11 +355,15 @@ export function transfersRepository(deps: RepositoryDeps) {
     async undoPair(result: PairResult): Promise<void> {
       await repository.unpair(result.outgoingId);
       if (result.replaced) {
+        const [stand] = await driver.select<{ amount_cents: number }>(
+          'SELECT amount_cents FROM transactions WHERE id = ?',
+          [result.replaced.id],
+        );
         await write([
           ...restoreRow('transactions', result.replaced.id, context),
           ...updateRow(
             'transactions',
-            result.incomingId,
+            (stand?.amount_cents ?? 0) > 0 ? result.outgoingId : result.incomingId,
             { transfer_pair_id: result.replaced.pairId },
             context,
           ),
@@ -280,42 +372,7 @@ export function transfersRepository(deps: RepositoryDeps) {
     },
 
     async unpair(transactionId: string): Promise<void> {
-      const rows = await driver.select<{ id: string; transfer_pair_id: string }>(
-        `SELECT id, transfer_pair_id FROM transactions WHERE transfer_pair_id = (
-           SELECT transfer_pair_id FROM transactions WHERE id = ?
-         )`,
-        [transactionId],
-      );
-      const pairId = rows[0]?.transfer_pair_id;
-      const [fee] = pairId
-        ? await driver.select<{ id: string; account_id: string; amount_cents: number }>(
-            `SELECT id, account_id, amount_cents FROM transactions
-             WHERE external_id = ? AND deleted_at IS NULL`,
-            [feeExternalId(pairId)],
-          )
-        : [];
-      const statements: Statement[] = rows.flatMap((row) =>
-        updateRow('transactions', row.id, { transfer_pair_id: null }, context),
-      );
-      if (fee) {
-        const [charged] = await driver.select<{ id: string; amount_cents: number }>(
-          `SELECT id, amount_cents FROM transactions WHERE transfer_pair_id = ? AND account_id = ?
-             AND amount_cents < 0`,
-          [pairId ?? '', fee.account_id],
-        );
-        statements.push(...softDeleteRow('transactions', fee.id, context));
-        if (charged) {
-          statements.push(
-            ...updateRow(
-              'transactions',
-              charged.id,
-              { amount_cents: charged.amount_cents + fee.amount_cents },
-              context,
-            ),
-          );
-        }
-      }
-      await write(statements);
+      await write(await unpairStatements(deps, transactionId));
     },
 
     async counterpart(transactionId: string): Promise<{ id: string; accountId: string } | null> {
@@ -327,6 +384,32 @@ export function transfersRepository(deps: RepositoryDeps) {
         [transactionId],
       );
       return row ? { id: row.id, accountId: row.account_id } : null;
+    },
+
+    async flows(range: DateRange): Promise<TransferFlow[]> {
+      const rows = await driver.select<{
+        from_id: string;
+        to_id: string;
+        total: number;
+        moves: number;
+      }>(
+        `SELECT o.account_id AS from_id, i.account_id AS to_id,
+                SUM(-o.amount_cents) AS total, COUNT(*) AS moves
+         FROM transactions o
+         JOIN transactions i ON i.transfer_pair_id = o.transfer_pair_id AND i.id <> o.id
+           AND i.deleted_at IS NULL
+         WHERE o.deleted_at IS NULL AND o.amount_cents < 0
+           AND o.occurred_on >= ? AND o.occurred_on < ?
+         GROUP BY o.account_id, i.account_id
+         ORDER BY total DESC`,
+        [range.start, range.end],
+      );
+      return rows.map((row) => ({
+        fromId: row.from_id,
+        toId: row.to_id,
+        totalCents: row.total,
+        count: row.moves,
+      }));
     },
 
     async dismiss(pair: Pick<TransferPair, 'outgoingId' | 'incomingId'>): Promise<void> {
@@ -351,6 +434,7 @@ export function transfersRepository(deps: RepositoryDeps) {
                           WHERE s.transaction_id = t.id AND s.deleted_at IS NULL) AS has_splits
            FROM transactions t
            WHERE t.deleted_at IS NULL AND t.transfer_pair_id IS NULL AND t.occurred_on >= ?
+             AND NOT ${isSettledElsewhere}
            ORDER BY t.occurred_on DESC, t.id`,
           [addDays(today, -lookbackDays)],
         ),
@@ -431,39 +515,8 @@ export function transfersRepository(deps: RepositoryDeps) {
     },
 
     async payBill(transactionId: string, targetAccountId: string): Promise<string> {
-      const [row] = await driver.select<SideRow>(
-        `SELECT id, account_id, occurred_on, amount_cents, description FROM transactions
-         WHERE id = ? AND deleted_at IS NULL AND transfer_pair_id IS NULL`,
-        [transactionId],
-      );
-      if (!row) {
-        throw new Error(`Transaction ${transactionId} cannot be paired`);
-      }
-      const counterpartId = context.newId();
-      const pairId = context.newId();
-      await write([
-        ...insertRow(
-          'transactions',
-          {
-            id: counterpartId,
-            account_id: targetAccountId,
-            category_id: null,
-            occurred_on: row.occurred_on,
-            amount_cents: -row.amount_cents,
-            description: row.description,
-            merchant_key: merchantKey(row.description) || null,
-            source: 'manual',
-            transfer_pair_id: pairId,
-          },
-          context,
-        ),
-        ...updateRow(
-          'transactions',
-          row.id,
-          { transfer_pair_id: pairId, category_id: null },
-          context,
-        ),
-      ]);
+      const { counterpartId, statements } = await standInFor(transactionId, targetAccountId);
+      await write(statements);
       return counterpartId;
     },
 
@@ -475,17 +528,27 @@ export function transfersRepository(deps: RepositoryDeps) {
     },
 
     async knownMoves(ownNames: readonly string[] = []): Promise<KnownMoveRow[]> {
-      const [rows, dismissed] = await Promise.all([
-        driver.select<SideRow>(
-          `SELECT t.id, t.account_id, t.occurred_on, t.amount_cents, t.description
+      const [rows, dismissed, refused] = await Promise.all([
+        driver.select<
+          SideRow & { raw_description: string | null; was_brought: number; was_answered: number }
+        >(
+          `SELECT t.id, t.account_id, t.occurred_on, t.amount_cents, t.description,
+                  t.raw_description,
+                  EXISTS (SELECT 1 FROM import_rows r
+                          WHERE r.transaction_id = t.id
+                            AND r.brought_transfer_account_id IS NOT NULL) AS was_brought,
+                  EXISTS (SELECT 1 FROM import_rows r
+                          WHERE r.transaction_id = t.id AND r.suggested_move IS NOT NULL
+                            AND r.brought_transfer_account_id IS NULL) AS was_answered
            FROM transactions t
            WHERE t.deleted_at IS NULL AND t.transfer_pair_id IS NULL AND t.excluded = 0
-             AND NOT EXISTS (SELECT 1 FROM import_rows r
-                             WHERE r.transaction_id = t.id AND r.suggested_move IS NOT NULL)
+             AND NOT ${isSettledElsewhere}
            ORDER BY t.occurred_on DESC, t.id`,
         ),
         settings.get<string[]>(dismissedMovesKey),
+        settings.get<string[]>(dismissedKey),
       ]);
+      const refusedPairs = new Set(refused ?? []);
       const skipped = new Set(dismissed ?? []);
       const byAmount = new Map<number, SideRow[]>();
       for (const row of rows) {
@@ -495,19 +558,26 @@ export function transfersRepository(deps: RepositoryDeps) {
         (byAmount.get(-row.amount_cents) ?? []).some(
           (other) =>
             other.account_id !== row.account_id &&
-            Math.abs(daysBetween(other.occurred_on, row.occurred_on)) <= transferWindowDays,
+            Math.abs(daysBetween(other.occurred_on, row.occurred_on)) <= transferWindowDays &&
+            !refusedPairs.has(
+              transferPairKey(
+                row.amount_cents < 0
+                  ? { outgoingId: row.id, incomingId: other.id }
+                  : { outgoingId: other.id, incomingId: row.id },
+              ),
+            ),
         );
-      const moveOf = (row: SideRow): KnownMove | 'own' | null => {
+      const moveOf = (row: SideRow & { was_brought: number }): KnownMove | 'own' | null => {
         const move = knownMove(row.description);
         if (move) {
-          return move;
+          return row.was_brought && hasCounterpart(row) ? null : move;
         }
         return ownTransferDirection(row.description, ownNames) && !hasCounterpart(row)
           ? 'own'
           : null;
       };
       return rows.flatMap((row) => {
-        const move = skipped.has(row.id) ? null : moveOf(row);
+        const move = row.was_answered || skipped.has(row.id) ? null : moveOf(row);
         return move
           ? [
               {
@@ -517,6 +587,7 @@ export function transfersRepository(deps: RepositoryDeps) {
                 amountCents: row.amount_cents,
                 description: row.description,
                 move,
+                bank: move === 'own' ? counterpartBank(row.raw_description ?? '') : null,
               },
             ]
           : [];
@@ -532,55 +603,19 @@ export function transfersRepository(deps: RepositoryDeps) {
       const moves = (await repository.knownMoves(ownNames)).filter((row) =>
         wanted.has(row.transactionId),
       );
-      const accounts = await driver.select<{ id: string; kind: string; include_in_total: number }>(
-        `SELECT id, kind, include_in_total FROM accounts
-         WHERE deleted_at IS NULL AND archived_at IS NULL
-         ORDER BY created_at`,
-      );
+      const accounts = await openOwnAccounts(driver);
       const applied: AppliedMoves = { accountIds: [], counterparts: [], excludedIds: [] };
       const statements: Statement[] = [];
       const created = new Map<string, string>();
-      const accountOfKind = (
-        kind: 'savings' | 'credit_card' | 'other',
-        besides: string,
-      ): string => {
-        const existing = accounts.find(
-          (account) =>
-            account.id !== besides &&
-            (kind === 'other'
-              ? account.kind === 'checking' && account.include_in_total === 0
-              : account.kind === kind),
-        );
-        if (existing) {
-          return existing.id;
-        }
-        const made = created.get(kind);
-        if (made) {
-          return made;
+      const accountFor = (target: string, besides: string): string => {
+        const known = existingTarget(accounts, target, besides) ?? created.get(target);
+        if (known) {
+          return known;
         }
         const id = context.newId();
-        created.set(kind, id);
+        created.set(target, id);
         applied.accountIds.push(id);
-        statements.push(
-          ...insertRow(
-            'accounts',
-            {
-              id,
-              name:
-                kind === 'savings'
-                  ? names.savings
-                  : kind === 'credit_card'
-                    ? names.creditCard
-                    : (names.otherOwn ?? defaultOtherOwnName),
-              kind: kind === 'other' ? 'checking' : kind,
-              currency: 'BRL',
-              color: null,
-              icon: null,
-              include_in_total: kind === 'other' ? 0 : 1,
-            },
-            context,
-          ),
-        );
+        statements.push(...newAccountStatements(id, target, names, context));
         return id;
       };
       for (const row of moves) {
@@ -591,36 +626,22 @@ export function transfersRepository(deps: RepositoryDeps) {
           );
           continue;
         }
-        const target = accountOfKind(
-          row.move === 'own' ? 'other' : row.move === 'savings' ? 'savings' : 'credit_card',
+        const target = accountFor(
+          row.move === 'savings'
+            ? newSavingsAccount
+            : row.move !== 'own'
+              ? newCardAccount
+              : row.bank
+                ? newBankAccount(row.bank)
+                : newOtherOwnAccount,
           row.accountId,
         );
-        const counterpartId = context.newId();
-        const pairId = context.newId();
-        applied.counterparts.push({ transactionId: row.transactionId, counterpartId });
-        statements.push(
-          ...insertRow(
-            'transactions',
-            {
-              id: counterpartId,
-              account_id: target,
-              category_id: null,
-              occurred_on: row.occurredOn,
-              amount_cents: -row.amountCents,
-              description: row.description,
-              merchant_key: merchantKey(row.description) || null,
-              source: 'manual',
-              transfer_pair_id: pairId,
-            },
-            context,
-          ),
-          ...updateRow(
-            'transactions',
-            row.transactionId,
-            { transfer_pair_id: pairId, category_id: null },
-            context,
-          ),
-        );
+        const standIn = await standInFor(row.transactionId, target);
+        applied.counterparts.push({
+          transactionId: row.transactionId,
+          counterpartId: standIn.counterpartId,
+        });
+        statements.push(...standIn.statements);
       }
       if (statements.length > 0) {
         await write(statements);

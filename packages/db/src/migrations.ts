@@ -323,6 +323,34 @@ export const migrations: readonly Migration[] = [
        ) a`,
     ],
   },
+  {
+    version: 17,
+    name: 'planned entries and transfer pairs',
+    statements: [
+      `ALTER TABLE import_rows ADD COLUMN planned_id TEXT NULL`,
+      `ALTER TABLE import_rows ADD COLUMN planned_accepted INTEGER NOT NULL DEFAULT 0`,
+      `CREATE INDEX transactions_transfer_pair ON transactions (transfer_pair_id)`,
+    ],
+  },
+  {
+    version: 18,
+    name: 'account joins the total on import',
+    statements: [`ALTER TABLE import_batches ADD COLUMN joins_total INTEGER NOT NULL DEFAULT 0`],
+  },
+  {
+    version: 19,
+    name: 'transfer sides brought by another statement',
+    statements: [
+      `ALTER TABLE import_rows ADD COLUMN brought_by_batch_id TEXT NULL`,
+      `ALTER TABLE import_rows ADD COLUMN brought_transfer_account_id TEXT NULL`,
+      `CREATE INDEX import_rows_transaction ON import_rows (transaction_id)`,
+    ],
+  },
+  {
+    version: 20,
+    name: 'line a moved statement had of its own',
+    statements: [`ALTER TABLE import_rows ADD COLUMN own_line_id TEXT NULL`],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (

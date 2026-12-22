@@ -20,6 +20,7 @@ import { useState, type KeyboardEvent } from 'react';
 import { dayOfMonth, formatDate, formatMonthName } from '../../format';
 import { ListSkeleton } from '../../shell/ListSkeleton';
 import { useToast } from '../../shell/useToast';
+import { SubscriptionRadar } from './SubscriptionRadar';
 import { RecurrenceDial, type DialDot, type DialTone } from './RecurrenceDial';
 
 type RowAction = {
@@ -505,6 +506,7 @@ export function RecurrencesDesktop({ onBack }: { onBack: () => void }) {
                 {t('recurrences.legend.today', { day: dayNumber(today) })}
               </li>
             </ul>
+            <SubscriptionRadar radar={month.radar} />
           </section>
 
           <section

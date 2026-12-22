@@ -9,6 +9,7 @@ import {
   useDataExport,
   useInboxCount,
   useMonthSummary,
+  useQuestions,
   useQuickAdd,
   useRules,
   useSavedSearches,
@@ -25,8 +26,10 @@ import {
   ArrowLeftRight,
   CalendarCheck,
   ChartPie,
+  Target,
   ChevronLeft,
   ChevronRight,
+  CircleHelp,
   Download,
   FileUp,
   House,
@@ -46,7 +49,7 @@ import {
   Wand2,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatDate, formatMonthName, shortcutLabel } from '../format';
 import { useSaveExport } from '../data/useSaveExport';
 import { applyTheme } from '../theme/applyTheme';
@@ -54,9 +57,9 @@ import { Overlay } from './Overlay';
 import type { MonthNavigation, Screen } from './screen';
 import { useToast } from './useToast';
 
-type Group = 'add' | 'actions' | 'places' | 'theme' | 'transactions';
+type Group = 'add' | 'questions' | 'actions' | 'places' | 'theme' | 'transactions';
 
-const groupOrder: Group[] = ['add', 'actions', 'places', 'theme', 'transactions'];
+const groupOrder: Group[] = ['add', 'actions', 'questions', 'places', 'theme', 'transactions'];
 
 type Preview = {
   kicker: string;
@@ -130,6 +133,7 @@ function PaletteBody({
   const { exportBackup } = useDataExport();
   const saveExport = useSaveExport();
   const quickAdd = useQuickAdd();
+  const answer = useQuestions();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const { data: transactions = [] } = useTransactions();
@@ -307,6 +311,7 @@ function PaletteBody({
         text: t('palette.preview.rules.text'),
       }),
       place('recurrences', Repeat, t('nav.recurrences'), t('command.goRecurrences')),
+      place('plan', Target, t('nav.plan'), t('command.goPlan')),
       place('reports', ChartPie, t('nav.reports'), t('command.goReports')),
       place('accounts', Wallet, t('palette.place.accounts'), t('command.goAccounts')),
       place('tags', Tag, t('palette.place.tags'), t('command.goTags')),
@@ -360,6 +365,53 @@ function PaletteBody({
     rules.length,
   ]);
 
+  const topCategoryId = currentSummary.expensesByCategory.find(
+    (total) => total.categoryId,
+  )?.categoryId;
+  const topCategory = topCategoryId ? categoryById.get(topCategoryId)?.name : undefined;
+  const questionCommand = useCallback(
+    (question: string): Command[] => {
+      const found = answer(question);
+      const text = t(found?.count === 1 ? 'palette.preview.answerOne' : 'palette.preview.answer', {
+        count: found?.count ?? 0,
+      });
+      return found
+        ? [
+            {
+              id: `question-${question}`,
+              group: 'questions',
+              icon: CircleHelp,
+              label: question,
+              run: () => onSearch(found.query),
+              preview: {
+                kicker: t(found.direction === 'in' ? 'home.in' : 'home.out'),
+                big: formatMoney(found.cents, { locale }),
+                size: 'money',
+                text: found.month
+                  ? t('palette.preview.answerMonth', {
+                      start: formatDate(found.month.start, locale),
+                      end: formatDate(found.month.end, locale),
+                      text,
+                    })
+                  : text,
+                enter: t('palette.enter.answer'),
+              },
+            },
+          ]
+        : [];
+    },
+    [answer, locale, onSearch, t],
+  );
+  const examples = useMemo(
+    () =>
+      [
+        t('palette.question.month'),
+        ...(topCategory ? [t('palette.question.category', { category: topCategory })] : []),
+        t('palette.question.income'),
+      ].flatMap(questionCommand),
+    [questionCommand, t, topCategory],
+  );
+
   const firstWord = quickAdd.tokens.find((token) => token.kind !== 'space');
   const addPreview = quickAdd.preview;
 
@@ -398,7 +450,11 @@ function PaletteBody({
     }
     const terms = normalizeText(query).split(' ').filter(Boolean);
     if (terms.length === 0) {
-      return commands;
+      return [...commands, ...examples];
+    }
+    const answered = questionCommand(query.trim());
+    if (answered.length > 0) {
+      return answered;
     }
     const matches = (text: string) => {
       const normalized = normalizeText(text);
@@ -438,11 +494,32 @@ function PaletteBody({
     return [
       ...commands.filter((command) => matches(`${command.label} ${command.keys ?? ''}`)),
       ...found,
+      ...(/^(quanto|how much)\b/.test(terms.join(' '))
+        ? [
+            {
+              id: 'search-typed',
+              group: 'questions' as const,
+              icon: Search,
+              label: t('palette.searchTyped', { query: query.trim() }),
+              run: () => onSearch(query.trim()),
+              preview: {
+                kicker: t('palette.kicker.action'),
+                big: t('command.goSearch'),
+                size: 'word' as const,
+                text: t('palette.preview.notUnderstood'),
+                enter: t('palette.enter.answer'),
+              },
+            },
+          ]
+        : []),
     ];
   }, [
     addPreview,
     firstWord,
     commands,
+    examples,
+    questionCommand,
+    onSearch,
     query,
     transactions,
     locale,

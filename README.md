@@ -28,7 +28,7 @@ The idea is simple: instead of typing every expense, you import the statement yo
 
 ## Features
 
-- **Statement import with review.** Nubank account and card CSV, plus OFX from most Brazilian banks. Nothing becomes real data before you confirm it, and every import can be undone.
+- **Statement import with review.** Nubank account and card CSV, Santander account CSV, plus OFX from most Brazilian banks. Nothing becomes real data before you confirm it, and every import can be undone.
 - **Categories that learn.** Your own rules, rules learned from your corrections and the memory of how you usually tag each merchant. Each suggestion shows why it was made.
 - **Inbox.** Everything still waiting for you in one place: uncategorized items, new recurring bills, suggested rules.
 - **Recurring bills and month close.** Recurring payments are detected on their own, and each month gets a look back at where the money went.

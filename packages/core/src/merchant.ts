@@ -4,7 +4,7 @@ const statementPrefixes: readonly [RegExp, string][] = [
   [/^compra no d[eé]bito(?: via nupay)?\s*-\s*/i, ''],
   [/^compra no cr[eé]dito\s*-\s*/i, ''],
   [/^transfer[eê]ncia enviada pelo pix\s*-\s*/i, 'Pix para '],
-  [/^transfer[eê]ncia recebida pelo pix\s*-\s*/i, 'Pix de '],
+  [/^transfer[eê]ncia recebida pelo pix(?: via open banking)?\s*-\s*/i, 'Pix de '],
   [/^transfer[eê]ncia enviada\s*-\s*/i, 'Transferência para '],
   [/^transfer[eê]ncia recebida\s*-\s*/i, 'Transferência de '],
   [/^pagamento de boleto efetuado\s*-\s*/i, 'Boleto '],
@@ -138,13 +138,28 @@ function dropLocation(words: string[]): string[] {
   return result;
 }
 
-function cleanWords(raw: string): string[] {
-  const { label, rest } = stripStatementPrefix(raw);
+function isGateway(segment: string): boolean {
+  return gateways.has(normalizeText(segment));
+}
+
+export function withoutBankDetails(rawDescription: string): string {
+  const { label, rest } = stripStatementPrefix(rawDescription);
+  return label + rest;
+}
+
+const prefixUnknownToDedupe = /^\s*transfer[eê]ncia recebida pelo pix via open banking\b/i;
+
+function cleanWords(raw: string, forDedupe = false): string[] {
+  const { label, rest } =
+    forDedupe && prefixUnknownToDedupe.test(raw)
+      ? { label: '', rest: raw }
+      : stripStatementPrefix(raw);
   const segments = rest
     .split('*')
     .map((segment) => segment.trim())
-    .filter((segment) => segment && !gateways.has(normalizeText(segment)));
-  const words = segments
+    .filter(Boolean);
+  const merchants = segments.filter((segment) => !isGateway(segment));
+  const words = (merchants.length === 0 && !forDedupe ? segments : merchants)
     .join(' ')
     .replace(/\.com(?:\.br)?\b/gi, ' ')
     .replace(installment, ' ')
@@ -156,11 +171,23 @@ function cleanWords(raw: string): string[] {
   return [...labelWords, ...dropLocation(words)];
 }
 
-export function merchantKey(rawDescription: string): string {
-  return normalizeText(cleanWords(rawDescription).join(' '))
+function keyOf(words: string[]): string {
+  return normalizeText(words.join(' '))
     .replace(/[^a-z0-9& ]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const namelessTransfer = /^(?:pix(?: devolvido)?|transferencia) (?:para|de)$/;
+
+export function merchantKey(rawDescription: string): string {
+  const key = keyOf(cleanWords(rawDescription));
+  return namelessTransfer.test(key) ? '' : key;
+}
+
+// Saved in dedupe hashes: changing the result makes old lines import again.
+export function dedupeKey(rawDescription: string): string {
+  return keyOf(cleanWords(rawDescription, true));
 }
 
 function titleCase(word: string, index: number): string {
@@ -226,11 +253,13 @@ export function statementTokens(rawDescription: string): StatementToken[] {
     }
   }
   const words: string[] = [];
-  for (const segment of rest.split('*').map((part) => part.trim())) {
-    if (!segment) {
-      continue;
-    }
-    if (gateways.has(normalizeText(segment))) {
+  const segments = rest
+    .split('*')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const onlyGateways = segments.every(isGateway);
+  for (const segment of segments) {
+    if (!onlyGateways && isGateway(segment)) {
       tokens.push(...wordTokens(words.splice(0), !tokens.some((token) => token.kind === 'kept')));
       tokens.push({ text: `${segment}*`, kind: 'payment' });
     } else {

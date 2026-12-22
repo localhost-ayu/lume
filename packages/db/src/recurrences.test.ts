@@ -157,6 +157,13 @@ describe('subscriptions', () => {
     expect(await store.recurrences.customSubscriptions()).toEqual([]);
   });
 
+  it('keeps every letter of the name you add', async () => {
+    await store.recurrences.addCustomSubscription('Passe  Livros', 'monthly');
+    expect(await store.recurrences.customSubscriptions()).toEqual([
+      { name: 'Passe Livros', cadence: 'monthly' },
+    ]);
+  });
+
   it('labels a regular recurrence that is a known subscription', async () => {
     await spend('2026-09-05');
     await spend('2026-10-05');

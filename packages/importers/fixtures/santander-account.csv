@@ -1,0 +1,14 @@
+Extrato de conta corrente
+Nome;Fulana
+Agência;0001
+Conta;01.000000.1
+Período do extrato;01/11/2026 a 30/11/2026
+
+Lançamentos:
+Data;Descrição;Valor;Saldo
+28/11/2026;"Pagamento cartao credito bce
+28/11 06:50 cartao visa";-300,00;1.150,00
+20/11/2026;"Debito visa electron brasil
+19/11 padaria exemplo";-50,00;1.450,00
+05/11/2026;"Pix recebido
+Fulana de tal";1.000,00;1.500,00

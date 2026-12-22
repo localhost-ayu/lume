@@ -14,6 +14,8 @@ import { formatDate, formatMonthName } from '../../format';
 import { useToast } from '../../shell/useToast';
 import { CardDetailsFields } from '../settings/CardDetailsFields';
 import { BalanceTodayField } from '../settings/BalanceTodayField';
+import { CardFaces } from './CardFaces';
+import { CardInstallments } from './CardInstallments';
 import { BalanceHistory } from './BalanceHistory';
 import { YieldField } from './YieldField';
 import { AccountCheck } from './AccountCheck';
@@ -215,6 +217,11 @@ export function AccountsDesktop({ onBack, onImport }: Props) {
               selectedId={selected?.account.id ?? null}
               onPick={setSelectedId}
             />
+            <CardFaces
+              views={overview.active}
+              selectedId={selected?.account.id ?? null}
+              onPick={setSelectedId}
+            />
             {overview.archived.length > 0 && (
               <div className="accounts-archived">
                 <span className="muted">{t('accounts.archived')}</span>
@@ -342,6 +349,7 @@ export function AccountsDesktop({ onBack, onImport }: Props) {
                       </div>
                     </div>
                   )}
+                  <CardInstallments account={selected.account} />
                   <CardDetailsFields account={selected.account} />
                 </>
               ) : (

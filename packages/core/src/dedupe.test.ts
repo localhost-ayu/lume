@@ -58,6 +58,20 @@ describe('matchManualDuplicates', () => {
     ).toEqual(['m2', 'm1', null]);
   });
 
+  it('keeps a stand-in for the transfer line, whatever the order of the file', () => {
+    const lines = [
+      { occurredOn: '2026-11-15', amountCents: 15000 },
+      { occurredOn: '2026-11-14', amountCents: 15000 },
+      { occurredOn: '2026-11-16', amountCents: 15000, isTransfer: true },
+    ];
+    const standIn = { id: 's', occurredOn: '2026-11-14', amountCents: 15000, isStandIn: true };
+    expect(matchManualDuplicates(lines, [standIn])).toEqual([null, null, 's']);
+    expect(matchManualDuplicates(lines.slice(0, 2), [standIn])).toEqual([null, 's']);
+    expect(
+      matchManualDuplicates([{ occurredOn: '2026-11-16', amountCents: 15000 }], [standIn]),
+    ).toEqual([null]);
+  });
+
   it('ignores other amounts and dates beyond the tolerance', () => {
     expect(
       matchManualDuplicates(
