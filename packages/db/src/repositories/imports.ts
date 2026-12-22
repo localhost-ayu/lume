@@ -464,6 +464,18 @@ export function importsRepository(deps: RepositoryDeps) {
     return statements;
   }
 
+  // joins_total: 1 put its account in the total, 2 found the account already there.
+  async function leaveTotal(batchId: string): Promise<Statement[]> {
+    const [joined] = await driver.select<{ account_id: string }>(
+      `SELECT account_id FROM import_batches b
+       WHERE id = ? AND joins_total = 1 AND NOT EXISTS (
+         SELECT 1 FROM import_batches o
+         WHERE o.account_id = b.account_id AND o.id <> b.id AND o.status = 'committed')`,
+      [batchId],
+    );
+    return joined ? updateRow('accounts', joined.account_id, { include_in_total: 0 }, context) : [];
+  }
+
   async function plannedSources(ids: readonly string[]): Promise<Map<string, PlannedSource>> {
     if (ids.length === 0) {
       return new Map();
@@ -872,28 +884,26 @@ export function importsRepository(deps: RepositoryDeps) {
         return;
       }
       const finals = plannedFinals(source, row.amount_cents);
-      const planned = {
-        categoryId: finals.splitsJson ? null : (finals.categoryId ?? row.suggested_category_id),
-        description: finals.description || friendlyDescription(row.raw_description),
-        tagIdsJson: finals.tagIdsJson,
-        splitsJson: finals.splitsJson,
-      };
-      const splitsJson =
-        row.final_splits_json === planned.splitsJson ? null : row.final_splits_json;
+      const ownSplits = row.final_splits_json === finals.splitsJson ? null : row.final_splits_json;
       const next = accepted
-        ? planned
+        ? {
+            categoryId: finals.splitsJson ? null : (finals.categoryId ?? row.final_category_id),
+            description: finals.description || row.final_description,
+            tagIdsJson: finals.tagIdsJson ?? row.final_tag_ids_json,
+            splitsJson: finals.splitsJson ?? (finals.categoryId ? null : row.final_splits_json),
+          }
         : {
             categoryId:
-              !splitsJson && row.final_category_id === planned.categoryId
+              !ownSplits && row.final_category_id === (finals.splitsJson ? null : finals.categoryId)
                 ? row.suggested_category_id
                 : row.final_category_id,
             description:
-              row.final_description === planned.description
+              row.final_description === finals.description
                 ? friendlyDescription(row.raw_description)
                 : row.final_description,
             tagIdsJson:
-              row.final_tag_ids_json === planned.tagIdsJson ? null : row.final_tag_ids_json,
-            splitsJson,
+              row.final_tag_ids_json === finals.tagIdsJson ? null : row.final_tag_ids_json,
+            splitsJson: ownSplits,
           };
       await write([
         {
@@ -1192,6 +1202,11 @@ export function importsRepository(deps: RepositoryDeps) {
         if (source) {
           statements.push(
             ...softDeleteRow('transactions', source.id, context),
+            {
+              sql: `UPDATE import_rows SET status = 'new', duplicate_of = NULL, planned_id = ?
+                    WHERE duplicate_of = ? AND status = 'duplicate' AND transaction_id IS NULL`,
+              params: [source.id, source.id],
+            },
             ...plannedFields
               .filter((field) => field.entity_id === source.id)
               .flatMap((field) =>
@@ -1266,18 +1281,7 @@ export function importsRepository(deps: RepositoryDeps) {
         );
       }
       statements.push(...(await ruleHitStatements(rows, -1)));
-      const [joined] = await driver.select<{ account_id: string }>(
-        `SELECT account_id FROM import_batches b
-         WHERE id = ? AND joins_total = 1 AND NOT EXISTS (
-           SELECT 1 FROM import_batches o
-           WHERE o.account_id = b.account_id AND o.id <> b.id AND o.status = 'committed')`,
-        [batchId],
-      );
-      if (joined) {
-        statements.push(
-          ...updateRow('accounts', joined.account_id, { include_in_total: 0 }, context),
-        );
-      }
+      statements.push(...(await leaveTotal(batchId)));
       statements.push(
         {
           sql: 'UPDATE import_rows SET transaction_id = NULL WHERE batch_id = ?',
@@ -1306,8 +1310,8 @@ export function importsRepository(deps: RepositoryDeps) {
     },
 
     async moveBatch(batchId: string, accountId: string): Promise<string> {
-      const [batch] = await driver.select<{ account_id: string }>(
-        `SELECT account_id FROM import_batches WHERE id = ? AND status = 'committed'`,
+      const [batch] = await driver.select<{ account_id: string; joins_total: number }>(
+        `SELECT account_id, joins_total FROM import_batches WHERE id = ? AND status = 'committed'`,
         [batchId],
       );
       if (!batch) {
@@ -1375,9 +1379,21 @@ export function importsRepository(deps: RepositoryDeps) {
           ...updateRow('transactions', partner.id, { transfer_pair_id: null }, context),
         );
       }
+      let joinsTotal = batch.joins_total;
+      if (joinsTotal) {
+        const [target] = await driver.select<{ include_in_total: number }>(
+          'SELECT include_in_total FROM accounts WHERE id = ?',
+          [accountId],
+        );
+        joinsTotal = target?.include_in_total ? 2 : 1;
+        statements.push(
+          ...(await leaveTotal(batchId)),
+          ...updateRow('accounts', accountId, { include_in_total: 1 }, context),
+        );
+      }
       statements.push({
-        sql: 'UPDATE import_batches SET account_id = ?, joins_total = 0 WHERE id = ?',
-        params: [accountId, batchId],
+        sql: 'UPDATE import_batches SET account_id = ?, joins_total = ? WHERE id = ?',
+        params: [accountId, joinsTotal, batchId],
       });
       await write(statements);
       if (await balanceChecks.removeStatement(batchId)) {

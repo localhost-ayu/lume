@@ -551,4 +551,87 @@ describe('simulated lives', () => {
     await store.imports.revert(batchId);
     expect(await counts()).toBe(false);
   });
+
+  it('frees the line another open statement had matched to a planned entry', async () => {
+    const store = await freshStore(Date.UTC(2026, 10, 25, 12));
+    const accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+    await store.transactions.create({
+      accountId,
+      categoryId: null,
+      occurredOn: '2026-12-10',
+      amountCents: -5000,
+      description: 'Mercado Modelo',
+    });
+    const text = 'Compra - Mercado Modelo';
+    const first = await stageLines(store, accountId, [{ on: '2026-12-10', cents: -5000, text }]);
+    const second = await stageLines(store, accountId, [{ on: '2026-12-12', cents: -5000, text }]);
+    await store.imports.commit(second);
+    expect(await store.imports.listRows(first)).toMatchObject([
+      { status: 'new', duplicateOf: null, planned: null },
+    ]);
+    await store.imports.revert(second);
+    expect(await store.imports.listRows(first)).toMatchObject([
+      { status: 'new', planned: { accepted: false, description: 'Mercado Modelo' } },
+    ]);
+    await store.imports.commit(second);
+    await store.imports.commit(first);
+    const days = (await store.transactions.list()).map((transaction) => transaction.occurredOn);
+    expect(days.sort()).toEqual(['2026-12-10', '2026-12-12']);
+  });
+
+  it('keeps the chosen category and tags when the planned entry has none', async () => {
+    const store = await freshStore(Date.UTC(2026, 10, 25, 12));
+    const accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+    const chosen = (await store.categories.list()).filter((item) => item.kind === 'expense').at(-1);
+    await store.transactions.create({
+      accountId,
+      categoryId: null,
+      occurredOn: '2026-12-10',
+      amountCents: -5000,
+      description: 'Presente',
+    });
+    const batchId = await stageLines(store, accountId, [
+      { on: '2026-12-12', cents: -5000, text: 'Compra - Loja Xyz' },
+    ]);
+    const id = (await store.imports.listRows(batchId))[0]?.id ?? '';
+    await store.imports.updateRows([id], { categoryId: chosen?.id ?? null });
+    await store.imports.addTag([id], 'tag');
+    const kept = { categoryId: chosen?.id, tagIds: ['tag'] };
+    await store.imports.setPlanned(id, true);
+    expect(await store.imports.listRows(batchId)).toMatchObject([
+      { ...kept, description: 'Presente' },
+    ]);
+    await store.imports.setPlanned(id, false);
+    expect(await store.imports.listRows(batchId)).toMatchObject([kept]);
+  });
+
+  it('takes the place in the total along when a statement moves', async () => {
+    const store = await freshStore();
+    const make = (name: string, includeInTotal: boolean) =>
+      store.accounts.create({ name, kind: 'checking', includeInTotal });
+    const from = await make('A', false);
+    const outside = await make('B', false);
+    const inside = await make('C', true);
+    const counted = async () =>
+      (await store.accounts.list())
+        .filter((account) => account.includeInTotal)
+        .map((account) => account.name)
+        .sort();
+    const batchId = await stageLines(
+      store,
+      from,
+      [{ on: '2026-12-05', cents: -7000, text: 'Compra - Mercado Modelo' }],
+      { joinsTotal: true },
+    );
+    await store.imports.commit(batchId);
+    expect(await counted()).toEqual(['A', 'C']);
+    await store.imports.moveBatch(batchId, outside);
+    expect(await counted()).toEqual(['B', 'C']);
+    await store.imports.moveBatch(batchId, inside);
+    expect(await counted()).toEqual(['C']);
+    await store.imports.moveBatch(batchId, from);
+    expect(await counted()).toEqual(['A', 'C']);
+    await store.imports.revert(batchId);
+    expect(await counted()).toEqual(['C']);
+  });
 });
