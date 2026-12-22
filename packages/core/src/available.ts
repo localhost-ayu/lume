@@ -130,12 +130,13 @@ export function projectBalance(input: {
   until: IsoDate;
 }): MonthProjection | null {
   const { daily, today, until } = input;
+  const tomorrow = addDays(today, 1);
   const bills = [
     ...input.bills,
     ...input.openBills.map(({ dueOn, totalCents }) => ({ dueOn, owedCents: totalCents })),
   ].flatMap(({ dueOn, owedCents }) =>
-    dueOn !== null && dueOn > today && dueOn < until
-      ? [{ date: dueOn, amountCents: -owedCents, source: null }]
+    dueOn !== null && dueOn < until
+      ? [{ date: dueOn > today ? dueOn : tomorrow, amountCents: -owedCents, source: null }]
       : [],
   );
   const recurrences = input.recurrences.filter(

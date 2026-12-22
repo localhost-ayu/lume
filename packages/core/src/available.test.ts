@@ -210,6 +210,12 @@ describe('projectBalance', () => {
     );
   });
 
+  it('still takes out a bill due today or late', () => {
+    for (const dueOn of ['2026-12-01', '2026-12-02']) {
+      expect(end({ bills: [{ dueOn, owedCents: 100000 }] })).toBe(200000);
+    }
+  });
+
   it('counts dated bills and account recurrences that fall before the end', () => {
     expect(
       end({
