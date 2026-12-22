@@ -1266,6 +1266,95 @@ describe('simulated lives', () => {
     ]);
   });
 
+  describe('the other side made from the inbox', () => {
+    const paid = { on: '2026-12-10', cents: -90000, text: 'Pagamento de fatura' };
+    const payBill = async (store: LumeStore) => {
+      const { nubank } = await twoBanks(store);
+      const card = await store.accounts.create({ name: 'Cartão', kind: 'credit_card' });
+      const statement = await stageLines(store, nubank, [paid], own);
+      await store.imports.commit(statement);
+      const [bill] = await store.transfers.billPayments(today);
+      await store.transfers.payBill(bill?.transactionId ?? '', card);
+      expect(await brief(store)).toEqual([
+        [nubank, -90000, true],
+        [card, 90000, true],
+      ]);
+      return { nubank, card, statement, lineId: bill?.transactionId ?? '' };
+    };
+
+    it('goes away with the statement and the bill is asked about again', async () => {
+      const store = await freshStore();
+      const { nubank, statement } = await payBill(store);
+      await store.imports.revert(statement);
+      expect(await brief(store)).toEqual([]);
+      await store.imports.commit(statement);
+      expect(await brief(store)).toEqual([[nubank, -90000, false]]);
+      expect(await store.transfers.billPayments(today)).toHaveLength(1);
+    });
+
+    it.each([true, false])(
+      'goes away when the statement moves to its account (line already there: %s)',
+      async (isThere) => {
+        const store = await freshStore();
+        const { card, statement } = await payBill(store);
+        if (isThere) {
+          await store.imports.commit(await stageLines(store, card, [paid], own));
+        }
+        await store.imports.moveBatch(statement, card);
+        expect(await brief(store)).toEqual([[card, -90000, false]]);
+      },
+    );
+
+    it.each(['by hand', 'with the statement', 'with the statement, line already there'])(
+      'stays when the statement of the card has it and the line moves %s',
+      async (how) => {
+        const store = await freshStore();
+        const { card, statement, lineId } = await payBill(store);
+        const received = { on: paid.on, cents: 90000, text: 'Pagamento recebido' };
+        const isThere = how.endsWith('there');
+        const lines = isThere ? [received, paid] : [received];
+        await store.imports.commit(await stageLines(store, card, lines, own));
+        if (how === 'by hand') {
+          await store.transactions.update(lineId, { accountId: card });
+        } else {
+          await store.imports.moveBatch(statement, card);
+        }
+        expect(await brief(store)).toEqual([
+          [card, -90000, false],
+          [card, 90000, false],
+        ]);
+      },
+    );
+
+    it('goes away when the imported line moves by hand', async () => {
+      const store = await freshStore();
+      const { card, lineId } = await payBill(store);
+      await store.transactions.update(lineId, { accountId: card });
+      expect(await brief(store)).toEqual([[card, -90000, false]]);
+    });
+
+    it('goes away when a line typed by hand moves', async () => {
+      const store = await freshStore();
+      const { nubank } = await twoBanks(store);
+      const lineId = await store.transactions.create({
+        accountId: nubank,
+        categoryId: null,
+        occurredOn: '2026-12-10',
+        amountCents: -7000,
+        description: 'Aplicação RDB',
+      });
+      const names = { savings: 'Guardado', creditCard: 'Cartão' };
+      const applied = await store.transfers.applyMoves([lineId], names, [owner]);
+      const savings = applied.accountIds[0] ?? '';
+      expect(await brief(store)).toEqual([
+        [nubank, -7000, true],
+        [savings, 7000, true],
+      ]);
+      await store.transactions.update(lineId, { accountId: savings });
+      expect(await brief(store)).toEqual([[savings, -7000, false]]);
+    });
+  });
+
   it('keeps the category of a line while the other statement with it comes and goes', async () => {
     const store = await freshStore();
     const { nubank } = await twoBanks(store);

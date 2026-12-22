@@ -137,6 +137,45 @@ export function transfersRepository(deps: RepositoryDeps) {
     return (rows.find((row) => row.key === 'fees') ?? rows[0])?.id ?? null;
   }
 
+  // The pair takes the id of the side made here, which tells it from one typed by hand.
+  async function standInFor(transactionId: string, targetAccountId: string) {
+    const [row] = await driver.select<SideRow & { import_batch_id: string | null }>(
+      `SELECT id, account_id, occurred_on, amount_cents, description, import_batch_id
+       FROM transactions
+       WHERE id = ? AND deleted_at IS NULL AND transfer_pair_id IS NULL`,
+      [transactionId],
+    );
+    if (!row) {
+      throw new Error(`Transaction ${transactionId} cannot be paired`);
+    }
+    const counterpartId = context.newId();
+    const statements = [
+      ...insertRow(
+        'transactions',
+        {
+          id: counterpartId,
+          account_id: targetAccountId,
+          category_id: null,
+          occurred_on: row.occurred_on,
+          amount_cents: -row.amount_cents,
+          description: row.description,
+          merchant_key: merchantKey(row.description) || null,
+          source: 'manual',
+          import_batch_id: row.import_batch_id,
+          transfer_pair_id: counterpartId,
+        },
+        context,
+      ),
+      ...updateRow(
+        'transactions',
+        row.id,
+        { transfer_pair_id: counterpartId, category_id: null },
+        context,
+      ),
+    ];
+    return { counterpartId, statements };
+  }
+
   const repository = {
     async suggestions(today: IsoDate): Promise<TransferSuggestion[]> {
       const since = addDays(today, -lookbackDays);
@@ -476,39 +515,8 @@ export function transfersRepository(deps: RepositoryDeps) {
     },
 
     async payBill(transactionId: string, targetAccountId: string): Promise<string> {
-      const [row] = await driver.select<SideRow>(
-        `SELECT id, account_id, occurred_on, amount_cents, description FROM transactions
-         WHERE id = ? AND deleted_at IS NULL AND transfer_pair_id IS NULL`,
-        [transactionId],
-      );
-      if (!row) {
-        throw new Error(`Transaction ${transactionId} cannot be paired`);
-      }
-      const counterpartId = context.newId();
-      const pairId = context.newId();
-      await write([
-        ...insertRow(
-          'transactions',
-          {
-            id: counterpartId,
-            account_id: targetAccountId,
-            category_id: null,
-            occurred_on: row.occurred_on,
-            amount_cents: -row.amount_cents,
-            description: row.description,
-            merchant_key: merchantKey(row.description) || null,
-            source: 'manual',
-            transfer_pair_id: pairId,
-          },
-          context,
-        ),
-        ...updateRow(
-          'transactions',
-          row.id,
-          { transfer_pair_id: pairId, category_id: null },
-          context,
-        ),
-      ]);
+      const { counterpartId, statements } = await standInFor(transactionId, targetAccountId);
+      await write(statements);
       return counterpartId;
     },
 
@@ -628,32 +636,12 @@ export function transfersRepository(deps: RepositoryDeps) {
                 : newOtherOwnAccount,
           row.accountId,
         );
-        const counterpartId = context.newId();
-        const pairId = context.newId();
-        applied.counterparts.push({ transactionId: row.transactionId, counterpartId });
-        statements.push(
-          ...insertRow(
-            'transactions',
-            {
-              id: counterpartId,
-              account_id: target,
-              category_id: null,
-              occurred_on: row.occurredOn,
-              amount_cents: -row.amountCents,
-              description: row.description,
-              merchant_key: merchantKey(row.description) || null,
-              source: 'manual',
-              transfer_pair_id: pairId,
-            },
-            context,
-          ),
-          ...updateRow(
-            'transactions',
-            row.transactionId,
-            { transfer_pair_id: pairId, category_id: null },
-            context,
-          ),
-        );
+        const standIn = await standInFor(row.transactionId, target);
+        applied.counterparts.push({
+          transactionId: row.transactionId,
+          counterpartId: standIn.counterpartId,
+        });
+        statements.push(...standIn.statements);
       }
       if (statements.length > 0) {
         await write(statements);

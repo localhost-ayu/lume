@@ -377,19 +377,28 @@ export async function leaveAccount(deps: RepositoryDeps, line: StoredLine, to: s
     return { statements, returnedCents: 0 };
   }
   const statements = await unpairStatements(deps, line.id);
-  const isStandIn = partner.source !== 'import' && partner.import_batch_id !== null;
-  if (isStandIn && partner.import_batch_id === line.import_batch_id) {
+  if (partner.is_stand_in) {
     statements.push(...softDeleteRow('transactions', partner.id, context));
   }
   return { statements, returnedCents: ownFee?.amount_cents ?? 0 };
 }
 
+// is_stand_in: made by the app for this line, and no statement has it as a line of its own.
 async function partnerOf({ driver }: RepositoryDeps, line: StoredLine) {
   const [partner] = line.transfer_pair_id
-    ? await driver.select<Pick<StoredLine, 'id' | 'account_id' | 'source' | 'import_batch_id'>>(
-        `SELECT id, account_id, source, import_batch_id FROM transactions
+    ? await driver.select<
+        Pick<StoredLine, 'id' | 'account_id' | 'source' | 'import_batch_id'> & {
+          is_stand_in: number | null;
+        }
+      >(
+        `SELECT id, account_id, source, import_batch_id,
+                source <> 'import' AND (id = transfer_pair_id OR import_batch_id = ?)
+                  AND NOT EXISTS (SELECT 1 FROM import_rows r
+                                  WHERE r.duplicate_of = t.id AND r.status = 'duplicate')
+                  AS is_stand_in
+         FROM transactions t
          WHERE transfer_pair_id = ? AND id <> ? AND deleted_at IS NULL`,
-        [line.transfer_pair_id, line.id],
+        [line.import_batch_id, line.transfer_pair_id, line.id],
       )
     : [];
   return partner;
@@ -417,7 +426,7 @@ async function joinSaved(
         ? updateRow('transactions', partner.id, { import_batch_id: saved.import_batch_id }, context)
         : []),
     );
-  } else if (partner && isOurs) {
+  } else if (partner?.is_stand_in) {
     statements.push(...softDeleteRow('transactions', partner.id, context));
   } else if (partner) {
     statements.push(...(await unpairStatements(deps, line.id)));
