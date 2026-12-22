@@ -370,6 +370,9 @@ function PaletteBody({
   const questionCommand = useCallback(
     (question: string): Command[] => {
       const found = answer(question);
+      const text = t(found?.count === 1 ? 'palette.preview.answerOne' : 'palette.preview.answer', {
+        count: found?.count ?? 0,
+      });
       return found
         ? [
             {
@@ -382,10 +385,13 @@ function PaletteBody({
                 kicker: t(found.direction === 'in' ? 'home.in' : 'home.out'),
                 big: formatMoney(found.cents, { locale }),
                 size: 'money',
-                text: t(
-                  found.count === 1 ? 'palette.preview.answerOne' : 'palette.preview.answer',
-                  { count: found.count },
-                ),
+                text: found.month
+                  ? t('palette.preview.answerMonth', {
+                      start: formatDate(found.month.start, locale),
+                      end: formatDate(found.month.end, locale),
+                      text,
+                    })
+                  : text,
                 enter: t('palette.enter.answer'),
               },
             },

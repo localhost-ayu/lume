@@ -1,13 +1,13 @@
 import {
   amountBins,
+  answerQuestion,
   binCounts,
   binWords,
-  countsInTotals,
   filterSearch,
+  matchedCents,
   nameWord,
   normalizeText,
   parseSearch,
-  questionSearch,
   searchWords,
   strongestFilter,
   suggestQuery,
@@ -36,6 +36,7 @@ export type SavedSearch = { name: string; query: string };
 export type SearchSort = 'recent' | 'largest';
 
 export type SearchRow = SearchItem & {
+  splits: NonNullable<SearchItem['splits']>;
   transaction: Transaction;
   color: string | null;
   accountName: string;
@@ -105,11 +106,16 @@ function useSearchRows() {
     const accountNames = new Map(accounts.map((account) => [account.id, account.name]));
     return transactions.map((transaction) => {
       const category = byId.get(transaction.categoryId ?? '');
+      const splits = transaction.splits.map((split) => ({
+        ...split,
+        categoryName: byId.get(split.categoryId ?? '')?.name ?? '',
+      }));
       return {
         transaction,
         description: transaction.description,
         categoryId: transaction.categoryId,
-        categoryName: category?.name ?? '',
+        categoryName: category?.name ?? splits.map((split) => split.categoryName).join(', '),
+        splits,
         accountId: transaction.accountId,
         accountName: accountNames.get(transaction.accountId) ?? '',
         tagNames: (tagsByTransaction?.get(transaction.id) ?? []).map(
@@ -129,49 +135,12 @@ function useSearchRows() {
   return { rows, vocabulary, loading };
 }
 
-export type Answer = { query: string; cents: number; count: number; direction: 'in' | 'out' };
-
 export function useQuestions() {
   const { rows, vocabulary } = useSearchRows();
-  const { byId } = useCategoryLookup();
-  const parts = useMemo(
-    () =>
-      rows
-        .filter((row) => countsInTotals(row.transaction))
-        .flatMap((row) =>
-          row.transaction.splits.length === 0
-            ? [row]
-            : row.transaction.splits.map((split) => ({
-                ...row,
-                categoryId: split.categoryId,
-                categoryName: byId.get(split.categoryId ?? '')?.name ?? '',
-                amountCents: split.amountCents,
-              })),
-        ),
-    [byId, rows],
-  );
+  const items = useMemo(() => rows.map((row) => ({ ...row.transaction, ...row })), [rows]);
   return useCallback(
-    (question: string): Answer | null => {
-      const query = questionSearch(question, vocabulary.today);
-      if (!query) {
-        return null;
-      }
-      const tokens = parseSearch(query, vocabulary);
-      const found = filterSearch(parts, tokens);
-      if (found.length === 0 && tokens.some((token) => token.type === 'text')) {
-        return null;
-      }
-      const cents = found.reduce((sum, row) => sum + row.amountCents, 0);
-      return {
-        query,
-        cents: Math.abs(cents),
-        count: new Set(found.map((row) => row.transaction.id)).size,
-        direction: tokens.some((token) => token.type === 'direction' && token.direction === 'in')
-          ? 'in'
-          : 'out',
-      };
-    },
-    [parts, vocabulary],
+    (question: string) => answerQuestion(question, items, vocabulary),
+    [items, vocabulary],
   );
 }
 
@@ -184,7 +153,11 @@ export function useSearch(initialQuery = '') {
   const views = useSavedSearches();
 
   const tokens = useMemo(() => parseSearch(query, vocabulary), [query, vocabulary]);
-  const found = useMemo(() => filterSearch(rows, tokens), [rows, tokens]);
+  const found = useMemo(
+    () =>
+      filterSearch(rows, tokens).map((row) => ({ ...row, amountCents: matchedCents(row, tokens) })),
+    [rows, tokens],
+  );
   const results = useMemo(
     () =>
       sort === 'largest'
@@ -256,7 +229,8 @@ export function useSearch(initialQuery = '') {
         word: nameWord(category.name),
         label: category.name,
         color: category.color,
-        count: categoryPool.filter((row) => row.categoryId === category.id).length,
+        count: filterSearch(categoryPool, [{ type: 'category', word: '', categoryId: category.id }])
+          .length,
         active: active(
           'category',
           (token) => token.type === 'category' && token.categoryId === category.id,

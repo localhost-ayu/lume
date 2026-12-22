@@ -26,6 +26,7 @@ export type SearchItem = {
   description: string;
   categoryId: string | null;
   categoryName: string;
+  splits?: readonly { categoryId: string | null; categoryName: string; amountCents: Cents }[];
   accountId: string;
   tagNames: readonly string[];
   amountCents: Cents;
@@ -166,7 +167,7 @@ function matchesToken(item: SearchItem, token: SearchToken): boolean {
 
 const anyOfTypes = new Set<SearchTokenType>(['category', 'account', 'month', 'year']);
 
-export function matchesSearch(item: SearchItem, tokens: readonly SearchToken[]): boolean {
+function matchesTokens(item: SearchItem, tokens: readonly SearchToken[]): boolean {
   const anyOf = new Map<SearchTokenType, boolean>();
   for (const token of tokens) {
     const matched = matchesToken(item, token);
@@ -177,6 +178,21 @@ export function matchesSearch(item: SearchItem, tokens: readonly SearchToken[]):
     }
   }
   return [...anyOf.values()].every(Boolean);
+}
+
+function matchedParts(item: SearchItem, tokens: readonly SearchToken[]) {
+  const parts = item.splits?.length ? item.splits : [item];
+  return parts.filter(({ categoryId, categoryName }) =>
+    matchesTokens({ ...item, categoryId, categoryName }, tokens),
+  );
+}
+
+export function matchesSearch(item: SearchItem, tokens: readonly SearchToken[]): boolean {
+  return matchedParts(item, tokens).length > 0;
+}
+
+export function matchedCents(item: SearchItem, tokens: readonly SearchToken[]): Cents {
+  return matchedParts(item, tokens).reduce((sum, part) => sum + part.amountCents, 0);
 }
 
 export function filterSearch<T extends SearchItem>(

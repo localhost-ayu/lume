@@ -6,6 +6,7 @@ import {
   editDistance,
   amountBins,
   filterSearch,
+  matchedCents,
   nameWord,
   parseSearch,
   strongestFilter,
@@ -109,6 +110,27 @@ describe('filterSearch', () => {
   it('accepts any of several categories, accounts or months', () => {
     expect(run('lazer alimentação')).toHaveLength(3);
     expect(run('dez nov ifood')).toHaveLength(2);
+  });
+});
+
+describe('split purchases', () => {
+  const split = item({
+    description: 'Atacado',
+    categoryId: null,
+    categoryName: 'Alimentação, Lazer',
+    amountCents: -15000,
+    splits: [
+      { categoryId: 'food', categoryName: 'Alimentação', amountCents: -10000 },
+      { categoryId: 'fun', categoryName: 'Lazer', amountCents: -5000 },
+    ],
+  });
+  const cents = (query: string) => matchedCents(split, parseSearch(query, vocabulary));
+
+  it('counts only the parts in the category searched', () => {
+    expect(cents('alimentação')).toBe(-10000);
+    expect(cents('alimentação lazer')).toBe(-15000);
+    expect(cents('atacado >120')).toBe(-15000);
+    expect(filterSearch([split], parseSearch('lazer', vocabulary))).toEqual([split]);
   });
 });
 
