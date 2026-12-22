@@ -21,7 +21,7 @@ const earnedWords = new Set(
 const fillers = new Set(
   (
     'quanto eu nos foi ja que com o a os as um uma no na nos nas em de do da dos das ao pelo pela ' +
-    'meu minha meus minhas conta contas e ' +
+    'meu minha meus minhas e ' +
     'how much did i we have the on in at for my from and'
   ).split(' '),
 );

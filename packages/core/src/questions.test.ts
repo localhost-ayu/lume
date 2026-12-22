@@ -85,5 +85,6 @@ describe('answerQuestion', () => {
   it('has no month for other periods and no answer for unknown names', () => {
     expect(ask('quanto gastei em 2026?')).toMatchObject({ cents: 600, month: null });
     expect(ask('quanto gastei com padaria este mês?')).toBeNull();
+    expect(ask('quanto gastei com contas este mês?')).toBeNull();
   });
 });
