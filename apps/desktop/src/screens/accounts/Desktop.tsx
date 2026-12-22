@@ -14,6 +14,7 @@ import { formatDate, formatMonthName } from '../../format';
 import { useToast } from '../../shell/useToast';
 import { CardDetailsFields } from '../settings/CardDetailsFields';
 import { BalanceTodayField } from '../settings/BalanceTodayField';
+import { CardFaces } from './CardFaces';
 import { CardInstallments } from './CardInstallments';
 import { BalanceHistory } from './BalanceHistory';
 import { YieldField } from './YieldField';
@@ -212,6 +213,11 @@ export function AccountsDesktop({ onBack, onImport }: Props) {
               <p className="muted accounts-note">{totalNote}</p>
             </div>
             <AccountPillars
+              views={overview.active}
+              selectedId={selected?.account.id ?? null}
+              onPick={setSelectedId}
+            />
+            <CardFaces
               views={overview.active}
               selectedId={selected?.account.id ?? null}
               onPick={setSelectedId}

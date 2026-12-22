@@ -1,6 +1,7 @@
-import { createUlid, formatMoney, institutions, sameInstitution } from '@lume/core';
-import type { Account, AccountKind } from '@lume/db';
+import { addDays, createUlid, formatMoney, institutions, sameInstitution } from '@lume/core';
+import type { AccountKind } from '@lume/db';
 import {
+  accountLabel,
   acceptedFormats,
   applyIssueFixes,
   fixableLines,
@@ -11,6 +12,7 @@ import {
   type ParseIssue,
   useAccounts,
   useCrossAccountMatch,
+  useLiveQuery,
   useSettings,
   useStatementImport,
   useStore,
@@ -18,7 +20,7 @@ import {
   type TriedParser,
 } from '@lume/ui';
 import { Check, CircleMinus, FileText, Info } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { formatDate } from '../format';
 import { Overlay } from './Overlay';
 import { useToast } from './useToast';
@@ -27,13 +29,9 @@ export type PickedFile = { id: number; name: string; bytes: Uint8Array; accountI
 
 const newAccount = '__new__';
 
-function accountLabel(account: Account): string {
-  return account.institution ? `${account.institution} · ${account.name}` : account.name;
-}
-
 type Stage =
   | { kind: 'reading' }
-  | { kind: 'teach'; sketch: CsvSketch; tried: TriedParser[] }
+  | { kind: 'teach'; sketch: CsvSketch; tried: TriedParser[]; replaces?: string }
   | { kind: 'repeated'; prepared: PreparedImport }
   | { kind: 'ready'; prepared: PreparedImport };
 
@@ -104,6 +102,7 @@ export function ImportDialog({
           size={formatBytes(file.bytes.length, settings.locale)}
           sketch={stage.sketch}
           tried={stage.tried}
+          replaces={stage.replaces}
           onClose={onClose}
           onTaught={() => setAttempt((current) => current + 1)}
         />
@@ -124,6 +123,12 @@ export function ImportDialog({
           key={stage.prepared.fileHash}
           prepared={stage.prepared}
           initialAccountId={file.accountId}
+          onBank={(institution) =>
+            setStage({ kind: 'ready', prepared: { ...stage.prepared, institution } })
+          }
+          onReadAgain={(sketch) =>
+            setStage({ kind: 'teach', sketch, tried: [], replaces: stage.prepared.parser.id })
+          }
           onClose={onClose}
           onStaged={onStaged}
         />
@@ -137,6 +142,7 @@ function TeachFormat({
   size,
   sketch,
   tried,
+  replaces,
   onClose,
   onTaught,
 }: {
@@ -144,12 +150,13 @@ function TeachFormat({
   size: string;
   sketch: CsvSketch;
   tried: TriedParser[];
+  replaces: string | undefined;
   onClose: () => void;
   onTaught: () => void;
 }) {
   const { t } = useSettings();
   const { teach } = useStatementImport();
-  const [mapping, setMapping] = useState(false);
+  const [mapping, setMapping] = useState(replaces !== undefined);
   const [roles, setRoles] = useState<ColumnRole[]>(sketch.columns.map((column) => column.guess));
   const [name, setName] = useState(fileName.replace(/\.[^.]+$/, ''));
   const [accountKind, setAccountKind] = useState<'checking' | 'credit_card'>('checking');
@@ -166,6 +173,7 @@ function TeachFormat({
       delimiter: sketch.delimiter,
       roles,
       accountKind,
+      ...(replaces ? { replaces } : {}),
     });
     onTaught();
   }
@@ -191,20 +199,24 @@ function TeachFormat({
           </p>
         </div>
       </div>
-      <h2 className="import-state-title">{t('import.teach.title')}</h2>
+      <h2 className="import-state-title">
+        {t(replaces ? 'import.teach.again' : 'import.teach.title')}
+      </h2>
       <div className="import-teach-columns">
-        <div className="import-teach-group">
-          <p className="detail-label">{t('import.teach.tried')}</p>
-          {tried.map((item) => (
-            <div key={item.label} className="import-tried">
-              <CircleMinus size={16} aria-hidden="true" />
-              <div>
-                <p>{item.label}</p>
-                <p className="muted">{t(`import.teach.why.${item.kind}`)}</p>
+        {tried.length > 0 && (
+          <div className="import-teach-group">
+            <p className="detail-label">{t('import.teach.tried')}</p>
+            {tried.map((item) => (
+              <div key={item.label} className="import-tried">
+                <CircleMinus size={16} aria-hidden="true" />
+                <div>
+                  <p>{item.label}</p>
+                  <p className="muted">{t(`import.teach.why.${item.kind}`)}</p>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
         <div className="import-teach-group">
           <p className="detail-label">{t('import.teach.found')}</p>
           {sketch.columns.map((column, index) => {
@@ -407,18 +419,24 @@ function IssueRow({
 function ImportForm({
   prepared,
   initialAccountId,
+  onBank,
+  onReadAgain,
   onClose,
   onStaged,
 }: {
   prepared: PreparedImport;
   initialAccountId: string | undefined;
+  onBank: (bank: string) => void;
+  onReadAgain: (sketch: CsvSketch) => void;
   onClose: () => void;
   onStaged: (batchId: string) => void;
 }) {
-  const { t } = useSettings();
+  const { t, settings } = useSettings();
+  const [correcting, setCorrecting] = useState(false);
   const store = useStore();
   const { suggestedAccount, stage } = useStatementImport();
-  const { data: accounts = [] } = useAccounts();
+  const { data: loadedAccounts } = useAccounts();
+  const accounts = useMemo(() => loadedAccounts ?? [], [loadedAccounts]);
   const [accountId, setAccountId] = useState<string>(initialAccountId ?? '');
   const [newName, setNewName] = useState(t(`account.kind.${prepared.parser.accountKind}`));
   const [newBank, setNewBank] = useState(prepared.institution ?? '');
@@ -438,6 +456,14 @@ function ImportForm({
           sameInstitution(account.institution, bankMismatch),
       )
     : undefined;
+  const { data: committed } = useLiveQuery('import:committed', (s) =>
+    s.imports.listBatches('committed'),
+  );
+  const isOutside = chosen !== undefined && !chosen.includeInTotal;
+  const isFirstImport =
+    committed !== undefined && !committed.some((batch) => batch.accountId === chosen?.id);
+  const [includeChoice, setIncludeChoice] = useState<boolean | null>(null);
+  const include = isOutside && (includeChoice ?? isFirstImport);
   const crossAccount = cross
     ? accounts.find((account) => account.id === cross.accountId)
     : undefined;
@@ -445,11 +471,11 @@ function ImportForm({
   const [fixedLines, setFixedLines] = useState<ReadonlySet<number>>(new Set());
 
   useEffect(() => {
-    if (accountId || accounts.length === 0) {
+    if (accountId || !loadedAccounts) {
       return;
     }
     let active = true;
-    void suggestedAccount(prepared, accounts).then((id) => {
+    void suggestedAccount(prepared, loadedAccounts).then((id) => {
       if (active) {
         setAccountId(id ?? newAccount);
       }
@@ -457,11 +483,14 @@ function ImportForm({
     return () => {
       active = false;
     };
-  }, [accounts, accountId, prepared, suggestedAccount]);
+  }, [loadedAccounts, accountId, prepared, suggestedAccount]);
 
   const result = applyIssueFixes(prepared.result, fixedLines);
   const { issues } = prepared.result;
   const pending = result.issues.filter((issue) => issue.reason !== 'broken-text').length;
+  const { accountKind } = prepared.parser;
+  const period = prepared.result.statement?.period;
+  const { sketch } = prepared;
   const unfixed = fixableLines(prepared.result).filter((line) => !fixedLines.has(line));
 
   async function submit() {
@@ -477,6 +506,9 @@ function ImportForm({
         kind,
         institution: newBank.trim() || null,
       });
+    }
+    if (include) {
+      await store.accounts.update(target, { includeInTotal: true });
     }
     const batchId = await stage({ ...prepared, result }, target);
     onClose();
@@ -495,14 +527,66 @@ function ImportForm({
       <div className="import-file">
         <FileText size={20} strokeWidth={1.75} aria-hidden="true" />
         <div>
-          <strong>{prepared.fileName}</strong>
+          <strong>
+            {prepared.institution
+              ? t(`import.guess.${accountKind}`, { bank: prepared.institution })
+              : t(`import.guess.${accountKind}Unknown`)}
+          </strong>
+          <p className="muted import-file-name">{prepared.fileName}</p>
           <p className="muted">
-            {prepared.parser.label} ·{' '}
+            {period &&
+              `${t('import.guess.period', {
+                from: formatDate(period.start, settings.locale),
+                to: formatDate(addDays(period.end, -1), settings.locale),
+              })} · `}
             {t('import.dialog.lines', { count: result.transactions.length })}
             {pending > 0 && ` · ${t('import.dialog.issues', { count: pending })}`}
           </p>
         </div>
+        {!correcting && (
+          <button className="link-button" type="button" onClick={() => setCorrecting(true)}>
+            {t('import.guess.wrong')}
+          </button>
+        )}
       </div>
+      {correcting && (
+        <div className="import-correct">
+          <label className="field">
+            <span>{t('import.guess.bank')}</span>
+            <input
+              className="input"
+              list="import-banks"
+              placeholder={t('account.institutionPlaceholder')}
+              defaultValue={prepared.institution ?? ''}
+              autoFocus
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  event.currentTarget.blur();
+                }
+              }}
+              onBlur={(event) => {
+                const bank = event.target.value.trim();
+                if (bank && bank !== prepared.institution) {
+                  setNewBank(bank);
+                  setAccountId('');
+                  onBank(bank);
+                }
+              }}
+            />
+          </label>
+          {sketch && (
+            <button className="link-button" type="button" onClick={() => onReadAgain(sketch)}>
+              {t('import.guess.columns')}
+            </button>
+          )}
+        </div>
+      )}
+      <datalist id="import-banks">
+        {institutions.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
       {issues.length > 0 && (
         <div className="import-issues">
           <div className="import-progress" aria-hidden="true">
@@ -557,11 +641,6 @@ function ImportForm({
               value={newBank}
               onChange={(event) => setNewBank(event.target.value)}
             />
-            <datalist id="import-banks">
-              {institutions.map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
           </label>
           <label className="field">
             <span>{t('import.dialog.newAccountName')}</span>
@@ -572,6 +651,16 @@ function ImportForm({
             />
           </label>
         </div>
+      )}
+      {isOutside && (
+        <label className="import-include">
+          <input
+            type="checkbox"
+            checked={include}
+            onChange={(event) => setIncludeChoice(event.target.checked)}
+          />
+          {t('import.dialog.include')}
+        </label>
       )}
       {bankMismatch && chosen?.institution && (
         <p className="import-warning" role="status">
@@ -625,7 +714,7 @@ function ImportForm({
                 count: result.transactions.length,
                 later: pending,
               })
-            : t('import.dialog.review')}
+            : t('import.guess.confirm')}
         </button>
       </div>
     </form>

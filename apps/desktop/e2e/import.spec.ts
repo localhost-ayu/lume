@@ -28,7 +28,7 @@ test('imports, reviews, confirms and undoes a nubank account statement', async (
   await finishOnboarding(page);
 
   const dialog = await importFile(page, 'nubank-account.csv');
-  await expect(dialog).toContainText('Nubank — Conta (CSV)');
+  await expect(dialog).toContainText('Parece um extrato de conta do Nubank');
   await expect(dialog).toContainText('6 linhas lidas');
   await dialog.getByRole('button', { name: 'Revisar' }).click();
 

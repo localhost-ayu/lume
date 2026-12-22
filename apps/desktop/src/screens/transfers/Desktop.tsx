@@ -1,5 +1,6 @@
 import { formatMoney, transferPairKey, type TransferReason } from '@lume/core';
 import {
+  accountLabel,
   accountPaletteSize,
   categoryColor,
   useAccounts,
@@ -10,6 +11,7 @@ import {
   type TransferPairView,
   useDelayedFlag,
 } from '@lume/ui';
+import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 import { formatDate, formatMonthName } from '../../format';
 import { ListSkeleton } from '../../shell/ListSkeleton';
@@ -41,7 +43,10 @@ export function TransfersDesktop({ onBack }: Props) {
     const stored = Number(account?.color);
     const colorIndex =
       account?.color != null && Number.isInteger(stored) ? stored : index % accountPaletteSize;
-    return { name: account?.name ?? '', color: categoryColor(preset, Math.max(colorIndex, 0)) };
+    return {
+      name: account ? accountLabel(account) : '',
+      color: categoryColor(preset, Math.max(colorIndex, 0)),
+    };
   };
 
   const resolvedKeys = new Set(resolved.map((item) => transferPairKey(item.pair)));
@@ -218,6 +223,34 @@ export function TransfersDesktop({ onBack }: Props) {
               {pending.map((pair) => card(pair))}
               {resolved.map((item) => card(item.pair, item))}
             </>
+          )}
+          {transfers.flows.length > 0 && (
+            <section className="transfer-flows" aria-labelledby="transfer-flows-title">
+              <h2 id="transfer-flows-title">
+                {t('transfers.flows', { month: formatMonthName(transfers.month.start, locale) })}
+              </h2>
+              <ul>
+                {transfers.flows.map((flow) => {
+                  const from = accountView(flow.fromId);
+                  const to = accountView(flow.toId);
+                  return (
+                    <li key={`${flow.fromId}-${flow.toId}`}>
+                      <span className="pair-dot" style={{ background: from.color }} />
+                      <span>{from.name}</span>
+                      <ArrowRight size={14} role="img" aria-label="→" />
+                      <span className="pair-dot" style={{ background: to.color }} />
+                      <span>{to.name}</span>
+                      <span className="muted transfer-flow-count">
+                        {t(flow.count === 1 ? 'transfers.flowOne' : 'transfers.flowMany', {
+                          count: flow.count,
+                        })}
+                      </span>
+                      <span className="money">{money(flow.totalCents)}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           )}
           <p className="muted transfers-explain">{t('transfers.explain')}</p>
         </section>

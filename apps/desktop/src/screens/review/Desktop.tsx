@@ -1,4 +1,5 @@
 import {
+  accountLabel,
   Money,
   reviewFilters,
   useAccountLookup,
@@ -12,8 +13,14 @@ import {
   type ImportReview,
   useDelayedFlag,
 } from '@lume/ui';
-import { newCardAccount, newOtherOwnAccount, newSavingsAccount } from '@lume/db';
-import { formatMoney } from '@lume/core';
+import {
+  bankOfNewAccount,
+  newBankAccount,
+  newCardAccount,
+  newOtherOwnAccount,
+  newSavingsAccount,
+} from '@lume/db';
+import { counterpartBank, formatMoney, sameInstitution } from '@lume/core';
 import type { Account } from '@lume/db';
 import { Check, ChevronDown, FileText, Repeat2, Sparkles, Split, X } from 'lucide-react';
 import {
@@ -164,7 +171,10 @@ export function ReviewDesktop({ batchId, onDone, onBack, onOpenBackups }: Props)
   }
 
   const nothingNew = !review.loading && summary.included === 0;
-  const accountName = (id: string) => accounts.get(id)?.name ?? '';
+  const accountName = (id: string) => {
+    const account = accounts.get(id);
+    return account ? accountLabel(account) : '';
+  };
   const movableAccounts = [...accounts.values()].filter((account) => !account.archivedAt);
 
   return (
@@ -488,14 +498,18 @@ function ReviewRow({
 }) {
   const { t } = useSettings();
   const kind = row.amountCents < 0 ? 'expense' : 'income';
-  const moveAccountName = (id: string) =>
-    id === newSavingsAccount
+  const moveAccountName = (id: string) => {
+    const newBank = bankOfNewAccount(id);
+    return id === newSavingsAccount
       ? t('review.move.newSavings')
       : id === newCardAccount
         ? t('review.move.newCard')
         : id === newOtherOwnAccount
           ? t('review.move.newOther')
-          : accountName(id);
+          : newBank
+            ? t('review.move.newBank', { bank: newBank })
+            : accountName(id);
+  };
   const included = row.status === 'new';
   const selected = review.selected.has(row.id) || review.focusedId === row.id;
 
@@ -553,7 +567,8 @@ function ReviewRow({
                 <X size={11} aria-hidden="true" />
               </button>
             )}
-            {!transferAccount && (
+            {row.planned && <PlannedControl row={row} review={review} locale={locale} />}
+            {!transferAccount && included && (
               <MoveControl row={row} review={review} otherAccounts={otherAccounts} />
             )}
             {row.tagIds.map((tagId) => (
@@ -646,6 +661,42 @@ function ReviewRow({
   );
 }
 
+function PlannedControl({
+  row,
+  review,
+  locale,
+}: {
+  row: ImportRow;
+  review: ImportReview;
+  locale: string;
+}) {
+  const { t } = useSettings();
+  if (!row.planned || row.status !== 'new') {
+    return null;
+  }
+  const { accepted } = row.planned;
+  const label = t(accepted ? 'review.planned.accepted' : 'review.planned.offer', {
+    description: row.planned.description,
+    amount: formatMoney(Math.abs(row.planned.amountCents), { locale }),
+    date: formatDate(row.planned.occurredOn, locale),
+  });
+  return (
+    <button
+      className="tag tag-remove review-moved"
+      type="button"
+      title={accepted ? t('review.planned.undo') : undefined}
+      aria-label={accepted ? `${label}. ${t('review.planned.undo')}` : undefined}
+      onClick={(event) => {
+        event.stopPropagation();
+        void review.setPlanned(row.id, !accepted);
+      }}
+    >
+      {label}
+      {accepted && <X size={11} aria-hidden="true" />}
+    </button>
+  );
+}
+
 function MoveControl({
   row,
   review,
@@ -691,24 +742,30 @@ function MoveControl({
     );
   }
   const own = !row.move && row.ownTransfer !== null;
+  const bank = own ? counterpartBank(row.rawDescription) : null;
   const placeholder = own
-    ? newOtherOwnAccount
+    ? bank
+      ? newBankAccount(bank)
+      : newOtherOwnAccount
     : row.move === 'cardTopUp'
       ? newCardAccount
       : newSavingsAccount;
-  const placeholderName = t(
-    own
-      ? 'review.move.newOther'
-      : row.move === 'cardTopUp'
-        ? 'review.move.newCard'
-        : 'review.move.newSavings',
-  );
+  const placeholderName = bank
+    ? t('review.move.newBank', { bank })
+    : t(
+        own
+          ? 'review.move.newOther'
+          : row.move === 'cardTopUp'
+            ? 'review.move.newCard'
+            : 'review.move.newSavings',
+      );
   const targets = otherAccounts.filter((account) =>
     row.move === 'cardTopUp' ? account.kind === 'credit_card' : account.kind !== 'credit_card',
   );
   const hasPlaceholderKind = targets.some((account) =>
     own
-      ? account.kind === 'checking' && !account.includeInTotal
+      ? account.kind === 'checking' &&
+        (bank ? sameInstitution(account.institution, bank) : !account.includeInTotal)
       : account.kind === (row.move === 'cardTopUp' ? 'credit_card' : 'savings'),
   );
   return (
@@ -724,9 +781,7 @@ function MoveControl({
         {targets.map((account) => (
           <option key={account.id} value={account.id}>
             {t('review.move.to', {
-              account: account.institution
-                ? `${account.institution} · ${account.name}`
-                : account.name,
+              account: accountLabel(account),
             })}
           </option>
         ))}

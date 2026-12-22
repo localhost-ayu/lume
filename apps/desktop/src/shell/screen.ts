@@ -6,6 +6,7 @@ export type Screen =
   | 'settings'
   | 'close'
   | 'recurrences'
+  | 'plan'
   | 'accounts'
   | 'tags'
   | 'rules'

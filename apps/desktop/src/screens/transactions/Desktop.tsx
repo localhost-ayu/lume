@@ -1,6 +1,7 @@
 import { shiftFinancialMonth, toIsoDate, type IsoDate } from '@lume/core';
 import type { Transaction } from '@lume/db';
 import {
+  accountLabel,
   densities,
   fieldIdOf,
   Money,
@@ -208,19 +209,29 @@ export function TransactionsDesktop({
     }
   }
 
+  function transferRoute(transaction: Transaction): string {
+    const own = accounts.get(transaction.accountId);
+    const other = accounts.get(transaction.otherAccountId ?? '');
+    if (!own || !other) {
+      return t('transfers.title');
+    }
+    const [from, to] = transaction.amountCents < 0 ? [own, other] : [other, own];
+    return t('transactions.transferTo', { from: accountLabel(from), to: accountLabel(to) });
+  }
+
   function subtitle(transaction: Transaction): string {
     const parts: string[] = [];
     if (shows('category')) {
       parts.push(
         transaction.isTransfer
-          ? t('transfers.title')
+          ? transferRoute(transaction)
           : transaction.splits.length > 0
             ? t('split.label', { count: transaction.splits.length })
             : ((transaction.categoryId && categories.get(transaction.categoryId)?.name) ??
               t('category.none')),
       );
     }
-    if (shows('account')) {
+    if (shows('account') && !(transaction.otherAccountId && shows('category'))) {
       const account = accounts.get(transaction.accountId);
       parts.push(
         account?.institution && list.banks.length > 1
