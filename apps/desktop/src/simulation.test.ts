@@ -1193,6 +1193,79 @@ describe('simulated lives', () => {
     ]);
   });
 
+  it('imports a purchase of the same value as the fee of a transfer', async () => {
+    const store = await freshStore();
+    const { nubank, santander } = await twoBanks(store);
+    const pix = { on: '2026-12-10', cents: -10400, text: 'Pix no Crédito' };
+    const credit = { on: '2026-12-10', cents: 10000, text: 'Crédito em conta' };
+    await store.imports.commit(await stageLines(store, nubank, [pix], own));
+    await store.imports.commit(await stageLines(store, santander, [credit], own));
+    await confirmTransfers(store);
+    const coffee = { on: '2026-12-11', cents: -400, text: 'Compra - Cafe Modelo' };
+    await store.imports.commit(await stageLines(store, nubank, [coffee], own));
+    const small = (await store.transactions.list()).filter((item) => item.amountCents === -400);
+    expect(small).toHaveLength(2);
+  });
+
+  it('leaves the fee alone when a transfer is saved in the same account', async () => {
+    const store = await freshStore();
+    const { nubank, santander } = await twoBanks(store);
+    const pix = { on: '2026-12-10', cents: -10400, text: 'Pix no Crédito' };
+    const credit = { on: '2026-12-10', cents: 10000, text: 'Crédito em conta' };
+    await store.imports.commit(await stageLines(store, nubank, [pix], own));
+    await store.imports.commit(await stageLines(store, santander, [credit], own));
+    await confirmTransfers(store);
+    const all = await store.transactions.list();
+    const idOf = (cents: number) => all.find((item) => item.amountCents === cents)?.id ?? '';
+    const written = async () =>
+      (await driver?.select('SELECT updated_at FROM transactions WHERE id = ?', [idOf(-400)])) ??
+      [];
+    const before = await written();
+    await store.transactions.update(idOf(-10000), { description: 'Oi', accountId: nubank });
+    expect(await written()).toEqual(before);
+  });
+
+  it('is no transfer when a line goes by hand to the account of its other side', async () => {
+    const store = await freshStore();
+    const { nubank, santander } = await twoBanks(store);
+    const pix = { on: '2026-12-10', cents: -10400, text: 'Pix no Crédito' };
+    const credit = { on: '2026-12-10', cents: 10000, text: 'Crédito em conta' };
+    await store.imports.commit(await stageLines(store, nubank, [pix, sentLine], own));
+    await store.imports.commit(await stageLines(store, santander, [credit], own));
+    await confirmTransfers(store);
+    for (const amountCents of [-10000, -15000]) {
+      const line = (await store.transactions.list()).find(
+        (item) => item.amountCents === amountCents,
+      );
+      await store.transactions.update(line?.id ?? '', { amountCents, accountId: santander });
+    }
+    expect(await brief(store)).toEqual([
+      [santander, -15000, false],
+      [santander, -10400, false],
+      [santander, 10000, false],
+    ]);
+  });
+
+  it('keeps both sides typed by hand when one goes to the account of the other', async () => {
+    const store = await freshStore();
+    const { nubank, santander } = await twoBanks(store);
+    const type = (accountId: string, amountCents: number) =>
+      store.transactions.create({
+        accountId,
+        categoryId: null,
+        occurredOn: '2026-12-10',
+        amountCents,
+        description: 'Reserva',
+      });
+    const out = await type(nubank, -7000);
+    await store.transfers.pair(out, await type(santander, 7000));
+    await store.transactions.update(out, { accountId: santander });
+    expect(await brief(store)).toEqual([
+      [santander, -7000, false],
+      [santander, 7000, false],
+    ]);
+  });
+
   it('keeps the category of a line while the other statement with it comes and goes', async () => {
     const store = await freshStore();
     const { nubank } = await twoBanks(store);

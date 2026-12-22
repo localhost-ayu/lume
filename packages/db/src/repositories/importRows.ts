@@ -152,7 +152,7 @@ export async function withManualDuplicates(
   }>(
     `SELECT id, occurred_on, amount_cents, transfer_pair_id FROM transactions
      WHERE account_id = ? AND deleted_at IS NULL AND source <> 'import'
-       AND occurred_on BETWEEN ? AND ?
+       AND external_id IS NULL AND occurred_on BETWEEN ? AND ?
      ORDER BY occurred_on, id`,
     [
       input.accountId,

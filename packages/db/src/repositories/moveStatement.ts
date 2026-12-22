@@ -355,22 +355,33 @@ export async function moveLines(
       });
       continue;
     }
-    const partner = await partnerOf(deps, line);
-    const fee = await feeOf(driver, line.transfer_pair_id);
-    if (partner?.account_id === to) {
-      statements.push(...(await unpairStatements(deps, line.id)));
-      if (partner.import_batch_id === batchId && partner.source !== 'import') {
-        statements.push(...softDeleteRow('transactions', partner.id, context));
-      }
-    } else if (fee?.account_id === from) {
-      statements.push(...updateRow('transactions', fee.id, { account_id: to }, context));
-    }
     statements.push(
+      ...(await leaveAccount(deps, line, to)).statements,
       ...updateRow('transactions', line.id, { account_id: to, dedupe_hash: hash }, context),
     );
   }
   statements.push(...moved.flatMap((item) => plannedStatements(item, entries, from, to, context)));
   return { statements, gained, lost, landed, taken: new Set([...savedIds, ...plannedIds]) };
+}
+
+// A fee goes along with its line. In the account of its other side, a line is no transfer.
+export async function leaveAccount(deps: RepositoryDeps, line: StoredLine, to: string) {
+  const { driver, context } = deps;
+  const partner = await partnerOf(deps, line);
+  const fee = await feeOf(driver, line.transfer_pair_id);
+  const ownFee = fee?.account_id === line.account_id ? fee : undefined;
+  if (partner?.account_id !== to) {
+    const statements = ownFee
+      ? updateRow('transactions', ownFee.id, { account_id: to }, context)
+      : [];
+    return { statements, returnedCents: 0 };
+  }
+  const statements = await unpairStatements(deps, line.id);
+  const isStandIn = partner.source !== 'import' && partner.import_batch_id !== null;
+  if (isStandIn && partner.import_batch_id === line.import_batch_id) {
+    statements.push(...softDeleteRow('transactions', partner.id, context));
+  }
+  return { statements, returnedCents: ownFee?.amount_cents ?? 0 };
 }
 
 async function partnerOf({ driver }: RepositoryDeps, line: StoredLine) {
