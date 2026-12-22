@@ -23,6 +23,8 @@ export * from './recurrenceMonth';
 export * from './monthReview';
 export * from './monthMap';
 export * from './monthSummary';
+export * from './plan';
+export * from './planned';
 export * from './questions';
 export * from './quickAdd';
 export * from './splits';

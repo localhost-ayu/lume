@@ -44,7 +44,7 @@ export type DatedAmount = {
 
 export function matchManualDuplicates(
   lines: readonly DatedAmount[],
-  manual: readonly (DatedAmount & { id: string })[],
+  manual: readonly (DatedAmount & { id: string; toleranceDays?: number })[],
   toleranceDays = 1,
 ): (string | null)[] {
   const used = new Set<string>();
@@ -55,7 +55,10 @@ export function matchManualDuplicates(
         continue;
       }
       const distance = Math.abs(daysBetween(candidate.occurredOn, line.occurredOn));
-      if (distance <= toleranceDays && (!best || distance < best.distance)) {
+      if (
+        distance <= (candidate.toleranceDays ?? toleranceDays) &&
+        (!best || distance < best.distance)
+      ) {
         best = { id: candidate.id, distance };
       }
     }

@@ -22,6 +22,7 @@ export type CardLine = {
   rawDescription: string;
   occurredOn: IsoDate;
   amountCents: Cents;
+  categoryId?: string | null;
 };
 
 export type InstallmentPurchase = {
@@ -32,6 +33,7 @@ export type InstallmentPurchase = {
   current: number;
   total: number;
   upcoming: IsoDate[];
+  categoryId?: string | null;
 };
 
 type Tracked = Installment & { line: CardLine };
@@ -102,6 +104,7 @@ export function openInstallments(
         current,
         total,
         upcoming,
+        ...(line.categoryId ? { categoryId: line.categoryId } : {}),
       },
     ];
   });

@@ -1,5 +1,6 @@
 import { daysBetween, type IsoDate } from './dates';
 import { isAccountFromCard, isCardToAccount } from './knownMoves';
+import { institutionByBankCode, institutionByName } from './institutions';
 import { normalizeText } from './text';
 import type { Cents } from './money';
 
@@ -132,6 +133,11 @@ function sameOwner(name: string, own: string): boolean {
     return true;
   }
   return name.length >= truncatedNameMinLength && own.startsWith(name);
+}
+
+export function counterpartBank(description: string): string | null {
+  const code = /\((\d{3,4})\)/.exec(description)?.[1];
+  return (code ? institutionByBankCode(code) : null) ?? institutionByName(description);
 }
 
 export function ownTransferDirection(

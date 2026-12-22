@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { buildPlan, comingRecurrences, planFor, suggestedAmount } from './plan';
+
+const december = { start: '2026-12-01', end: '2027-01-01' };
+
+describe('planFor', () => {
+  const months = {
+    '2026-10-01': { incomeCents: null, amounts: { food: 50000 } },
+    '2026-12-01': { incomeCents: 400000, amounts: { food: 60000 } },
+  };
+
+  it('uses the month itself, or the latest one before it', () => {
+    expect(planFor(months, '2026-12-01')).toMatchObject({
+      amounts: { food: 60000 },
+      inheritedFrom: null,
+    });
+    expect(planFor(months, '2026-11-01')).toMatchObject({
+      amounts: { food: 50000 },
+      inheritedFrom: '2026-10-01',
+    });
+    expect(planFor(months, '2026-09-01')).toEqual({
+      incomeCents: null,
+      amounts: {},
+      inheritedFrom: null,
+    });
+  });
+});
+
+describe('comingRecurrences', () => {
+  const rent = {
+    nextExpectedOn: '2026-12-10',
+    cadence: 'monthly',
+    expectedAmountCents: -150000,
+    description: 'Aluguel',
+    categoryId: 'home',
+  } as const;
+
+  it('keeps what is late or due today in the month in progress', () => {
+    const dates = (today: string) =>
+      comingRecurrences([rent], december, today).map((entry) => entry.on);
+    expect(dates('2026-12-10')).toEqual(['2026-12-10']);
+    expect(dates('2026-12-15')).toEqual(['2026-12-10']);
+    expect(dates('2027-01-02')).toEqual([]);
+  });
+
+  it('looks ahead to a month that has not started and skips card bills', () => {
+    const january = { start: '2027-01-01', end: '2027-02-01' };
+    const bill = { ...rent, description: 'Pagamento de fatura' };
+    expect(comingRecurrences([rent, bill], january, '2026-12-05')).toEqual([
+      { on: '2027-01-10', amountCents: -150000, categoryId: 'home', description: 'Aluguel' },
+    ]);
+  });
+});
+
+describe('buildPlan', () => {
+  const plan = buildPlan({
+    amounts: { food: 80000, fun: 10000 },
+    spent: new Map([
+      ['food', 30000],
+      ['fun', 15000],
+      ['health', 5000],
+      [null, 2000],
+    ]),
+    coming: new Map([['food', 10000]]),
+    averages: new Map([['pets', 9000]]),
+    incomeCents: 200000,
+  });
+
+  it('says what is left of each amount after what still comes', () => {
+    expect(plan.rows.map((row) => [row.categoryId, row.plannedCents, row.leftCents])).toEqual([
+      ['food', 80000, 40000],
+      ['fun', 10000, -5000],
+      ['health', null, -5000],
+      ['pets', null, 0],
+    ]);
+  });
+
+  it('takes the plan and everything outside it from the income', () => {
+    expect(plan.plannedCents).toBe(90000);
+    expect(plan.outsideCents).toBe(5000 + 5000 + 2000);
+    expect(plan.freeCents).toBe(200000 - 90000 - 12000);
+  });
+});
+
+describe('suggestedAmount', () => {
+  it('rounds up and never suggests less than what is already committed', () => {
+    expect(suggestedAmount({ averageCents: 43210, spentCents: 0, comingCents: 0 })).toBe(44000);
+    expect(suggestedAmount({ averageCents: 1000, spentCents: 5000, comingCents: 2001 })).toBe(8000);
+  });
+});
