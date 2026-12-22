@@ -1,0 +1,407 @@
+import { addDays, createUlid, summarizeMonth, type DateRange, type IsoDate } from '@lume/core';
+import {
+  createStore,
+  ensureDeviceId,
+  migrate,
+  newBankAccount,
+  type LumeStore,
+  type SqlDriver,
+} from '@lume/db';
+import { pickAccount } from '@lume/ui';
+import { detectParser, hashFile, toFileInput } from '../../../packages/importers/src';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createNodeDriver } from '../../../packages/db/src/testing/nodeDriver';
+
+const owner = 'Fulana de Teste';
+const year: DateRange = { start: '2026-01-01', end: '2027-01-01' };
+const today = '2026-12-20';
+const months = ['2026-09', '2026-10', '2026-11', '2026-12'];
+
+type Bank = 'nubank' | 'santander' | 'card';
+type Line = { on: IsoDate; cents: number; text: string };
+type Life = Record<Bank, Line[]> & {
+  spentCents: number;
+  earnedCents: number;
+  toNubankCents: number;
+  toSantanderCents: number;
+  paidBillsCents: number;
+};
+
+function dice(seed: number) {
+  let state = seed;
+  return (from: number, to: number) => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return from + (state % (to - from + 1));
+  };
+}
+
+const shops = ['Padaria Exemplo', 'Mercado Modelo', 'Farmacia Ficticia', 'Livraria Teste'];
+
+function livedBy(seed: number): Life {
+  const roll = dice(seed);
+  const life: Life = {
+    nubank: [],
+    santander: [],
+    card: [],
+    spentCents: 0,
+    earnedCents: 0,
+    toNubankCents: 0,
+    toSantanderCents: 0,
+    paidBillsCents: 0,
+  };
+  const spend = (bank: Bank, on: IsoDate, cents: number, text: string) => {
+    life[bank].push({ on, cents: -cents, text });
+    life.spentCents += cents;
+  };
+  for (const month of months) {
+    const day = (value: number) => `${month}-${String(value).padStart(2, '0')}`;
+    const salary = roll(300000, 700000);
+    life.santander.push({ on: day(5), cents: salary, text: 'Pix recebido\nEmpresa ficticia sa' });
+    life.earnedCents += salary;
+
+    const moved = roll(100000, 200000);
+    const movedDay = roll(6, 9);
+    life.santander.push({ on: day(movedDay), cents: -moved, text: `Pix enviado\n${owner}` });
+    life.nubank.push({
+      on: addDays(day(movedDay), roll(0, 2)),
+      cents: moved,
+      text: `Transferência recebida pelo Pix - ${owner.toUpperCase()} - •••.111.222-•• - BCO SANTANDER (BRASIL) S.A. (0033) Agência: 1 Conta: 2-3`,
+    });
+    life.toNubankCents += moved;
+
+    const back = roll(5000, 20000);
+    life.nubank.push({
+      on: day(14),
+      cents: -back,
+      text: `Transferência enviada pelo Pix - ${owner.toUpperCase()} - •••.111.222-•• - BCO SANTANDER (BRASIL) S.A. (0033) Agência: 1 Conta: 2-3`,
+    });
+    life.santander.push({ on: day(14), cents: back, text: `Pix recebido\n${owner}` });
+    life.toSantanderCents += back;
+
+    const bill = roll(30000, 90000);
+    life.nubank.push({ on: day(10), cents: -bill, text: 'Pagamento de fatura' });
+    life.card.push({ on: day(10), cents: bill, text: 'Pagamento recebido' });
+    life.paidBillsCents += bill;
+
+    for (let count = roll(4, 9); count > 0; count--) {
+      const shop = shops[roll(0, shops.length - 1)] ?? '';
+      spend('nubank', day(roll(1, 18)), roll(500, 9000), `Compra no débito - ${shop}`);
+      spend('card', day(roll(1, 18)), roll(500, 9000), shop);
+      const on = day(roll(1, 18));
+      spend(
+        'santander',
+        on,
+        roll(500, 9000),
+        `Debito visa electron brasil\n${on.slice(8)}/${on.slice(5, 7)} ${shop.toLowerCase()}`,
+      );
+    }
+    spend('nubank', day(3), 650, 'Compra no débito - Cafe Repetido');
+    spend('nubank', day(3), 650, 'Compra no débito - Cafe Repetido');
+  }
+  return life;
+}
+
+const plain = (cents: number) => (cents / 100).toFixed(2);
+const brazilian = (cents: number) =>
+  (cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+const slashed = (on: IsoDate) => on.split('-').reverse().join('/');
+
+function fileOf(bank: Bank, lines: readonly Line[], period: DateRange = year): Uint8Array {
+  const kept = lines
+    .map((line, index) => ({ ...line, id: `${bank}-${index}` }))
+    .filter((line) => line.on >= period.start && line.on < period.end)
+    .sort((a, b) => a.on.localeCompare(b.on));
+  let balance = lines
+    .filter((line) => line.on < period.start)
+    .reduce((sum, line) => sum + line.cents, 0);
+  const text = {
+    nubank: () =>
+      [
+        'Data,Valor,Identificador,Descrição',
+        ...kept.map((line) => [slashed(line.on), plain(line.cents), line.id, line.text].join(',')),
+      ].join('\n'),
+    card: () =>
+      [
+        'date,title,amount',
+        ...kept.map((line) => [line.on, line.text, plain(-line.cents)].join(',')),
+      ].join('\n'),
+    santander: () =>
+      [
+        'Extrato de conta corrente',
+        `Nome;${owner}`,
+        'Agência;0001',
+        'Conta;01.000000.1',
+        `Período do extrato;${slashed(period.start)} a ${slashed(addDays(period.end, -1))}`,
+        '',
+        'Lançamentos:',
+        'Data;Descrição;Valor;Saldo',
+        ...kept
+          .map((line) => {
+            balance += line.cents;
+            return `${slashed(line.on)};"${line.text}";${brazilian(line.cents)};${brazilian(balance)}`;
+          })
+          .reverse(),
+      ].join('\r\n'),
+  }[bank]();
+  return new TextEncoder().encode(text);
+}
+
+let driver: (SqlDriver & { close(): void }) | undefined;
+
+afterEach(() => driver?.close());
+
+async function freshStore(now = Date.UTC(2026, 11, 20, 12)): Promise<LumeStore> {
+  driver = createNodeDriver();
+  await migrate(driver);
+  let clock = now;
+  const deviceId = await ensureDeviceId(driver, () => 'device-a');
+  const store = createStore(driver, {
+    deviceId,
+    now: () => new Date(clock++).toISOString(),
+    newId: () => createUlid(clock++),
+  });
+  await store.categories.seedDefaults({});
+  return store;
+}
+
+async function importFile(store: LumeStore, bytes: Uint8Array) {
+  const file = toFileInput('extrato', bytes);
+  const parser = detectParser(file);
+  if (!parser) {
+    throw new Error('no parser');
+  }
+  const { transactions, issues, statement } = parser.parse(file);
+  expect(issues).toEqual([]);
+  const institution = parser.institution ?? null;
+  const found = pickAccount(
+    await store.accounts.list(),
+    parser.accountKind,
+    undefined,
+    institution,
+  );
+  const accountId =
+    found ??
+    (await store.accounts.create({
+      name: parser.accountKind,
+      kind: parser.accountKind,
+      institution,
+    }));
+  const batchId = await store.imports.stage({
+    accountId,
+    parserId: parser.id,
+    fileName: 'extrato',
+    fileHash: await hashFile(bytes),
+    lines: transactions,
+    issues,
+    ...(statement ? { statement } : {}),
+    ownNames: [owner],
+  });
+  return { batchId, accountId };
+}
+
+async function confirmTransfers(store: LumeStore) {
+  for (const pair of await store.transfers.suggestions(today)) {
+    await store.transfers.pair(pair.outgoingId, pair.incomingId, {
+      feeCents: pair.feeCents,
+      replacesId: pair.replacesId,
+    });
+  }
+}
+
+async function importAll(store: LumeStore, files: readonly Uint8Array[]) {
+  const batches: string[] = [];
+  for (const file of files) {
+    const { batchId } = await importFile(store, file);
+    await store.imports.commit(batchId);
+    await confirmTransfers(store);
+    batches.push(batchId);
+  }
+  return batches;
+}
+
+async function accountOf(store: LumeStore, bank: Bank) {
+  const kind = bank === 'card' ? 'credit_card' : 'checking';
+  const institution = bank === 'santander' ? 'Santander' : 'Nubank';
+  const matches = (await store.accounts.list()).filter(
+    (account) => account.kind === kind && account.institution === institution,
+  );
+  expect(matches).toHaveLength(1);
+  return matches[0]?.id ?? '';
+}
+
+async function expectTruth(store: LumeStore, life: Life) {
+  const all = await store.transactions.list();
+  for (const bank of ['nubank', 'santander', 'card'] as const) {
+    const id = await accountOf(store, bank);
+    const own = all.filter((transaction) => transaction.accountId === id);
+    expect({ bank, count: own.length }).toEqual({ bank, count: life[bank].length });
+    expect(own.reduce((sum, transaction) => sum + transaction.amountCents, 0)).toBe(
+      life[bank].reduce((sum, line) => sum + line.cents, 0),
+    );
+  }
+  const summary = summarizeMonth(all, year);
+  expect(summary.expenseCents).toBe(life.spentCents);
+  expect(summary.incomeCents).toBe(life.earnedCents);
+
+  const [nubank, santander, card] = [
+    await accountOf(store, 'nubank'),
+    await accountOf(store, 'santander'),
+    await accountOf(store, 'card'),
+  ];
+  const flows = await store.transfers.flows(year);
+  const moved = (fromId: string, toId: string) =>
+    flows.find((flow) => flow.fromId === fromId && flow.toId === toId)?.totalCents;
+  expect(flows).toHaveLength(3);
+  expect(moved(santander, nubank)).toBe(life.toNubankCents);
+  expect(moved(nubank, santander)).toBe(life.toSantanderCents);
+  expect(moved(nubank, card)).toBe(life.paidBillsCents);
+}
+
+const orders: Bank[][] = [
+  ['nubank', 'santander', 'card'],
+  ['nubank', 'card', 'santander'],
+  ['santander', 'nubank', 'card'],
+  ['santander', 'card', 'nubank'],
+  ['card', 'nubank', 'santander'],
+  ['card', 'santander', 'nubank'],
+];
+
+describe('simulated lives', () => {
+  it.each(
+    orders.flatMap((order, index) =>
+      [1, 2, 3].map((seed) => ({ name: order.join(' → '), order, seed: seed * 100 + index })),
+    ),
+  )('$name (seed $seed) ends with the real balances and spending', async ({ order, seed }) => {
+    const store = await freshStore();
+    const life = livedBy(seed);
+    await importAll(
+      store,
+      order.map((bank) => fileOf(bank, life[bank])),
+    );
+    await expectTruth(store, life);
+  });
+
+  it('gives the same result from overlapping monthly files', async () => {
+    const store = await freshStore();
+    const life = livedBy(7);
+    const windows: DateRange[] = [
+      { start: '2026-09-01', end: '2026-10-12' },
+      { start: '2026-10-01', end: '2026-11-15' },
+      { start: '2026-11-01', end: '2027-01-01' },
+    ];
+    for (const window of windows) {
+      await importAll(
+        store,
+        (['santander', 'nubank', 'card'] as const).map((bank) => fileOf(bank, life[bank], window)),
+      );
+    }
+    await expectTruth(store, life);
+  });
+
+  it('finds nothing new when every file comes again', async () => {
+    const store = await freshStore();
+    const life = livedBy(11);
+    const files = (['nubank', 'santander', 'card'] as const).map((bank) =>
+      fileOf(bank, life[bank]),
+    );
+    await importAll(store, files);
+    for (const file of files) {
+      const { batchId } = await importFile(store, file);
+      const rows = await store.imports.listRows(batchId);
+      expect(rows.filter((row) => row.status !== 'duplicate')).toEqual([]);
+      expect(await store.imports.commit(batchId)).toBe(0);
+    }
+    await expectTruth(store, life);
+  });
+
+  it('leaves nothing behind when every import is undone', async () => {
+    const store = await freshStore();
+    const life = livedBy(13);
+    const batches = await importAll(
+      store,
+      (['nubank', 'santander', 'card'] as const).map((bank) => fileOf(bank, life[bank])),
+    );
+    for (const batchId of batches.reverse()) {
+      await store.imports.revert(batchId);
+    }
+    expect(await store.transactions.list()).toEqual([]);
+  });
+
+  it('names the bank of a transfer whose account does not exist yet', async () => {
+    const store = await freshStore();
+    const { batchId } = await importFile(store, fileOf('nubank', livedBy(19).nubank));
+    const targets = (await store.imports.listRows(batchId)).flatMap((row) =>
+      row.ownTransfer ? [row.transferAccountId] : [],
+    );
+    expect(new Set(targets)).toEqual(new Set([newBankAccount('Santander')]));
+  });
+
+  it('puts the stand-in back when the real pair is undone', async () => {
+    const store = await freshStore();
+    const life = livedBy(23);
+    for (const bank of ['santander', 'nubank'] as const) {
+      const { batchId } = await importFile(store, fileOf(bank, life[bank]));
+      await store.imports.commit(batchId);
+    }
+    const before = await store.transactions.list();
+    const pairs = (await store.transfers.suggestions(today)).filter((pair) => pair.replacesId);
+    expect(pairs).toHaveLength(months.length * 2);
+    for (const pair of pairs) {
+      const result = await store.transfers.pair(pair.outgoingId, pair.incomingId, {
+        replacesId: pair.replacesId,
+      });
+      await store.transfers.undoPair(result);
+    }
+    expect(await store.transactions.list()).toEqual(before);
+  });
+
+  it('trades what was planned for what the bank says, and gives it back on undo', async () => {
+    const store = await freshStore(Date.UTC(2026, 10, 25, 12));
+    const life = livedBy(17);
+    const accountId = await store.accounts.create({
+      name: 'Conta',
+      kind: 'checking',
+      institution: 'Santander',
+    });
+    const [category] = (await store.categories.list()).filter((item) => item.kind === 'expense');
+    const plannedIds = await Promise.all(
+      [
+        { day: '2026-12-10', cents: -20000, name: 'Energia' },
+        { day: '2026-12-12', cents: -9900, name: 'Academia' },
+      ].map((entry) =>
+        store.transactions.create({
+          accountId,
+          categoryId: category?.id ?? null,
+          occurredOn: entry.day,
+          amountCents: entry.cents,
+          description: entry.name,
+          notes: 'planejado em novembro',
+        }),
+      ),
+    );
+    life.santander.push(
+      { on: '2026-12-11', cents: -18742, text: 'Pagamento de boleto\nEnergia exemplo sa' },
+      { on: '2026-12-15', cents: -9900, text: 'Pagamento de boleto\nAcademia modelo' },
+    );
+    const { batchId } = await importFile(store, fileOf('santander', life.santander));
+    const rows = await store.imports.listRows(batchId);
+    expect(rows.flatMap((row) => (row.planned ? [row.planned] : []))).toHaveLength(2);
+    await store.imports.commit(batchId);
+
+    const all = (await store.transactions.list()).filter((item) => item.accountId === accountId);
+    expect(all).toHaveLength(life.santander.length);
+    expect(all.reduce((sum, transaction) => sum + transaction.amountCents, 0)).toBe(
+      life.santander.reduce((sum, line) => sum + line.cents, 0),
+    );
+    expect(all.find((transaction) => transaction.description === 'Energia')).toMatchObject({
+      amountCents: -18742,
+      occurredOn: '2026-12-11',
+      categoryId: category?.id,
+      notes: 'planejado em novembro',
+    });
+
+    await store.imports.revert(batchId);
+    const restored = await store.transactions.list();
+    expect(restored.map((transaction) => transaction.id).sort()).toEqual([...plannedIds].sort());
+  });
+});
