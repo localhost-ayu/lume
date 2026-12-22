@@ -1044,6 +1044,101 @@ describe('simulated lives', () => {
     expect((await store.transactions.list()).map((item) => item.id)).toEqual([typed]);
   });
 
+  it.each([false, true])(
+    'moves the fee of a transfer with its statement (line already there: %s)',
+    async (isThere) => {
+      const store = await freshStore();
+      const { nubank, santander } = await twoBanks(store);
+      const elsewhere = await store.accounts.create({ name: 'Outra', kind: 'checking' });
+      const pix = { on: '2026-12-10', cents: -10400, text: 'Pix no Crédito' };
+      const credit = { on: '2026-12-10', cents: 10000, text: 'Crédito em conta' };
+      if (isThere) {
+        await store.imports.commit(await stageLines(store, elsewhere, [pix], own));
+      }
+      const batchId = await stageLines(store, nubank, [pix], own);
+      await store.imports.commit(batchId);
+      await store.imports.commit(await stageLines(store, santander, [credit], own));
+      const all = await store.transactions.list();
+      const idOf = (accountId: string) => all.find((item) => item.accountId === accountId)?.id;
+      await store.transfers.pair(idOf(nubank) ?? '', idOf(santander) ?? '', { feeCents: 400 });
+      const totals = async () => {
+        const list = await store.transactions.list();
+        return [nubank, elsewhere, santander].map((accountId) =>
+          list
+            .filter((item) => item.accountId === accountId)
+            .reduce((sum, item) => sum + item.amountCents, 0),
+        );
+      };
+      const start = [-10400, isThere ? -10400 : 0, 10000];
+      expect(await totals()).toEqual(start);
+      await store.imports.moveBatch(batchId, elsewhere);
+      expect(await totals()).toEqual([0, -10400, 10000]);
+      await store.imports.moveBatch(batchId, nubank);
+      expect(await totals()).toEqual(start);
+    },
+  );
+
+  it('keeps the amount and date corrected by hand in the copy another statement gets', async () => {
+    const store = await freshStore();
+    const make = (name: string) => store.accounts.create({ name, kind: 'checking' });
+    const right = await make('Conta');
+    const wrong = await make('Outra');
+    const line = { on: '2026-12-10', cents: -5000, text: 'Compra - Mercado Modelo' };
+    const first = await stageLines(store, right, [line], own);
+    await store.imports.commit(first);
+    await store.imports.commit(await stageLines(store, right, [line], own));
+    const [shown] = await store.transactions.list();
+    const fixed = { amountCents: -6000, occurredOn: '2026-12-11' };
+    await store.transactions.update(shown?.id ?? '', fixed);
+    await store.imports.moveBatch(first, wrong);
+    expect(await store.transactions.list()).toMatchObject([fixed, fixed]);
+  });
+
+  it('keeps a corrected and ignored line that way when it is the same purchase', async () => {
+    const store = await freshStore();
+    const make = (name: string) => store.accounts.create({ name, kind: 'checking' });
+    const right = await make('Conta');
+    const wrong = await make('Outra');
+    await store.transactions.create({
+      accountId: right,
+      categoryId: null,
+      occurredOn: '2026-12-08',
+      amountCents: -5000,
+      description: 'Mercado do mês',
+    });
+    const line = { on: '2026-12-11', cents: -5500, text: 'Compra - Mercado Modelo' };
+    const batchId = await stageLines(store, wrong, [line], own);
+    await store.imports.commit(batchId);
+    const saved = (await store.transactions.list()).find((item) => item.accountId === wrong);
+    const fixed = { amountCents: -6000, occurredOn: '2026-12-12' };
+    await store.transactions.update(saved?.id ?? '', fixed);
+    await store.transactions.setExcluded(saved?.id ?? '', true);
+    await store.imports.moveBatch(batchId, right);
+    const [asked] = await store.imports.samePurchases();
+    await store.imports.joinPurchase(asked?.rowId ?? '');
+    expect(await store.transactions.list()).toMatchObject([
+      { ...fixed, description: 'Mercado do mês', excluded: true },
+    ]);
+  });
+
+  it('keeps the category of a line while the other statement with it comes and goes', async () => {
+    const store = await freshStore();
+    const { nubank } = await twoBanks(store);
+    const elsewhere = await store.accounts.create({ name: 'Outra', kind: 'checking' });
+    const [category] = await store.categories.list();
+    const first = await stageLines(store, nubank, [sentLine], own);
+    await store.imports.commit(first);
+    await store.imports.commit(await stageLines(store, elsewhere, [sentLine], own));
+    const copy = async () =>
+      (await store.transactions.list()).find((item) => item.accountId === elsewhere);
+    const categoryId = category?.id ?? '';
+    await store.transactions.update((await copy())?.id ?? '', { categoryId });
+    await store.imports.moveBatch(first, elsewhere);
+    expect(await copy()).toMatchObject({ isTransfer: true });
+    await store.imports.moveBatch(first, nubank);
+    expect(await copy()).toMatchObject({ isTransfer: false, categoryId });
+  });
+
   it('gives a planned entry back while its statement is in another account', async () => {
     const store = await freshStore(Date.UTC(2026, 10, 25, 12));
     const make = (name: string) => store.accounts.create({ name, kind: 'checking' });
@@ -1392,6 +1487,7 @@ describe('simulated lives', () => {
       { on: '2026-12-03', cents: -2000, text: 'Compra - Padaria Exemplo' },
       { on: '2026-12-05', cents: -7000, text: 'Aplicação RDB' },
       { on: '2026-12-09', cents: -15000, text: toSantander },
+      { on: '2026-12-11', cents: -10400, text: 'Pix no Crédito' },
       { on: '2026-12-12', cents: -5000, text: 'Compra - Mercado Modelo' },
       { on: '2026-12-13', cents: 30000, text: fromSantander },
       { on: '2026-12-18', cents: -9000, text: 'Compra - Farmacia Ficticia' },
@@ -1400,6 +1496,7 @@ describe('simulated lives', () => {
     const santanderLines: Line[] = [
       { on: '2026-12-09', cents: 15000, text: `Pix recebido ${owner}` },
       { on: '2026-12-10', cents: 15000, text: 'Pix recebido Empresa Ficticia' },
+      { on: '2026-12-11', cents: 10000, text: 'Crédito em conta' },
       { on: '2026-12-13', cents: -30000, text: `Pix enviado ${owner}` },
       { on: '2026-12-17', cents: -1100, text: 'Compra Livraria Teste' },
     ];
@@ -1408,6 +1505,7 @@ describe('simulated lives', () => {
       { on: '2026-12-19', cents: 4000, text: 'Aplicação RDB' },
     ];
     const ownAmounts = new Set([7000, 15000, 30000, 4000]);
+    const withFee = new Set([-10400, -10000, -400, 10000]);
     const within = (on: IsoDate, range: DateRange) => on >= range.start && on < range.end;
     const amounts = (items: readonly { amountCents: number }[]) =>
       items.map((item) => item.amountCents).sort((a, b) => a - b);
@@ -1469,7 +1567,10 @@ describe('simulated lives', () => {
       const kept = async () =>
         (await store.transactions.list())
           .filter((item) => !ownAmounts.has(Math.abs(item.amountCents)))
-          .map((item) => [item.accountId, item.amountCents, item.description].join('|'))
+          .filter((item) => !withFee.has(item.amountCents))
+          .map((item) =>
+            [item.accountId, item.occurredOn, item.amountCents, item.description].join('|'),
+          )
           .sort();
 
       const check = async () => {
@@ -1494,9 +1595,15 @@ describe('simulated lives', () => {
               start.some((entry) => entry.id === item.id) &&
               !wanted.some((line) => line.amountCents === item.amountCents),
           );
-          expect(amounts(saved.filter((item) => !waiting.includes(item))), trail).toEqual(
-            amounts(wanted),
-          );
+          // A fee split from its transfer counts as the one line the bank has.
+          const fee = saved.find((item) => item.amountCents === -400);
+          const whole = saved.flatMap((item) => {
+            const isCharged = fee && item.amountCents === -10000;
+            return waiting.includes(item) || item === fee
+              ? []
+              : [{ amountCents: isCharged ? -10400 : item.amountCents }];
+          });
+          expect(amounts(fee && !whole.length ? [fee] : whole), trail).toEqual(amounts(wanted));
         }
         const asked = new Set([
           ...(await store.transfers.suggestions(today)).flatMap((pair) => [
@@ -1538,6 +1645,13 @@ describe('simulated lives', () => {
           );
           if (mine) {
             await store.transactions.update(mine.id, { description: `Editado ${step}` });
+          }
+          const market = (await store.transactions.list()).find(
+            (line) =>
+              line.accountId === home && line.amountCents === -5000 && line.source === 'import',
+          );
+          if (market) {
+            await store.transactions.update(market.id, { occurredOn: '2026-12-13' });
           }
           const before = await kept();
           await store.imports.moveBatch(item.batchId, item.accountId);

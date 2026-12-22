@@ -13,7 +13,7 @@ import type { SqlDriver, Statement } from '../driver';
 import type { RepositoryDeps } from '../store';
 import { merchantMemoryStatements, restoreRow, softDeleteRow } from '../sync';
 import { memoryDeltas, type RowRow, type StoredLine } from './importRows';
-import { copyStatements } from './moveStatement';
+import { copyStatements, shownRow } from './moveStatement';
 
 // planned_accepted: the statement moved to the account of an entry that may be the same purchase.
 export const waiting = 3;
@@ -263,7 +263,7 @@ export function samePurchases({ driver, context, write }: RepositoryDeps) {
       if (!row || !line || !entry || !source) {
         return null;
       }
-      const typed = plannedFinals(source, line.amount_cents);
+      const typed = plannedFinals(source, row.amount_cents);
       const finals: Finals = {
         final_category_id: typed.splitsJson ? null : (typed.categoryId ?? line.category_id),
         final_description: typed.description || line.description,
@@ -278,11 +278,12 @@ export function samePurchases({ driver, context, write }: RepositoryDeps) {
           {
             ...entry,
             category_id: finals.final_category_id,
+            excluded: Math.max(line.excluded, entry.excluded),
             description: finals.final_description,
             notes: entry.notes ?? line.notes,
             recurrence_id: entry.recurrence_id ?? line.recurrence_id,
           },
-          row,
+          shownRow(line, row),
           { accountId: line.account_id, hash: line.dedupe_hash, besidesId: line.id },
         )),
         ...softDeleteRow('transactions', line.id, context),

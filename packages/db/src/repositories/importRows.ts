@@ -15,6 +15,17 @@ import type { ImportRowStatus } from './imports';
 
 export const feeExternalId = (pairId: string) => `fee:${pairId}`;
 
+export async function feeOf(driver: SqlDriver, pairId: string | null) {
+  const [fee] = pairId
+    ? await driver.select<{ id: string; account_id: string; amount_cents: number }>(
+        `SELECT id, account_id, amount_cents FROM transactions
+         WHERE external_id = ? AND deleted_at IS NULL`,
+        [feeExternalId(pairId)],
+      )
+    : [];
+  return fee;
+}
+
 export async function unpairStatements(
   { driver, context }: Pick<RepositoryDeps, 'driver' | 'context'>,
   transactionId: string,
@@ -26,13 +37,7 @@ export async function unpairStatements(
     [transactionId],
   );
   const pairId = rows[0]?.transfer_pair_id;
-  const [fee] = pairId
-    ? await driver.select<{ id: string; account_id: string; amount_cents: number }>(
-        `SELECT id, account_id, amount_cents FROM transactions
-             WHERE external_id = ? AND deleted_at IS NULL`,
-        [feeExternalId(pairId)],
-      )
-    : [];
+  const fee = await feeOf(driver, pairId ?? null);
   const statements: Statement[] = rows.flatMap((row) =>
     updateRow('transactions', row.id, { transfer_pair_id: null }, context),
   );

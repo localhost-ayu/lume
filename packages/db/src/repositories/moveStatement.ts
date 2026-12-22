@@ -3,6 +3,7 @@ import type { Statement } from '../driver';
 import type { RepositoryDeps } from '../store';
 import { insertRow, restoreRow, softDeleteRow, updateRow, type WriteContext } from '../sync';
 import {
+  feeOf,
   isSameLine,
   rowsOf,
   setAside,
@@ -98,10 +99,19 @@ function placeRow(id: string, row: RowRow): Statement {
   };
 }
 
+// What the account shows, except for a transfer that may have split a fee from the amount.
+export function shownRow(line: StoredLine, row: RowRow): RowRow {
+  return {
+    ...row,
+    occurred_on: line.occurred_on,
+    amount_cents: line.transfer_pair_id ? row.amount_cents : line.amount_cents,
+  };
+}
+
 async function giveCopy(deps: RepositoryDeps, line: StoredLine, row: RowRow, place: Place) {
   const id = deps.context.newId();
   const statements = [
-    ...(await copyStatements(deps, id, line, row, place)),
+    ...(await copyStatements(deps, id, line, shownRow(line, row), place)),
     placeRow(id, row),
     askForOtherSide(row),
   ];
@@ -358,11 +368,14 @@ export async function moveLines(
       continue;
     }
     const partner = await partnerOf(deps, line);
+    const fee = await feeOf(driver, line.transfer_pair_id);
     if (partner?.account_id === to) {
       statements.push(...(await unpairStatements(deps, line.id)));
       if (partner.import_batch_id === batchId && partner.source !== 'import') {
         statements.push(...softDeleteRow('transactions', partner.id, context));
       }
+    } else if (fee?.account_id === from) {
+      statements.push(...updateRow('transactions', fee.id, { account_id: to }, context));
     }
     statements.push(
       ...updateRow('transactions', line.id, { account_id: to, dedupe_hash: hash }, context),
@@ -395,14 +408,12 @@ async function joinSaved(
   const partner = await partnerOf(deps, line);
   const statements: Statement[] = [];
   const isOurs = partner?.import_batch_id === batchId;
-  if (partner && !saved.transfer_pair_id && partner.account_id !== to) {
+  const fee = await feeOf(deps.driver, line.transfer_pair_id);
+  if (fee?.account_id === line.account_id) {
+    statements.push(...(await unpairStatements(deps, line.id)));
+  } else if (partner && !saved.transfer_pair_id && partner.account_id !== to) {
     statements.push(
-      ...updateRow(
-        'transactions',
-        saved.id,
-        { transfer_pair_id: line.transfer_pair_id, category_id: null },
-        context,
-      ),
+      ...updateRow('transactions', saved.id, { transfer_pair_id: line.transfer_pair_id }, context),
       ...(isOurs && saved.import_batch_id
         ? updateRow('transactions', partner.id, { import_batch_id: saved.import_batch_id }, context)
         : []),
