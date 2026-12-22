@@ -1,7 +1,6 @@
 import {
   addDays,
   addMonths,
-  daysBetween,
   freeUntilPayday,
   isInView,
   viewTotal,
@@ -19,7 +18,6 @@ import {
   reviewMinutes,
   sameDayDifference,
   shiftFinancialMonth,
-  stillToPay,
   suggestForRow,
   toIsoDate,
   type CategoryReason,
@@ -201,20 +199,15 @@ export function useHome(range: DateRange, today: string = toIsoDate(new Date()))
     if (view === 'saved' || !isCurrent || !activity) {
       return null;
     }
-    const waiting = recurrenceMonth(active, activity.payments, activity.loose, [range], today)
-      .filter((entry) => entry.state !== 'changed' && availableIds.has(entry.recurrence.accountId))
-      .map((entry) => entry.recurrence);
-    const toPay = stillToPay(waiting, today, range.end);
-    if (bills.length + openBills.length + toPay.length === 0) {
-      return null;
-    }
-    const cents = freeUntilPayday(available, bills, toPay);
-    return {
-      cents,
-      toPay,
-      until: addDays(range.end, -1),
-      perDayCents: Math.floor(cents / daysBetween(today, range.end)),
-    };
+    return freeUntilPayday({
+      availableCents: available,
+      accountIds: availableIds,
+      entries: recurrenceMonth(active, activity.payments, activity.loose, [range], today),
+      bills,
+      openBills,
+      today,
+      until: range.end,
+    });
   }, [active, activity, available, availableIds, bills, isCurrent, openBills, range, today, view]);
 
   const daily = useMemo(
@@ -235,9 +228,16 @@ export function useHome(range: DateRange, today: string = toIsoDate(new Date()))
       ...bills
         .filter((bill) => bill.dueOn && bill.dueOn > today && bill.dueOn < range.end)
         .map((bill) => ({ date: bill.dueOn ?? today, amountCents: -bill.owedCents, source: bill })),
+      ...openBills
+        .filter((bill) => bill.dueOn && bill.dueOn < range.end)
+        .map((bill) => ({
+          date: bill.dueOn ?? today,
+          amountCents: -bill.totalCents,
+          source: bill,
+        })),
     ];
     return projectMonth(daily, today, expected);
-  }, [active, availableIds, bills, daily, isCurrent, range.end, today]);
+  }, [active, availableIds, bills, daily, isCurrent, openBills, range.end, today]);
 
   const upcoming: ExpectedEntry<Recurrence>[] = useMemo(() => {
     if (!isCurrent && range.start < today) {

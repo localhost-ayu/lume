@@ -83,6 +83,7 @@ function Free({ home }: { home: HomeHeroProps['home'] }) {
     return null;
   }
   const money = (cents: number) => formatMoney(cents, { locale });
+  const laterBills = home.openBills.filter((bill) => !free.openBills.includes(bill));
   return (
     <details className="hero-free">
       <summary>
@@ -100,6 +101,17 @@ function Free({ home }: { home: HomeHeroProps['home'] }) {
           <div key={bill.accountId}>
             <dt>{t('home.free.bill', { name: bill.name })}</dt>
             <dd className="money">{money(-bill.owedCents)}</dd>
+          </div>
+        ))}
+        {free.openBills.map((bill) => (
+          <div key={bill.accountId}>
+            <dt>
+              {t('home.free.openBill', { name: bill.name })}{' '}
+              <span className="muted">
+                {t('home.free.due', { date: formatDate(bill.dueOn ?? '', locale) })}
+              </span>
+            </dt>
+            <dd className="money">{money(-bill.totalCents)}</dd>
           </div>
         ))}
         {free.toPay.map((entry) => (
@@ -120,7 +132,7 @@ function Free({ home }: { home: HomeHeroProps['home'] }) {
           <dd className="money">{money(free.cents)}</dd>
         </div>
       </dl>
-      {home.openBills.map((bill) => (
+      {laterBills.map((bill) => (
         <p key={bill.accountId} className="muted">
           {bill.dueOn
             ? t('home.openBill', {

@@ -198,8 +198,10 @@ export const en: Record<MessageKey, string> = {
   'palette.question.income': 'How much did I receive this month?',
   'palette.preview.answer': 'in {count} transactions, transfers left out',
   'palette.preview.answerOne': 'in 1 transaction, transfers left out',
+  'palette.preview.answerMonth': '{start} to {end}, {text}',
   'palette.preview.notUnderstood':
     'I did not understand the question. You can search for the words.',
+  'search.partOf': 'part of {amount}',
   'palette.searchTyped': 'Search "{query}"',
   'palette.enter.answer': 'see in search',
   'palette.kicker.action': 'Action',
@@ -977,6 +979,7 @@ export const en: Record<MessageKey, string> = {
   'home.freePerDay': '{amount} a day',
   'home.free.available': 'Available',
   'home.free.bill': '{name} bill',
+  'home.free.openBill': '{name} open bill',
   'home.free.due': 'due {date}',
   'home.free.late': 'expected {date}, not here yet',
   'home.free.total': 'Free',
