@@ -55,11 +55,8 @@ export function useCardStatements(today = toIsoDate(new Date())): Map<string, Ca
     const summaries = new Map<string, CardSummary>();
     for (const card of cards) {
       const own = transactions.filter((transaction) => transaction.accountId === card.id);
-      const statement = openStatement(own, today, card.closingDay ?? 1, card.dueDay);
-      const { paidAheadCents } = dueBill(own, today, card.closingDay ?? 1, card.dueDay);
       summaries.set(card.id, {
-        ...statement,
-        totalCents: statement.totalCents - paidAheadCents,
+        ...openStatement(own, today, card.closingDay ?? 1, card.dueDay),
         limitCents: card.creditLimitCents,
       });
     }

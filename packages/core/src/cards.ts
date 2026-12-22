@@ -48,7 +48,7 @@ export function openStatement(
   dueDay: number | null,
 ): CardStatement {
   const range = openStatementRange(today, closingDay);
-  const totalCents = transactions
+  const spentCents = transactions
     .filter(
       (transaction) =>
         !transaction.isTransfer &&
@@ -59,7 +59,7 @@ export function openStatement(
   return {
     range,
     dueOn: dueDay === null ? null : statementDueDate(range, dueDay),
-    totalCents,
+    totalCents: spentCents - dueBill(transactions, today, closingDay, dueDay).paidAheadCents,
   };
 }
 

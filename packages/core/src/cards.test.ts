@@ -60,6 +60,22 @@ describe('openStatement', () => {
     expect(statement.dueOn).toBe('2027-01-10');
   });
 
+  it('takes out what was paid beyond the closed statement', () => {
+    const line = (occurredOn: string, amountCents: number, description = 'Loja') => ({
+      occurredOn,
+      amountCents,
+      description,
+      isTransfer: false,
+    });
+    const lines = [
+      line('2026-10-20', -700),
+      line('2026-11-10', -100_000),
+      line('2026-12-04', 150_000, 'Pagamento recebido'),
+      line('2026-12-05', -200_000),
+    ];
+    expect(openStatement(lines, '2026-12-10', 3, 10).totalCents).toBe(150_000);
+  });
+
   it('has no due date without a due day', () => {
     expect(openStatement([], '2026-12-10', 3, null).dueOn).toBeNull();
   });
