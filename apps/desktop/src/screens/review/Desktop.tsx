@@ -762,7 +762,7 @@ function MoveControl({
   const targets = otherAccounts.filter((account) =>
     row.move === 'cardTopUp' ? account.kind === 'credit_card' : account.kind !== 'credit_card',
   );
-  const hasPlaceholderKind = targets.some((account) =>
+  const existing = targets.find((account) =>
     own
       ? account.kind === 'checking' &&
         (bank
@@ -775,7 +775,9 @@ function MoveControl({
       <Repeat2 size={12} aria-hidden="true" />
       <select
         className="cell-select"
-        value={row.transferAccountId ?? ''}
+        value={
+          (row.transferAccountId === placeholder && existing?.id) || (row.transferAccountId ?? '')
+        }
         aria-label={t('review.move.label')}
         onChange={(event) => void review.setTransfer([row.id], event.target.value || null)}
       >
@@ -787,7 +789,7 @@ function MoveControl({
             })}
           </option>
         ))}
-        {!hasPlaceholderKind && (
+        {!existing && (
           <option value={placeholder}>{t('review.move.to', { account: placeholderName })}</option>
         )}
       </select>
