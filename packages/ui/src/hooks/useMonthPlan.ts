@@ -1,9 +1,11 @@
 import {
   buildPlan,
   buildReport,
+  changePlan,
   comingRecurrences,
   countsInTotals,
   financialMonth,
+  guessedIncome,
   isInRange,
   planFor,
   shiftFinancialMonth,
@@ -14,11 +16,12 @@ import {
   type Cents,
   type ComingEntry,
   type DateRange,
-  type PlanMonth,
+  type PlanChange,
   type PlanMonths,
   type PlanRow,
 } from '@lume/core';
-import { useCallback, useMemo } from 'react';
+import type { LumeStore } from '@lume/db';
+import { useMemo } from 'react';
 import {
   useCategoryLookup,
   useMonthStart,
@@ -40,6 +43,28 @@ function totalsOf(entries: readonly { categoryId: string | null; cents: Cents }[
     totals.set(categoryId, (totals.get(categoryId) ?? 0) + cents);
   }
   return totals;
+}
+
+export function planEditor(settings: Pick<LumeStore['settings'], 'get' | 'set'>) {
+  let last: Promise<unknown> = Promise.resolve();
+  // shortcut: one record holds every month, so two devices editing at once keep the last; split per month if that hurts.
+  function edit<T>(change: (months: PlanMonths) => { months: PlanMonths; result: T }): Promise<T> {
+    const done = last.then(async () => {
+      const { months, result } = change((await settings.get<PlanMonths>(planKey)) ?? {});
+      await settings.set(planKey, months);
+      return result;
+    });
+    last = done.catch(() => undefined);
+    return done;
+  }
+  return (start: string, change: PlanChange): Promise<() => Promise<void>> =>
+    edit((months) => {
+      const { months: changed, undo } = changePlan(months, start, change);
+      return {
+        months: changed,
+        result: () => edit((latest) => ({ months: undo(latest), result: undefined })),
+      };
+    });
 }
 
 export function useMonthPlan(range: DateRange, today: string = toIsoDate(new Date())) {
@@ -105,9 +130,8 @@ export function useMonthPlan(range: DateRange, today: string = toIsoDate(new Dat
     const expectedIncomeCents =
       done.incomeCents + entries.reduce((sum, entry) => sum + Math.max(0, entry.amountCents), 0);
     const usualIncomeCents = Math.round(report.incomeCents / activeMonths);
-    const guessedIncomeCents =
-      expectedIncomeCents > 0 || range.end <= today ? expectedIncomeCents : usualIncomeCents;
-    const incomeCents = plan.incomeCents ?? guessedIncomeCents;
+    const incomeCents =
+      plan.incomeCents ?? guessedIncome(expectedIncomeCents, usualIncomeCents, range.end <= today);
 
     const result = buildPlan({
       amounts: Object.fromEntries(
@@ -146,44 +170,18 @@ export function useMonthPlan(range: DateRange, today: string = toIsoDate(new Dat
     };
   }, [byId, month.data, past.data, pastRanges, plan, purchases, range, recurrences, today]);
 
-  const save = useCallback(
-    async (change: Partial<PlanMonth>) => {
-      const months = (await store.settings.get<PlanMonths>(planKey)) ?? {};
-      const current = planFor(months, range.start);
-      // shortcut: one record holds every month, so two devices editing at once keep the last; split per month if that hurts.
-      await store.settings.set(planKey, {
-        ...months,
-        [range.start]: {
-          incomeCents: change.incomeCents === undefined ? current.incomeCents : change.incomeCents,
-          amounts: change.amounts ?? current.amounts,
-        },
-      });
-      return () => store.settings.set(planKey, months);
-    },
-    [range.start, store],
-  );
-
-  const setAmount = useCallback(
-    (categoryId: string, cents: Cents | null) => {
-      const rest = Object.fromEntries(
-        Object.entries(plan.amounts).filter(([id]) => id !== categoryId),
-      );
-      return save({ amounts: cents === null ? rest : { ...rest, [categoryId]: cents } });
-    },
-    [plan.amounts, save],
-  );
+  const { start } = range;
+  const editor = useMemo(() => planEditor(store.settings), [store]);
 
   return {
     ...view,
     inheritedFrom: plan.inheritedFrom,
-    setAmount,
-    setIncome: (incomeCents: Cents | null) => save({ incomeCents }),
+    setAmount: (categoryId: string, cents: Cents | null) =>
+      editor(start, { amounts: { [categoryId]: cents } }),
+    setIncome: (incomeCents: Cents | null) => editor(start, { incomeCents }),
     acceptSuggestions: () =>
-      save({
-        amounts: {
-          ...plan.amounts,
-          ...Object.fromEntries(view.others.map((row) => [row.categoryId, row.suggestedCents])),
-        },
+      editor(start, {
+        amounts: Object.fromEntries(view.others.map((row) => [row.categoryId, row.suggestedCents])),
       }),
     loading: month.loading || past.loading || saved.loading,
     error: month.error ?? past.error ?? saved.error,

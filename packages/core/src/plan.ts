@@ -22,6 +22,57 @@ export function planFor(
   };
 }
 
+export type PlanChange = { incomeCents?: Cents | null; amounts?: Record<string, Cents | null> };
+
+function samePlan(a: PlanMonth, b: PlanMonth): boolean {
+  const ids = Object.keys(a.amounts);
+  return (
+    a.incomeCents === b.incomeCents &&
+    ids.length === Object.keys(b.amounts).length &&
+    ids.every((id) => a.amounts[id] === b.amounts[id])
+  );
+}
+
+function applyPlanChange(months: PlanMonths, start: IsoDate, change: PlanChange): PlanMonths {
+  const current = planFor(months, start);
+  const amounts = Object.entries({ ...current.amounts, ...change.amounts }).filter(
+    (entry): entry is [string, Cents] => entry[1] !== null,
+  );
+  return {
+    ...months,
+    [start]: {
+      incomeCents: change.incomeCents === undefined ? current.incomeCents : change.incomeCents,
+      amounts: Object.fromEntries(amounts),
+    },
+  };
+}
+
+export function changePlan(
+  months: PlanMonths,
+  start: IsoDate,
+  change: PlanChange,
+): { months: PlanMonths; undo: (latest: PlanMonths) => PlanMonths } {
+  const before = planFor(months, start);
+  const back: PlanChange = {
+    ...(change.incomeCents === undefined ? {} : { incomeCents: before.incomeCents }),
+    amounts: Object.fromEntries(
+      Object.keys(change.amounts ?? {}).map((id) => [id, before.amounts[id] ?? null]),
+    ),
+  };
+  return {
+    months: applyPlanChange(months, start, change),
+    undo: (latest) => {
+      const undone = applyPlanChange(latest, start, back);
+      const { [start]: own, ...others } = undone;
+      return !(start in months) && own && samePlan(own, planFor(others, start)) ? others : undone;
+    },
+  };
+}
+
+export function guessedIncome(expectedCents: Cents, usualCents: Cents, isOver: boolean): Cents {
+  return isOver ? expectedCents : Math.max(expectedCents, usualCents);
+}
+
 export type ComingEntry = {
   on: IsoDate;
   amountCents: Cents;

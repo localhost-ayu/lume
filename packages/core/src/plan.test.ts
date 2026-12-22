@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildPlan, comingRecurrences, planFor, suggestedAmount } from './plan';
+import {
+  buildPlan,
+  changePlan,
+  comingRecurrences,
+  guessedIncome,
+  planFor,
+  suggestedAmount,
+} from './plan';
 
 const december = { start: '2026-12-01', end: '2027-01-01' };
 
@@ -23,6 +30,33 @@ describe('planFor', () => {
       amounts: {},
       inheritedFrom: null,
     });
+  });
+});
+
+describe('changePlan', () => {
+  it('undoes only what it changed', () => {
+    const start = '2026-12-01';
+    const home = changePlan({}, start, { amounts: { home: 100000 } });
+    const fun = changePlan(home.months, start, { amounts: { fun: 20000 }, incomeCents: 500000 });
+    expect(home.undo(fun.months)).toEqual({
+      [start]: { incomeCents: 500000, amounts: { fun: 20000 } },
+    });
+    expect(home.undo(fun.undo(fun.months))).toEqual({});
+  });
+
+  it('goes back to following the month before', () => {
+    const months = { '2026-11-01': { incomeCents: null, amounts: { home: 90000 } } };
+    const change = changePlan(months, '2026-12-01', { amounts: { home: null } });
+    expect(planFor(change.months, '2026-12-01').amounts).toEqual({});
+    expect(change.undo(change.months)).toEqual(months);
+  });
+});
+
+describe('guessedIncome', () => {
+  it('does not let a small early income hide the usual one', () => {
+    expect(guessedIncome(500, 520000, false)).toBe(520000);
+    expect(guessedIncome(600000, 520000, false)).toBe(600000);
+    expect(guessedIncome(500, 520000, true)).toBe(500);
   });
 });
 
