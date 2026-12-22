@@ -1,6 +1,5 @@
 import {
   addDays,
-  applySplitTemplate,
   counterpartBank,
   daysBetween,
   dedupeHashes,
@@ -10,14 +9,11 @@ import {
   isInRange,
   knownMove,
   matchManualDuplicates,
-  matchPlanned,
   merchantKey,
   ownTransferDirection,
-  plannedWindowDays,
   proposeLearnedRules,
   sameInstitution,
   splitProblem,
-  splitTemplate,
   suggestForRow,
   transferWindowDays,
   type Cents,
@@ -46,6 +42,8 @@ import { balanceChecksRepository } from './balanceChecks';
 import { categoriesRepository } from './categories';
 import {
   isSameLine,
+  isTwin,
+  memoryDeltas,
   rowsOf,
   sharedRowColumns,
   unpairStatements,
@@ -54,6 +52,15 @@ import {
   type StoredLine,
 } from './importRows';
 import { moveLines } from './moveStatement';
+import {
+  askAboutPlanned,
+  plannedFinals,
+  plannedMatches,
+  plannedSources,
+  samePurchases,
+  waiting,
+  type PlannedSource,
+} from './planned';
 import { linkToRecurrences } from './recurrences';
 import { rulesRepository } from './rules';
 import { settingsRepository } from './settings';
@@ -412,38 +419,6 @@ function takeOpposite<T extends FreeLine>(
   return best ?? null;
 }
 
-type PlannedSource = {
-  id: string;
-  description: string;
-  occurred_on: string;
-  amount_cents: number;
-  category_id: string | null;
-  notes: string | null;
-  recurrence_id: string | null;
-  tagIds: string[];
-  splits: SplitPart[];
-};
-
-function plannedFinals(source: PlannedSource, amountCents: Cents) {
-  const shares = applySplitTemplate(
-    splitTemplate(
-      source.splits.map((part) => ({ categoryId: part.categoryId ?? '', cents: part.amountCents })),
-    ),
-    amountCents,
-  );
-  return {
-    categoryId: source.category_id,
-    description: source.description,
-    tagIdsJson: source.tagIds.length > 0 ? JSON.stringify(source.tagIds) : null,
-    splitsJson:
-      source.splits.length > 0
-        ? JSON.stringify(
-            source.splits.map((part, index) => ({ ...part, amountCents: shares[index] ?? 0 })),
-          )
-        : null,
-  };
-}
-
 const batchColumns = `b.id, b.account_id, b.parser_id, b.file_name, b.file_hash, b.status,
   b.issues_json, b.created_at, b.committed_at, b.period_start, b.period_end,
   b.bank_balance_cents, b.bank_balance_on,
@@ -463,25 +438,11 @@ function countBy(keys: string[]): Map<string, number> {
   return counts;
 }
 
-function memoryDeltas(
-  rows: readonly { merchant_key: string; final_category_id: string | null }[],
-): Map<string, { merchantKey: string; categoryId: string; count: number }> {
-  const deltas = new Map<string, { merchantKey: string; categoryId: string; count: number }>();
-  for (const row of rows) {
-    if (!row.merchant_key || !row.final_category_id) {
-      continue;
-    }
-    const key = `${row.merchant_key}|${row.final_category_id}`;
-    const current = deltas.get(key) ?? {
-      merchantKey: row.merchant_key,
-      categoryId: row.final_category_id,
-      count: 0,
-    };
-    current.count += 1;
-    deltas.set(key, current);
-  }
-  return deltas;
-}
+// Only a saved line can wait for an answer; in review the same offer is already on screen.
+const settleOpenQuestions: Statement = {
+  sql: `UPDATE import_rows SET planned_accepted = 0
+        WHERE planned_accepted = ${waiting} AND transaction_id IS NULL`,
+};
 
 type LiveRow = { id: string; source: string; transfer_pair_id: string | null };
 
@@ -715,90 +676,6 @@ export function importsRepository(deps: RepositoryDeps) {
     return joined ? updateRow('accounts', joined.account_id, { include_in_total: 0 }, context) : [];
   }
 
-  async function plannedSources(ids: readonly string[]): Promise<Map<string, PlannedSource>> {
-    if (ids.length === 0) {
-      return new Map();
-    }
-    const marks = ids.map(() => '?').join(', ');
-    const [entries, tags, splits] = await Promise.all([
-      driver.select<Omit<PlannedSource, 'tagIds' | 'splits'>>(
-        `SELECT id, description, occurred_on, amount_cents, category_id, notes, recurrence_id
-         FROM transactions
-         WHERE deleted_at IS NULL AND transfer_pair_id IS NULL AND id IN (${marks})`,
-        [...ids],
-      ),
-      driver.select<{ transaction_id: string; tag_id: string }>(
-        `SELECT transaction_id, tag_id FROM transaction_tags
-         WHERE deleted_at IS NULL AND transaction_id IN (${marks})`,
-        [...ids],
-      ),
-      driver.select<{ transaction_id: string; category_id: string | null; amount_cents: number }>(
-        `SELECT transaction_id, category_id, amount_cents FROM transaction_splits
-         WHERE deleted_at IS NULL AND transaction_id IN (${marks}) ORDER BY id`,
-        [...ids],
-      ),
-    ]);
-    return new Map(
-      entries.map((entry) => [
-        entry.id,
-        {
-          ...entry,
-          tagIds: tags.filter((tag) => tag.transaction_id === entry.id).map((tag) => tag.tag_id),
-          splits: splits
-            .filter((part) => part.transaction_id === entry.id)
-            .map((part) => ({ categoryId: part.category_id, amountCents: part.amount_cents })),
-        },
-      ]),
-    );
-  }
-
-  async function plannedMatches(
-    input: StageInput,
-    isOpen: (index: number) => boolean,
-    taken: ReadonlySet<string | null>,
-  ) {
-    const open = input.lines.flatMap((line, index) => (isOpen(index) ? [{ line, index }] : []));
-    const dates = open.map(({ line }) => line.occurredOn).sort();
-    const manual =
-      open.length === 0
-        ? []
-        : await driver.select<{
-            id: string;
-            occurred_on: string;
-            amount_cents: number;
-            description: string;
-            created_at: string;
-          }>(
-            `SELECT id, occurred_on, amount_cents, description, created_at FROM transactions
-             WHERE account_id = ? AND deleted_at IS NULL AND source <> 'import'
-               AND transfer_pair_id IS NULL AND external_id IS NULL
-               AND occurred_on BETWEEN ? AND ?`,
-            [
-              input.accountId,
-              addDays(dates[0] ?? '', -plannedWindowDays),
-              addDays(dates.at(-1) ?? '', plannedWindowDays),
-            ],
-          );
-    const matches = matchPlanned(
-      open.map(({ line }) => ({ ...line, description: line.rawDescription })),
-      manual
-        .filter((row) => !taken.has(row.id))
-        .map((row) => ({
-          id: row.id,
-          occurredOn: row.occurred_on,
-          amountCents: row.amount_cents,
-          description: row.description,
-          isAhead: row.created_at.slice(0, 10) < row.occurred_on,
-        })),
-    );
-    return new Map(
-      matches.flatMap((match, position) => {
-        const index = open[position]?.index;
-        return match && index !== undefined ? [[index, match] as const] : [];
-      }),
-    );
-  }
-
   async function changeTags(ids: readonly string[], change: (current: string[]) => string[]) {
     if (ids.length === 0) {
       return;
@@ -820,6 +697,8 @@ export function importsRepository(deps: RepositoryDeps) {
   }
 
   return {
+    ...samePurchases(deps),
+
     async stage(input: StageInput): Promise<string> {
       const [categoryList, ruleList, memory, heuristics, existing] = await Promise.all([
         categories.list(),
@@ -936,6 +815,7 @@ export function importsRepository(deps: RepositoryDeps) {
       );
       const duplicates = await withManualDuplicates(driver, input, isTransfer, knownDuplicates);
       const planned = await plannedMatches(
+        driver,
         input,
         (index) =>
           !duplicates[index] &&
@@ -943,7 +823,10 @@ export function importsRepository(deps: RepositoryDeps) {
           !knownMove(input.lines[index]?.rawDescription ?? ''),
         new Set(duplicates),
       );
-      const plannedById = await plannedSources([...planned.values()].map((match) => match.id));
+      const plannedById = await plannedSources(
+        driver,
+        [...planned.values()].map((match) => match.id),
+      );
 
       const batchId = context.newId();
       const statements: Statement[] = [
@@ -1072,6 +955,7 @@ export function importsRepository(deps: RepositoryDeps) {
     async listRows(batchId: string): Promise<ImportRow[]> {
       const rows = await rowsOf(driver, batchId);
       const planned = await plannedSources(
+        driver,
         rows.flatMap((row) => (row.planned_id ? [row.planned_id] : [])),
       );
       return rows.map((row) => toImportRow(row, planned));
@@ -1082,7 +966,9 @@ export function importsRepository(deps: RepositoryDeps) {
         'SELECT * FROM import_rows WHERE id = ? AND transaction_id IS NULL',
         [rowId],
       );
-      const source = (await plannedSources([row?.planned_id ?? ''])).get(row?.planned_id ?? '');
+      const source = (await plannedSources(driver, [row?.planned_id ?? ''])).get(
+        row?.planned_id ?? '',
+      );
       if (!row || !source) {
         return;
       }
@@ -1301,6 +1187,7 @@ export function importsRepository(deps: RepositoryDeps) {
         return id;
       };
       const planned = await plannedSources(
+        driver,
         rows.flatMap((row) =>
           row.planned_accepted === 1 && row.planned_id ? [row.planned_id] : [],
         ),
@@ -1317,6 +1204,18 @@ export function importsRepository(deps: RepositoryDeps) {
       const free = rows.some((row) => row.final_transfer_account_id)
         ? await unpairedLines(batch.account_id)
         : [];
+      const twins = new Map(
+        (
+          await driver.select<{ id: string; batch_id: string }>(
+            `SELECT r.id, twin.import_batch_id AS batch_id FROM import_rows r
+             JOIN import_batches b ON b.id = r.batch_id
+             JOIN transactions twin ON ${isTwin('r')} AND twin.account_id <> b.account_id
+             JOIN import_batches o ON o.id = twin.import_batch_id AND o.parser_id = b.parser_id
+             WHERE r.batch_id = ? AND r.final_transfer_account_id IS NOT NULL`,
+            [batchId],
+          )
+        ).map((row) => [row.id, { batchId: row.batch_id }]),
+      );
       const createdIds: string[] = [];
       for (const [index, row] of rows.entries()) {
         const transactionId = context.newId();
@@ -1325,13 +1224,14 @@ export function importsRepository(deps: RepositoryDeps) {
         const target = targetOf(row);
         // What the review said can be old: the other side may have arrived since.
         const arrived =
-          target && (row.suggested_own_transfer || row.suggested_move)
+          (target && twins.get(row.id)) ||
+          (target && (row.suggested_own_transfer || row.suggested_move)
             ? takeOpposite(
                 free,
                 { occurredOn: row.occurred_on, amountCents: row.amount_cents },
                 target,
               )
-            : null;
+            : null);
         const pairId = target && target !== row.accountId && !arrived ? context.newId() : null;
         if (pairId && target) {
           const standIn = {
@@ -1587,13 +1487,14 @@ export function importsRepository(deps: RepositoryDeps) {
       statements.push(...(await leaveTotal(batchId)));
       statements.push(
         {
-          sql: 'UPDATE import_rows SET transaction_id = NULL, own_line_id = NULL WHERE batch_id = ?',
+          sql: 'UPDATE import_rows SET transaction_id = NULL WHERE batch_id = ?',
           params: [batchId],
         },
         {
           sql: `UPDATE import_batches SET status = 'staged', committed_at = NULL WHERE id = ?`,
           params: [batchId],
         },
+        settleOpenQuestions,
         {
           sql: `UPDATE import_rows SET final_transfer_account_id = brought_transfer_account_id,
                   brought_transfer_account_id = NULL, brought_by_batch_id = NULL
@@ -1638,7 +1539,13 @@ export function importsRepository(deps: RepositoryDeps) {
          ORDER BY occurred_on, id`,
         [batchId, from],
       );
-      const { statements, gained, lost } = await moveLines(deps, batchId, from, accountId, moving);
+      const { statements, gained, lost, landed, taken } = await moveLines(
+        deps,
+        batchId,
+        from,
+        accountId,
+        moving,
+      );
       for (const [rows, sign] of [
         [gained, 1],
         [lost, -1],
@@ -1654,7 +1561,11 @@ export function importsRepository(deps: RepositoryDeps) {
           );
         }
       }
-      statements.push(...(await ruleHitStatements(gained, lost)));
+      statements.push(
+        ...(await ruleHitStatements(gained, lost)),
+        settleOpenQuestions,
+        ...(await askAboutPlanned(deps, accountId, landed, taken)),
+      );
       let joinsTotal = batch.joins_total;
       if (joinsTotal) {
         const [target] = await driver.select<{ include_in_total: number }>(

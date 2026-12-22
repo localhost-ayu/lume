@@ -897,6 +897,153 @@ describe('simulated lives', () => {
     expect(await store.transfers.knownMoves([owner])).toHaveLength(1);
   });
 
+  it('keeps the edited line through an undo made in the other account', async () => {
+    const store = await freshStore();
+    const make = (name: string) => store.accounts.create({ name, kind: 'checking' });
+    const right = await make('Conta');
+    const wrong = await make('Outra');
+    const line = { on: '2026-12-10', cents: -5000, text: 'Compra - Mercado Modelo' };
+    await store.imports.commit(await stageLines(store, wrong, [line], own));
+    const batchId = await stageLines(store, right, [line], own);
+    await store.imports.commit(batchId);
+    const mine = async () =>
+      (await store.transactions.list()).filter((item) => item.accountId === right);
+    await store.transactions.update((await mine())[0]?.id ?? '', { description: 'Feira' });
+    const edited = await mine();
+    await store.imports.moveBatch(batchId, wrong);
+    await store.imports.revert(batchId);
+    await store.imports.commit(batchId);
+    await store.imports.moveBatch(batchId, right);
+    expect(await mine()).toEqual(edited);
+  });
+
+  it('keeps what an account shows when one of two statements with the line leaves', async () => {
+    const store = await freshStore();
+    const make = (name: string) => store.accounts.create({ name, kind: 'checking' });
+    const right = await make('Conta');
+    const wrong = await make('Outra');
+    const line = { on: '2026-12-10', cents: -5000, text: 'Compra - Mercado Modelo' };
+    const first = await stageLines(store, right, [line], own);
+    await store.imports.commit(first);
+    const second = await stageLines(store, wrong, [line], own);
+    await store.imports.commit(second);
+    await store.imports.moveBatch(second, right);
+    const [shown] = await store.transactions.list();
+    await store.transactions.update(shown?.id ?? '', { description: 'Feira' });
+    await store.imports.moveBatch(first, wrong);
+    expect((await store.transactions.list()).map((item) => item.description)).toEqual([
+      'Feira',
+      'Feira',
+    ]);
+  });
+
+  it('gives a transfer one other side while its statement is in two accounts', async () => {
+    const store = await freshStore();
+    const { nubank, santander } = await twoBanks(store);
+    const elsewhere = await store.accounts.create({ name: 'Outra', kind: 'checking' });
+    await store.imports.commit(await stageLines(store, nubank, [sentLine], own));
+    const twice = await stageLines(store, elsewhere, [sentLine], own);
+    await store.imports.commit(twice);
+    const both = [
+      [elsewhere, -15000, false],
+      [nubank, -15000, true],
+      [santander, 15000, true],
+    ];
+    expect(await brief(store)).toEqual(both);
+    expect(await store.transfers.knownMoves([owner])).toEqual([]);
+    expect(await store.transfers.suggestions(today)).toEqual([]);
+    await store.imports.moveBatch(twice, nubank);
+    expect(await brief(store)).toEqual(both.slice(1));
+    await store.imports.moveBatch(twice, elsewhere);
+    expect(await brief(store)).toEqual(both);
+  });
+
+  it('returns a transfer to the line that had it when its statement comes back', async () => {
+    const store = await freshStore();
+    const { nubank, santander } = await twoBanks(store);
+    const elsewhere = await store.accounts.create({ name: 'Outra', kind: 'checking' });
+    const first = await stageLines(store, nubank, [sentLine], own);
+    await store.imports.commit(first);
+    await store.imports.commit(await stageLines(store, elsewhere, [sentLine], own));
+    const start = await brief(store);
+    await store.imports.moveBatch(first, elsewhere);
+    expect(await brief(store)).toEqual([
+      [elsewhere, -15000, true],
+      [santander, 15000, true],
+    ]);
+    await store.imports.moveBatch(first, nubank);
+    expect(await brief(store)).toEqual(start);
+    await store.imports.revert(first);
+    expect(await brief(store)).toEqual([[elsewhere, -15000, false]]);
+    expect(await store.transfers.knownMoves([owner])).toHaveLength(1);
+  });
+
+  it('asks if an entry typed days apart is the same purchase after a statement moves', async () => {
+    const store = await freshStore();
+    const make = (name: string) => store.accounts.create({ name, kind: 'checking' });
+    const right = await make('Conta');
+    const wrong = await make('Outra');
+    const [food, home] = (await store.categories.list()).filter((item) => item.kind === 'expense');
+    const typed = await store.transactions.create({
+      accountId: right,
+      categoryId: null,
+      occurredOn: '2026-12-08',
+      amountCents: -5000,
+      description: 'Mercado do mês',
+      notes: 'com a Ana',
+    });
+    const parts = [
+      { categoryId: food?.id ?? '', amountCents: -3000 },
+      { categoryId: home?.id ?? '', amountCents: -2000 },
+    ];
+    await store.transactions.setSplits(typed, parts);
+    const line = { on: '2026-12-11', cents: -5500, text: 'Compra - Mercado Modelo' };
+    const batchId = await stageLines(store, wrong, [line], own);
+    await store.imports.commit(batchId);
+    expect(await store.imports.samePurchases()).toEqual([]);
+    await store.imports.moveBatch(batchId, right);
+    const [asked] = await store.imports.samePurchases();
+    expect(asked).toMatchObject({
+      amountCents: -5500,
+      planned: { description: 'Mercado do mês', amountCents: -5000 },
+    });
+    const rowId = asked?.rowId ?? '';
+    const before = await store.transactions.list();
+
+    await store.imports.keepPurchasesApart(rowId);
+    expect(await store.imports.samePurchases()).toEqual([]);
+    await store.imports.keepPurchasesApart(rowId, false);
+
+    const joined = await store.imports.joinPurchase(rowId);
+    const kept = await store.transactions.list();
+    expect(kept).toMatchObject([
+      {
+        accountId: right,
+        occurredOn: '2026-12-11',
+        amountCents: -5500,
+        description: 'Mercado do mês',
+        notes: 'com a Ana',
+      },
+    ]);
+    expect(kept[0]?.splits.map((part) => part.amountCents).sort()).toEqual([-2200, -3300]);
+    if (joined) {
+      await store.imports.undoJoinPurchase(joined);
+    }
+    expect(await store.transactions.list()).toEqual(before);
+    expect(await store.imports.samePurchases()).toHaveLength(1);
+
+    await store.imports.joinPurchase(rowId);
+    await store.imports.moveBatch(batchId, wrong);
+    expect(await brief(store)).toEqual([
+      [wrong, -5500, false],
+      [right, -5000, false],
+    ]);
+    await store.imports.moveBatch(batchId, right);
+    expect(await brief(store)).toEqual([[right, -5500, false]]);
+    await store.imports.revert(batchId);
+    expect((await store.transactions.list()).map((item) => item.id)).toEqual([typed]);
+  });
+
   it('gives a planned entry back while its statement is in another account', async () => {
     const store = await freshStore(Date.UTC(2026, 10, 25, 12));
     const make = (name: string) => store.accounts.create({ name, kind: 'checking' });
@@ -1294,6 +1441,13 @@ describe('simulated lives', () => {
         amountCents: -2000,
         description: 'Padaria',
       });
+      await store.transactions.create({
+        accountId: elsewhere,
+        categoryId: null,
+        occurredOn: '2026-12-15',
+        amountCents: -8800,
+        description: 'Farmacia',
+      });
       const start = await store.transactions.list();
       const early = { start: '2026-12-01', end: '2026-12-16' };
       const late = { start: '2026-12-08', end: '2026-12-22' };
@@ -1311,7 +1465,6 @@ describe('simulated lives', () => {
         file(savings, savingsLines, december),
       ];
       const steps: string[] = [];
-      let hasSplit = false;
 
       const kept = async () =>
         (await store.transactions.list())
@@ -1322,13 +1475,7 @@ describe('simulated lives', () => {
       const check = async () => {
         const trail = `seed ${seed}: ${steps.join(', ')}`;
         const all = await store.transactions.list();
-        const nubankAccounts = new Set(
-          files.slice(0, 2).flatMap((item) => (item.confirmed ? [item.accountId] : [])),
-        );
-        // The same transfer in two accounts leaves two other sides, so those stop counting.
-        hasSplit ||= nubankAccounts.size > 1;
-        const checked = hasSplit ? [] : [santander, savings];
-        for (const accountId of [nubank, elsewhere, ...checked]) {
+        for (const accountId of [nubank, elsewhere, santander, savings]) {
           const confirmed = files.filter((item) => item.confirmed && item.accountId === accountId);
           const lines = new Set(
             confirmed.flatMap((item) => item.lines.map((line) => JSON.stringify(line))),
@@ -1364,9 +1511,17 @@ describe('simulated lives', () => {
             !item.isTransfer &&
             ownAmounts.has(Math.abs(item.amountCents)) &&
             !item.description.includes('Empresa') &&
-            !asked.has(item.id),
+            !asked.has(item.id) &&
+            // In two accounts at once, only one of them has or waits for the other side.
+            !all.some(
+              (twin) =>
+                (twin.isTransfer || asked.has(twin.id)) &&
+                twin.accountId !== item.accountId &&
+                twin.occurredOn === item.occurredOn &&
+                twin.amountCents === item.amountCents,
+            ),
         );
-        expect(checked.length ? forgotten : [], trail).toEqual([]);
+        expect(forgotten, trail).toEqual([]);
       };
 
       for (let step = 0; step < 9; step += 1) {
@@ -1412,6 +1567,15 @@ describe('simulated lives', () => {
             item.confirmed = true;
             steps.push(`confirm ${index}`);
           }
+        }
+        for (const same of await store.imports.samePurchases()) {
+          const answer = pick(3);
+          if (answer === 0) {
+            await store.imports.joinPurchase(same.rowId);
+          } else if (answer === 1) {
+            await store.imports.keepPurchasesApart(same.rowId);
+          }
+          steps.push(`same ${answer}`);
         }
         if (pick(2) === 0) {
           await confirmTransfers(store);

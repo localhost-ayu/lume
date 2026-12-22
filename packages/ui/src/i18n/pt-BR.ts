@@ -958,6 +958,11 @@ export const ptBR = {
   'inbox.moves.applied': '{count} movimentações ajustadas',
   'inbox.moves.appliedOne': '1 movimentação ajustada',
   'inbox.moves.no': 'Deixar como está',
+  'inbox.samePurchase':
+    '{account} · {date}. É o seu “{description}” de {amount}, {plannedDate}, lançado à mão?',
+  'inbox.samePurchase.join': 'É o mesmo',
+  'inbox.samePurchase.joined': 'Ficou um só, com o valor e a data do banco',
+  'inbox.samePurchase.apart': 'São diferentes',
   'inbox.mismatch': '{account} não bate com o banco',
   'inbox.importNow': 'Importar extrato',
   'inbox.notBill': 'Não é',

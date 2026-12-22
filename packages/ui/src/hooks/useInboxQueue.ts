@@ -317,6 +317,42 @@ export function useInboxQueue({
       });
     }
 
+    for (const same of inbox.samePurchases) {
+      list.push({
+        id: `same:${same.rowId}`,
+        group: 'suggestions',
+        title: same.description,
+        amountCents: same.amountCents,
+        sub: t('inbox.samePurchase', {
+          account: accountName(same.accountId),
+          date: formatDate(same.occurredOn),
+          description: same.planned.description,
+          amount: formatMoney(Math.abs(same.planned.amountCents), { locale: settings.locale }),
+          plannedDate: formatDate(same.planned.occurredOn),
+        }),
+        actions: [
+          {
+            label: t('inbox.samePurchase.join'),
+            tone: 'primary',
+            done: t('inbox.samePurchase.joined'),
+            run: async () => {
+              const joined = await store.imports.joinPurchase(same.rowId);
+              return joined ? () => store.imports.undoJoinPurchase(joined) : null;
+            },
+          },
+          {
+            label: t('inbox.samePurchase.apart'),
+            tone: 'ghost',
+            done: t('inbox.done.dismissed'),
+            run: async () => {
+              await store.imports.keepPurchasesApart(same.rowId);
+              return () => store.imports.keepPurchasesApart(same.rowId, false);
+            },
+          },
+        ],
+      });
+    }
+
     for (const { account, bank, check } of inbox.mismatches) {
       const money = (cents: number) => formatMoney(cents, { locale: settings.locale });
       const cause = check.causes[0];

@@ -958,6 +958,11 @@ export const en: Record<MessageKey, string> = {
   'inbox.moves.applied': '{count} moves fixed',
   'inbox.moves.appliedOne': '1 move fixed',
   'inbox.moves.no': 'Leave as is',
+  'inbox.samePurchase':
+    '{account} · {date}. Is this your “{description}” of {amount}, {plannedDate}, typed by hand?',
+  'inbox.samePurchase.join': 'Same one',
+  'inbox.samePurchase.joined': 'Kept one, with the amount and date from the bank',
+  'inbox.samePurchase.apart': 'They are different',
   'inbox.mismatch': '{account} doesn’t match the bank',
   'inbox.importNow': 'Import a statement',
   'inbox.notBill': 'Not this',

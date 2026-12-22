@@ -29,7 +29,7 @@ import {
   openOwnAccounts,
   type NewAccountNames,
 } from './imports';
-import { feeExternalId, unpairStatements } from './importRows';
+import { feeExternalId, isTwin, unpairStatements } from './importRows';
 import { insertRow, restoreRow, softDeleteRow, updateRow } from '../sync';
 import { settingsRepository } from './settings';
 
@@ -120,6 +120,14 @@ function toSide(row: SideRow): TransferSide {
   };
 }
 
+// A statement in two accounts brings its transfers twice. While one of them has its other side,
+// the second must not get another.
+const isSettledElsewhere = `EXISTS (
+  SELECT 1 FROM transactions twin
+  JOIN import_batches own ON own.id = t.import_batch_id
+  JOIN import_batches o ON o.id = twin.import_batch_id AND o.parser_id = own.parser_id
+  WHERE ${isTwin('t')} AND twin.account_id <> t.account_id)`;
+
 export function transfersRepository(deps: RepositoryDeps) {
   const { driver, context, write } = deps;
   const settings = settingsRepository(deps);
@@ -140,8 +148,9 @@ export function transfersRepository(deps: RepositoryDeps) {
                   id IN (SELECT transaction_id FROM import_rows
                          WHERE suggested_own_transfer IS NOT NULL AND transaction_id IS NOT NULL)
                     AS is_own_transfer
-           FROM transactions
-           WHERE deleted_at IS NULL AND transfer_pair_id IS NULL AND occurred_on >= ?`,
+           FROM transactions t
+           WHERE deleted_at IS NULL AND transfer_pair_id IS NULL AND occurred_on >= ?
+             AND NOT ${isSettledElsewhere}`,
           [since],
         ),
         driver.select<SideRow & { partner_id: string; is_placeholder: number }>(
@@ -388,6 +397,7 @@ export function transfersRepository(deps: RepositoryDeps) {
                           WHERE s.transaction_id = t.id AND s.deleted_at IS NULL) AS has_splits
            FROM transactions t
            WHERE t.deleted_at IS NULL AND t.transfer_pair_id IS NULL AND t.occurred_on >= ?
+             AND NOT ${isSettledElsewhere}
            ORDER BY t.occurred_on DESC, t.id`,
           [addDays(today, -lookbackDays)],
         ),
@@ -526,6 +536,7 @@ export function transfersRepository(deps: RepositoryDeps) {
                             AND r.brought_transfer_account_id IS NULL) AS was_answered
            FROM transactions t
            WHERE t.deleted_at IS NULL AND t.transfer_pair_id IS NULL AND t.excluded = 0
+             AND NOT ${isSettledElsewhere}
            ORDER BY t.occurred_on DESC, t.id`,
         ),
         settings.get<string[]>(dismissedMovesKey),

@@ -1,4 +1,4 @@
-import { dedupeHashes, dedupeKey, groupBy } from '@lume/core';
+import { applySplitTemplate, splitTemplate, dedupeHashes, dedupeKey, groupBy } from '@lume/core';
 import type { Statement } from '../driver';
 import type { RepositoryDeps } from '../store';
 import { insertRow, restoreRow, softDeleteRow, updateRow, type WriteContext } from '../sync';
@@ -23,12 +23,21 @@ type MovedRow = {
   lenderPlannedId: string | null;
 };
 
-async function copyStatements(
-  { driver, context }: RepositoryDeps,
+// landed: rows whose line is now in the new account and may be an entry typed there by hand.
+type Moved = {
+  statements: Statement[];
+  gained: RowRow[];
+  lost: RowRow[];
+  landed: RowRow[];
+  taken: Set<string | null>;
+};
+
+export async function copyStatements(
+  { driver, context }: Pick<RepositoryDeps, 'driver' | 'context'>,
   id: string,
   line: StoredLine,
   row: RowRow,
-  place: Place,
+  place: Place & { besidesId?: string },
 ): Promise<Statement[]> {
   const details = [
     ['transaction_splits', 'transaction_id', ['category_id', 'amount_cents']],
@@ -57,10 +66,21 @@ async function copyStatements(
     context,
   );
   for (const [table, owner, columns] of details) {
-    const items = await driver.select(
-      `SELECT ${columns.join(', ')} FROM ${table} WHERE ${owner} = ? AND deleted_at IS NULL`,
-      [line.id],
-    );
+    const read = (ownerId: string | undefined) =>
+      driver.select(
+        `SELECT ${columns.join(', ')} FROM ${table}
+         WHERE ${owner} = ? AND deleted_at IS NULL ORDER BY id`,
+        [ownerId ?? null],
+      );
+    let items = await read(line.id);
+    if (items.length === 0 && !(table === 'transaction_splits' && line.category_id)) {
+      items = await read(place.besidesId);
+    }
+    if (table === 'transaction_splits' && line.amount_cents !== row.amount_cents) {
+      const parts = items.map((item) => ({ categoryId: '', cents: Number(item['amount_cents']) }));
+      const shares = applySplitTemplate(splitTemplate(parts), row.amount_cents);
+      items = items.map((item, index) => ({ ...item, amount_cents: shares[index] ?? 0 }));
+    }
     statements.push(
       ...items.flatMap((item) =>
         insertRow(table, { ...item, id: context.newId(), [owner]: id }, context),
@@ -70,46 +90,77 @@ async function copyStatements(
   return statements;
 }
 
+function placeRow(id: string, row: RowRow): Statement {
+  return {
+    sql: `UPDATE import_rows SET status = 'new', duplicate_of = NULL, transaction_id = ?,
+            own_line_id = NULL WHERE id = ?`,
+    params: [id, row.id],
+  };
+}
+
+async function giveCopy(deps: RepositoryDeps, line: StoredLine, row: RowRow, place: Place) {
+  const id = deps.context.newId();
+  const statements = [
+    ...(await copyStatements(deps, id, line, row, place)),
+    placeRow(id, row),
+    askForOtherSide(row),
+  ];
+  return { id, statements };
+}
+
+// The line has no other side yet, so its transfer waits to be asked about.
+function askForOtherSide(row: RowRow): Statement {
+  return {
+    sql: `UPDATE import_rows SET brought_by_batch_id = batch_id,
+            brought_transfer_account_id = final_transfer_account_id,
+            final_transfer_account_id = NULL
+          WHERE id = ? AND final_transfer_account_id IS NOT NULL`,
+    params: [row.id],
+  };
+}
+
 // The line this row had before it joined another one, or a copy of the one it shares.
 async function giveLine(
   deps: RepositoryDeps,
   line: StoredLine,
   row: RowRow,
   place: Place,
-): Promise<{ id: string; statements: Statement[] }> {
+): Promise<Statement[]> {
   const { driver, context } = deps;
-  const [own] = await driver.select<{ id: string; transfer_pair_id: string | null }>(
-    'SELECT id, transfer_pair_id FROM transactions WHERE id = ? AND deleted_at IS NOT NULL',
+  const [own] = await driver.select<StoredLine>(
+    'SELECT * FROM transactions WHERE id = ? AND deleted_at IS NOT NULL',
     [row.own_line_id],
   );
-  const id = own?.id ?? context.newId();
-  const statements = own
-    ? updateRow(
+  if (!own) {
+    return (await giveCopy(deps, line, row, place)).statements;
+  }
+  const partner = own.transfer_pair_id === line.transfer_pair_id && (await partnerOf(deps, line));
+  const back = { deleted_at: null, account_id: place.accountId, dedupe_hash: place.hash };
+  if (!partner || partner.account_id === place.accountId) {
+    return [
+      ...updateRow(
         'transactions',
-        id,
+        own.id,
         {
-          deleted_at: null,
-          account_id: place.accountId,
-          dedupe_hash: place.hash,
+          ...back,
           transfer_pair_id: null,
           // Its transfer may have split a fee from the amount.
           ...(own.transfer_pair_id ? { amount_cents: row.amount_cents } : {}),
         },
         context,
-      )
-    : await copyStatements(deps, id, line, row, place);
-  // The line has no other side yet, so its transfer waits to be asked about.
-  statements.push({
-    sql: `UPDATE import_rows SET status = 'new', duplicate_of = NULL, transaction_id = ?, own_line_id = NULL,
-            brought_by_batch_id = CASE WHEN final_transfer_account_id IS NULL
-              THEN brought_by_batch_id ELSE batch_id END,
-            brought_transfer_account_id =
-              COALESCE(final_transfer_account_id, brought_transfer_account_id),
-            final_transfer_account_id = NULL
-          WHERE id = ?`,
-    params: [id, row.id],
-  });
-  return { id, statements };
+      ),
+      placeRow(own.id, row),
+      askForOtherSide(row),
+    ];
+  }
+  return [
+    ...updateRow('transactions', own.id, back, context),
+    ...updateRow('transactions', line.id, { transfer_pair_id: null }, context),
+    ...(partner.source !== 'import' && partner.import_batch_id === line.import_batch_id
+      ? updateRow('transactions', partner.id, { import_batch_id: row.batch_id }, context)
+      : []),
+    placeRow(own.id, row),
+  ];
 }
 
 // A planned entry stays away only while its account has a line that stands for it.
@@ -154,12 +205,13 @@ export async function moveLines(
   from: string,
   to: string,
   moving: readonly StoredLine[],
-): Promise<{ statements: Statement[]; gained: RowRow[]; lost: RowRow[] }> {
+): Promise<Moved> {
   const { driver, context } = deps;
   const statements: Statement[] = [];
   const gained: RowRow[] = [];
   const lost: RowRow[] = [];
   const moved: MovedRow[] = [];
+  const landed: RowRow[] = [];
   const ownRows = await rowsOf(driver, batchId);
   const rowByLine = new Map(ownRows.map((row) => [row.transaction_id, row]));
   const shared = await driver.select<StoredLine & { lender_planned_id: string | null }>(
@@ -237,9 +289,18 @@ export async function moveLines(
         : (byHash.get(hashes[index] ?? '') ?? null),
     ),
   );
+  const isOpen = (row: RowRow, line: StoredLine, lenderPlannedId: string | null) => {
+    const isSettled = row.planned_accepted === 1 || row.planned_accepted === setAside;
+    const isTransfer = line.transfer_pair_id || row.suggested_own_transfer || row.suggested_move;
+    const isLinkedHere = entries.get(row.planned_id ?? '')?.account_id === to;
+    return !lenderPlannedId && !isSettled && !isTransfer && !isLinkedHere;
+  };
   for (const [index, { line, row, lender }] of items.entries()) {
     const hash = hashes[index] ?? null;
     const saved = thereById.get(savedIds[index] ?? '');
+    if (row && !saved && isOpen(row, line, lender?.lender_planned_id ?? null)) {
+      landed.push(row);
+    }
     if (row) {
       statements.push({
         sql: 'UPDATE import_rows SET dedupe_hash = ? WHERE id = ?',
@@ -254,7 +315,7 @@ export async function moveLines(
           params: [saved.id, row.id],
         });
       } else {
-        statements.push(...(await giveLine(deps, line, row, { accountId: to, hash })).statements);
+        statements.push(...(await giveLine(deps, line, row, { accountId: to, hash })));
         gained.push(row);
       }
       continue;
@@ -263,7 +324,7 @@ export async function moveLines(
     const heir = waiting[0]?.is_confirmed ? waiting[0] : undefined;
     moved.push({ row, saved, heir, lenderPlannedId: null });
     if (heir) {
-      const given = await giveLine(deps, line, heir, { accountId: from, hash: heir.dedupe_hash });
+      const given = await giveCopy(deps, line, heir, { accountId: from, hash: heir.dedupe_hash });
       gained.push(heir);
       statements.push(...given.statements, {
         sql: `UPDATE import_rows SET duplicate_of = ?
@@ -308,7 +369,7 @@ export async function moveLines(
     );
   }
   statements.push(...moved.flatMap((item) => plannedStatements(item, entries, from, to, context)));
-  return { statements, gained, lost };
+  return { statements, gained, lost, landed, taken: new Set([...savedIds, ...plannedIds]) };
 }
 
 async function partnerOf({ driver }: RepositoryDeps, line: StoredLine) {

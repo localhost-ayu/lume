@@ -176,3 +176,29 @@ export async function rowsOf(driver: SqlDriver, batchId: string): Promise<RowRow
     [batchId],
   );
 }
+
+export function memoryDeltas(
+  rows: readonly { merchant_key: string; final_category_id: string | null }[],
+): Map<string, { merchantKey: string; categoryId: string; count: number }> {
+  const deltas = new Map<string, { merchantKey: string; categoryId: string; count: number }>();
+  for (const row of rows) {
+    if (!row.merchant_key || !row.final_category_id) {
+      continue;
+    }
+    const key = `${row.merchant_key}|${row.final_category_id}`;
+    const current = deltas.get(key) ?? {
+      merchantKey: row.merchant_key,
+      categoryId: row.final_category_id,
+      count: 0,
+    };
+    current.count += 1;
+    deltas.set(key, current);
+  }
+  return deltas;
+}
+
+// The same line of the same bank's statement, saved in another account with its other side.
+export const isTwin = (line: string) => `twin.deleted_at IS NULL AND twin.source = 'import'
+  AND twin.transfer_pair_id IS NOT NULL AND twin.occurred_on = ${line}.occurred_on
+  AND twin.amount_cents = ${line}.amount_cents AND twin.external_id IS ${line}.external_id
+  AND twin.raw_description = ${line}.raw_description`;
