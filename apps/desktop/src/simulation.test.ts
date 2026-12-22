@@ -1047,6 +1047,22 @@ describe('simulated lives', () => {
     expect(await hits()).toEqual([1]);
   });
 
+  it('does not make the other side again for a line freed by an undone statement', async () => {
+    const store = await freshStore();
+    const { nubank, santander } = await twoBanks(store);
+    const first = await stageLines(store, nubank, [sentLine], own);
+    await store.imports.commit(first);
+    const second = await stageLines(store, nubank, [sentLine], own);
+    await store.imports.commit(await stageLines(store, santander, [received], own));
+    await store.imports.revert(first);
+    await store.imports.commit(second);
+    await confirmTransfers(store);
+    expect(await brief(store)).toEqual([
+      [nubank, -15000, true],
+      [santander, 15000, true],
+    ]);
+  });
+
   describe('any order of opening, confirming and undoing', () => {
     const fromSantander = `Transferência recebida pelo Pix - ${owner} - BCO SANTANDER (BRASIL) S.A. (0033)`;
     const nubankLines: Line[] = [
