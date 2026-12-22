@@ -860,4 +860,101 @@ describe('simulated lives', () => {
       expect(all.every((item) => item.isTransfer)).toBe(true);
     },
   );
+
+  const received = { on: '2026-12-14', cents: 15000, text: `Pix recebido ${owner}` };
+  const sentLine = { on: '2026-12-14', cents: -15000, text: toSantander };
+  const own = { period: december };
+  const brief = async (store: LumeStore) =>
+    (await store.transactions.list())
+      .map((item) => [item.accountId, item.amountCents, item.isTransfer] as const)
+      .sort((a, b) => a[1] - b[1]);
+
+  it('keeps the line of a confirmed statement when the one that brought it is undone', async () => {
+    const store = await freshStore();
+    const { nubank, santander } = await twoBanks(store);
+    const both = [
+      [nubank, -15000, true],
+      [santander, 15000, true],
+    ];
+    const sent = await stageLines(store, nubank, [sentLine], own);
+    await store.imports.commit(sent);
+    const other = await stageLines(store, santander, [received], own);
+    await store.imports.commit(other);
+    expect(await brief(store)).toEqual(both);
+
+    await store.imports.revert(sent);
+    expect(await brief(store)).toEqual([[santander, 15000, false]]);
+    await store.imports.commit(sent);
+    await confirmTransfers(store);
+    expect(await brief(store)).toEqual(both);
+
+    await store.imports.revert(sent);
+    await store.imports.discard(sent);
+    await store.imports.commit(await stageLines(store, nubank, [sentLine], own));
+    await confirmTransfers(store);
+    expect(await brief(store)).toEqual(both);
+
+    await store.imports.revert(other);
+    expect(await brief(store)).toEqual([[nubank, -15000, false]]);
+  });
+
+  it('pairs again a statement undone and imported anew', async () => {
+    const store = await freshStore();
+    const { nubank, santander } = await twoBanks(store);
+    const other = await stageLines(store, santander, [received], own);
+    await store.imports.commit(other);
+    await store.imports.commit(await stageLines(store, nubank, [sentLine], own));
+    await confirmTransfers(store);
+    await store.imports.revert(other);
+    await store.imports.discard(other);
+    expect(await store.transfers.knownMoves([owner])).toHaveLength(1);
+
+    await store.imports.commit(await stageLines(store, santander, [received], own));
+    await confirmTransfers(store);
+    expect(await brief(store)).toEqual([
+      [nubank, -15000, true],
+      [santander, 15000, true],
+    ]);
+  });
+
+  it('keeps lines and transfers that an overlapping statement also has', async () => {
+    const store = await freshStore();
+    const { nubank, santander } = await twoBanks(store);
+    const market = { on: '2026-12-10', cents: -5000, text: 'Compra - Mercado Modelo' };
+    const lines = [market, sentLine];
+    const first = await stageLines(store, nubank, lines, own);
+    await store.imports.commit(first);
+    const second = await stageLines(store, nubank, lines, own);
+    await store.imports.commit(second);
+    const all = [
+      [nubank, -15000, true],
+      [nubank, -5000, false],
+      [santander, 15000, true],
+    ];
+    await store.imports.revert(first);
+    expect(await brief(store)).toEqual(all);
+    await store.imports.commit(first);
+    expect(await brief(store)).toEqual(all);
+    await store.imports.revert(second);
+    expect(await brief(store)).toEqual(all);
+    await store.imports.revert(first);
+    expect(await store.transactions.list()).toEqual([]);
+  });
+
+  it('keeps income of the same value when the own transfer is not in the file', async () => {
+    const store = await freshStore();
+    const { nubank, santander } = await twoBanks(store);
+    await store.imports.commit(
+      await stageLines(store, nubank, [{ ...sentLine, on: '2026-11-30' }], {
+        period: { start: '2026-11-01', end: '2026-12-01' },
+      }),
+    );
+    const company = { on: '2026-12-02', cents: 15000, text: 'Pix recebido Empresa Ficticia' };
+    await store.imports.commit(await stageLines(store, santander, [company], own));
+    expect(await brief(store)).toEqual([
+      [nubank, -15000, true],
+      [santander, 15000, false],
+      [santander, 15000, true],
+    ]);
+  });
 });

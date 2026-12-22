@@ -65,9 +65,11 @@ describe('matchManualDuplicates', () => {
       { occurredOn: '2026-11-16', amountCents: 15000, isTransfer: true },
     ];
     const standIn = { id: 's', occurredOn: '2026-11-14', amountCents: 15000, isStandIn: true };
-    const windows = { days: 1, standInDays: 3 };
-    expect(matchManualDuplicates(lines, [standIn], windows)).toEqual([null, null, 's']);
-    expect(matchManualDuplicates(lines.slice(0, 2), [standIn], windows)).toEqual([null, 's']);
+    expect(matchManualDuplicates(lines, [standIn])).toEqual([null, null, 's']);
+    expect(matchManualDuplicates(lines.slice(0, 2), [standIn])).toEqual([null, 's']);
+    expect(
+      matchManualDuplicates([{ occurredOn: '2026-11-16', amountCents: 15000 }], [standIn]),
+    ).toEqual([null]);
   });
 
   it('ignores other amounts and dates beyond the tolerance', () => {

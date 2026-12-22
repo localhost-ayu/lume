@@ -21,12 +21,14 @@ import type { RepositoryDeps } from '../store';
 import type { Statement } from '../driver';
 import {
   existingTarget,
+  feeExternalId,
   newAccountStatements,
   newBankAccount,
   newCardAccount,
   newOtherOwnAccount,
   newSavingsAccount,
   openOwnAccounts,
+  unpairStatements,
   type NewAccountNames,
 } from './imports';
 import { insertRow, restoreRow, softDeleteRow, updateRow } from '../sync';
@@ -108,7 +110,6 @@ export const dismissedMovesKey = 'transfers.dismissedMoves';
 const dismissedBillsKey = 'transfers.dismissedBills';
 const lookbackDays = 120;
 const billWindowDays = 7;
-const feeExternalId = (pairId: string) => `fee:${pairId}`;
 
 function toSide(row: SideRow): TransferSide {
   return {
@@ -326,42 +327,7 @@ export function transfersRepository(deps: RepositoryDeps) {
     },
 
     async unpair(transactionId: string): Promise<void> {
-      const rows = await driver.select<{ id: string; transfer_pair_id: string }>(
-        `SELECT id, transfer_pair_id FROM transactions WHERE transfer_pair_id = (
-           SELECT transfer_pair_id FROM transactions WHERE id = ?
-         )`,
-        [transactionId],
-      );
-      const pairId = rows[0]?.transfer_pair_id;
-      const [fee] = pairId
-        ? await driver.select<{ id: string; account_id: string; amount_cents: number }>(
-            `SELECT id, account_id, amount_cents FROM transactions
-             WHERE external_id = ? AND deleted_at IS NULL`,
-            [feeExternalId(pairId)],
-          )
-        : [];
-      const statements: Statement[] = rows.flatMap((row) =>
-        updateRow('transactions', row.id, { transfer_pair_id: null }, context),
-      );
-      if (fee) {
-        const [charged] = await driver.select<{ id: string; amount_cents: number }>(
-          `SELECT id, amount_cents FROM transactions WHERE transfer_pair_id = ? AND account_id = ?
-             AND amount_cents < 0`,
-          [pairId ?? '', fee.account_id],
-        );
-        statements.push(...softDeleteRow('transactions', fee.id, context));
-        if (charged) {
-          statements.push(
-            ...updateRow(
-              'transactions',
-              charged.id,
-              { amount_cents: charged.amount_cents + fee.amount_cents },
-              context,
-            ),
-          );
-        }
-      }
-      await write(statements);
+      await write(await unpairStatements(deps, transactionId));
     },
 
     async counterpart(transactionId: string): Promise<{ id: string; accountId: string } | null> {

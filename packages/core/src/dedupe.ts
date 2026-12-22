@@ -1,3 +1,4 @@
+import { transferWindowDays } from './transfers';
 import type { Cents } from './money';
 import { daysBetween, type IsoDate } from './dates';
 
@@ -45,18 +46,18 @@ export type DatedAmount = {
 export function matchManualDuplicates(
   lines: readonly (DatedAmount & { isTransfer?: boolean })[],
   manual: readonly (DatedAmount & { id: string; isStandIn?: boolean })[],
-  { days, standInDays } = { days: 1, standInDays: 1 },
 ): (string | null)[] {
   const options = lines.flatMap((line, index) =>
     manual.flatMap((candidate) => {
       const distance = Math.abs(daysBetween(candidate.occurredOn, line.occurredOn));
+      const isNamed = !!candidate.isStandIn && !!line.isTransfer;
       return candidate.amountCents === line.amountCents &&
-        distance <= (candidate.isStandIn ? standInDays : days)
-        ? [{ index, id: candidate.id, distance, isNamed: candidate.isStandIn && line.isTransfer }]
+        distance <= (isNamed ? transferWindowDays : 1)
+        ? [{ index, id: candidate.id, distance, isNamed }]
         : [];
     }),
   );
-  options.sort((a, b) => Number(!!b.isNamed) - Number(!!a.isNamed) || a.distance - b.distance);
+  options.sort((a, b) => Number(b.isNamed) - Number(a.isNamed) || a.distance - b.distance);
   const matches: (string | null)[] = lines.map(() => null);
   const used = new Set<string>();
   for (const { index, id } of options) {
