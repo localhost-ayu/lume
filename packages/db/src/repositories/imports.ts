@@ -650,8 +650,9 @@ export function importsRepository(deps: RepositoryDeps) {
 
   // Lines another confirmed statement also has: undoing this one hands them over to it.
   async function handOver(batchId: string, live: readonly LiveRow[]) {
-    const claims = await driver.select<RowRow & { duplicate_of: string }>(
-      `SELECT r.* FROM import_rows r
+    type Heir = RowRow & { duplicate_of: string; account_id: string };
+    const claims = await driver.select<Heir>(
+      `SELECT r.*, COALESCE(r.final_account_id, b.account_id) AS account_id FROM import_rows r
        JOIN import_batches b ON b.id = r.batch_id AND b.status = 'committed'
        JOIN transactions t ON t.id = r.duplicate_of AND t.deleted_at IS NULL
        WHERE t.import_batch_id = ? AND r.batch_id <> ? AND r.status = 'duplicate'
@@ -659,7 +660,7 @@ export function importsRepository(deps: RepositoryDeps) {
        ORDER BY b.committed_at, r.line`,
       [batchId, batchId],
     );
-    const heirs = new Map<string, RowRow>();
+    const heirs = new Map<string, Heir>();
     for (const claim of claims) {
       if (!heirs.has(claim.duplicate_of)) {
         heirs.set(claim.duplicate_of, claim);
@@ -684,6 +685,8 @@ export function importsRepository(deps: RepositoryDeps) {
           line.id,
           {
             import_batch_id: heir.batch_id,
+            account_id: heir.account_id,
+            dedupe_hash: heir.dedupe_hash,
             ...(line.source === 'import'
               ? {}
               : {
@@ -695,7 +698,6 @@ export function importsRepository(deps: RepositoryDeps) {
                   raw_description: heir.raw_description,
                   merchant_key: heir.merchant_key || null,
                   external_id: heir.external_id,
-                  dedupe_hash: heir.dedupe_hash,
                 }),
           },
           context,
@@ -704,6 +706,16 @@ export function importsRepository(deps: RepositoryDeps) {
           sql: `UPDATE import_rows SET status = 'new', duplicate_of = NULL, transaction_id = ?
                 WHERE id = ?`,
           params: [line.id, heir.id],
+        },
+        {
+          sql: `UPDATE import_rows
+                SET (planned_id, planned_accepted) = (
+                  SELECT planned_id, planned_accepted FROM import_rows
+                  WHERE batch_id = ? AND transaction_id = ?)
+                WHERE id = ? AND EXISTS (
+                  SELECT 1 FROM import_rows
+                  WHERE batch_id = ? AND transaction_id = ? AND planned_id IS NOT NULL)`,
+          params: [batchId, line.id, heir.id, batchId, line.id],
         },
       );
       if (!partner || heirs.has(partner.id)) {
@@ -1591,13 +1603,14 @@ export function importsRepository(deps: RepositoryDeps) {
            AND ABS(julianday(${row}.occurred_on) - julianday(p.occurred_on)) <= 1))`;
       const givenBack = await driver.select<{ id: string }>(
         `SELECT DISTINCT p.id FROM import_rows own JOIN transactions p ON p.id = own.planned_id
-         WHERE own.batch_id = ? AND own.transaction_id IS NOT NULL
+         WHERE own.batch_id = ?
+           AND own.transaction_id NOT IN (${[...handed.keptIds].map(() => '?').join(', ') || "''"})
            AND p.deleted_at IS NOT NULL AND ${standsFor('own')}
            AND NOT EXISTS (
              SELECT 1 FROM import_rows r
              JOIN transactions t ON t.id = r.transaction_id AND t.deleted_at IS NULL
              WHERE r.planned_id = p.id AND r.batch_id <> own.batch_id AND ${standsFor('r')})`,
-        [batchId],
+        [batchId, ...handed.keptIds],
       );
       const statements: Statement[] = [
         ...alone,
@@ -1637,7 +1650,8 @@ export function importsRepository(deps: RepositoryDeps) {
           ...merchantMemoryStatements(delta.merchantKey, delta.categoryId, delta.count, context),
         );
       }
-      statements.push(...(await ruleHitStatements(rows, -1)));
+      const undone = rows.filter((row) => !handed.keptIds.has(row.transaction_id ?? ''));
+      statements.push(...(await ruleHitStatements(undone, -1)));
       statements.push(...(await leaveTotal(batchId)));
       statements.push(
         {

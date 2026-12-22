@@ -514,13 +514,19 @@ export function transfersRepository(deps: RepositoryDeps) {
 
     async knownMoves(ownNames: readonly string[] = []): Promise<KnownMoveRow[]> {
       const [rows, dismissed] = await Promise.all([
-        driver.select<SideRow & { raw_description: string | null }>(
+        driver.select<
+          SideRow & { raw_description: string | null; was_brought: number; was_answered: number }
+        >(
           `SELECT t.id, t.account_id, t.occurred_on, t.amount_cents, t.description,
-                  t.raw_description
+                  t.raw_description,
+                  EXISTS (SELECT 1 FROM import_rows r
+                          WHERE r.transaction_id = t.id
+                            AND r.brought_transfer_account_id IS NOT NULL) AS was_brought,
+                  EXISTS (SELECT 1 FROM import_rows r
+                          WHERE r.transaction_id = t.id AND r.suggested_move IS NOT NULL
+                            AND r.brought_transfer_account_id IS NULL) AS was_answered
            FROM transactions t
            WHERE t.deleted_at IS NULL AND t.transfer_pair_id IS NULL AND t.excluded = 0
-             AND NOT EXISTS (SELECT 1 FROM import_rows r
-                             WHERE r.transaction_id = t.id AND r.suggested_move IS NOT NULL)
            ORDER BY t.occurred_on DESC, t.id`,
         ),
         settings.get<string[]>(dismissedMovesKey),
@@ -536,17 +542,17 @@ export function transfersRepository(deps: RepositoryDeps) {
             other.account_id !== row.account_id &&
             Math.abs(daysBetween(other.occurred_on, row.occurred_on)) <= transferWindowDays,
         );
-      const moveOf = (row: SideRow): KnownMove | 'own' | null => {
+      const moveOf = (row: SideRow & { was_brought: number }): KnownMove | 'own' | null => {
         const move = knownMove(row.description);
         if (move) {
-          return move;
+          return row.was_brought && hasCounterpart(row) ? null : move;
         }
         return ownTransferDirection(row.description, ownNames) && !hasCounterpart(row)
           ? 'own'
           : null;
       };
       return rows.flatMap((row) => {
-        const move = skipped.has(row.id) ? null : moveOf(row);
+        const move = row.was_answered || skipped.has(row.id) ? null : moveOf(row);
         return move
           ? [
               {

@@ -957,4 +957,93 @@ describe('simulated lives', () => {
       [santander, 15000, true],
     ]);
   });
+
+  it('gives a planned entry back only when no confirmed statement has its line', async () => {
+    const store = await freshStore(Date.UTC(2026, 10, 25, 12));
+    const accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+    const plannedId = await store.transactions.create({
+      accountId,
+      categoryId: null,
+      occurredOn: '2026-12-10',
+      amountCents: -5000,
+      description: 'Mercado Modelo',
+    });
+    const line = { on: '2026-12-12', cents: -5000, text: 'Compra - Mercado Modelo' };
+    const first = await stageLines(store, accountId, [line], own);
+    await store.imports.commit(first);
+    const second = await stageLines(store, accountId, [line], own);
+    await store.imports.commit(second);
+    await store.imports.revert(first);
+    expect(await store.transactions.list()).toMatchObject([{ source: 'import' }]);
+    await store.imports.revert(second);
+    expect((await store.transactions.list()).map((item) => item.id)).toEqual([plannedId]);
+  });
+
+  it.each([true, false])(
+    'asks again about money put aside when the savings statement is undone (paired: %s)',
+    async (paired) => {
+      const store = await freshStore();
+      const accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+      const savingsId = await store.accounts.create({ name: 'Guardado', kind: 'savings' });
+      const text = 'Aplicação RDB';
+      const put = (id: string, cents: number) =>
+        stageLines(store, id, [{ on: '2026-12-14', cents, text }], own);
+      const savings = await put(savingsId, 1000);
+      await store.imports.commit(savings);
+      await store.imports.commit(await put(accountId, -1000));
+      expect(await store.transfers.knownMoves([owner])).toEqual([]);
+      if (paired) {
+        await confirmTransfers(store);
+      }
+      await store.imports.revert(savings);
+      const moves = await store.transfers.knownMoves([owner]);
+      expect(moves).toMatchObject([{ accountId, move: 'savings' }]);
+      await store.transfers.applyMoves(
+        moves.map((move) => move.transactionId),
+        { savings: 'Guardado', creditCard: 'Cartão' },
+        [owner],
+      );
+      expect(await brief(store)).toEqual([
+        [accountId, -1000, true],
+        [savingsId, 1000, true],
+      ]);
+    },
+  );
+
+  it('puts a kept line in the account of the statement that keeps it', async () => {
+    const store = await freshStore();
+    const right = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+    const wrong = await store.accounts.create({ name: 'Outra', kind: 'checking' });
+    const line = { on: '2026-12-10', cents: -5000, text: 'Compra - Mercado Modelo' };
+    const first = await stageLines(store, right, [line], own);
+    await store.imports.commit(first);
+    await store.imports.commit(await stageLines(store, right, [line], own));
+    await store.imports.moveBatch(first, wrong);
+    await store.imports.revert(first);
+    expect(await brief(store)).toEqual([[right, -5000, false]]);
+  });
+
+  it('counts a rule once for a line that two statements have', async () => {
+    const store = await freshStore();
+    const accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+    const [category] = await store.categories.list();
+    await store.rules.create({
+      categoryId: category?.id ?? '',
+      matchField: 'description',
+      matchType: 'contains',
+      pattern: 'mercado modelo',
+    });
+    const hits = async () => (await store.rules.list()).map((rule) => rule.hits);
+    const buy = (on: string) => ({ on, cents: -5000, text: 'Compra - Mercado Modelo' });
+    await store.imports.commit(await stageLines(store, accountId, [buy('2026-12-01')], own));
+    const first = await stageLines(store, accountId, [buy('2026-12-10')], own);
+    await store.imports.commit(first);
+    const second = await stageLines(store, accountId, [buy('2026-12-10')], own);
+    await store.imports.commit(second);
+    expect(await hits()).toEqual([2]);
+    await store.imports.revert(first);
+    expect(await hits()).toEqual([2]);
+    await store.imports.revert(second);
+    expect(await hits()).toEqual([1]);
+  });
 });
