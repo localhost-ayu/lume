@@ -44,6 +44,15 @@ describe('changePlan', () => {
     expect(home.undo(fun.undo(fun.months))).toEqual({});
   });
 
+  it('keeps a value changed after what is undone', () => {
+    const start = '2026-12-01';
+    const all = changePlan({}, start, { amounts: { home: 140000, food: 88000 }, incomeCents: 1 });
+    const later = changePlan(all.months, start, { amounts: { home: 150000 }, incomeCents: 2 });
+    expect(all.undo(later.months)).toEqual({
+      [start]: { incomeCents: 2, amounts: { home: 150000 } },
+    });
+  });
+
   it('goes back to following the month before', () => {
     const months = { '2026-11-01': { incomeCents: null, amounts: { home: 90000 } } };
     const change = changePlan(months, '2026-12-01', { amounts: { home: null } });

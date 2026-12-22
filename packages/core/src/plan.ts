@@ -53,16 +53,20 @@ export function changePlan(
   change: PlanChange,
 ): { months: PlanMonths; undo: (latest: PlanMonths) => PlanMonths } {
   const before = planFor(months, start);
-  const back: PlanChange = {
-    ...(change.incomeCents === undefined ? {} : { incomeCents: before.incomeCents }),
-    amounts: Object.fromEntries(
-      Object.keys(change.amounts ?? {}).map((id) => [id, before.amounts[id] ?? null]),
-    ),
-  };
   return {
     months: applyPlanChange(months, start, change),
     undo: (latest) => {
-      const undone = applyPlanChange(latest, start, back);
+      const current = planFor(latest, start);
+      const undone = applyPlanChange(latest, start, {
+        ...(change.incomeCents !== undefined && change.incomeCents === current.incomeCents
+          ? { incomeCents: before.incomeCents }
+          : {}),
+        amounts: Object.fromEntries(
+          Object.entries(change.amounts ?? {})
+            .filter(([id, cents]) => cents === (current.amounts[id] ?? null))
+            .map(([id]) => [id, before.amounts[id] ?? null]),
+        ),
+      });
       const { [start]: own, ...others } = undone;
       return !(start in months) && own && samePlan(own, planFor(others, start)) ? others : undone;
     },
