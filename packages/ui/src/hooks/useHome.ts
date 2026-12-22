@@ -13,7 +13,7 @@ import {
   isInRange,
   merchantKey,
   notableMoves,
-  projectMonth,
+  projectBalance,
   recurrenceMonth,
   reviewMinutes,
   sameDayDifference,
@@ -186,8 +186,9 @@ export function useHome(range: DateRange, today: string = toIsoDate(new Date()))
     () =>
       accounts.flatMap((account) => {
         const statement = statements.get(account.id);
-        return statement && statement.totalCents > 0
-          ? [{ accountId: account.id, name: account.name, ...statement }]
+        const totalCents = statement ? statement.totalCents - statement.paidAheadCents : 0;
+        return statement && totalCents > 0
+          ? [{ accountId: account.id, name: account.name, ...statement, totalCents }]
           : [];
       }),
     [accounts, statements],
@@ -219,24 +220,15 @@ export function useHome(range: DateRange, today: string = toIsoDate(new Date()))
     if (!isCurrent) {
       return null;
     }
-    const expected = [
-      ...expectedEntries(
-        active.filter((recurrence) => availableIds.has(recurrence.accountId)),
-        today,
-        range.end,
-      ),
-      ...bills
-        .filter((bill) => bill.dueOn && bill.dueOn > today && bill.dueOn < range.end)
-        .map((bill) => ({ date: bill.dueOn ?? today, amountCents: -bill.owedCents, source: bill })),
-      ...openBills
-        .filter((bill) => bill.dueOn && bill.dueOn < range.end)
-        .map((bill) => ({
-          date: bill.dueOn ?? today,
-          amountCents: -bill.totalCents,
-          source: bill,
-        })),
-    ];
-    return projectMonth(daily, today, expected);
+    return projectBalance({
+      daily,
+      recurrences: active,
+      accountIds: availableIds,
+      bills,
+      openBills,
+      today,
+      until: range.end,
+    });
   }, [active, availableIds, bills, daily, isCurrent, openBills, range.end, today]);
 
   const upcoming: ExpectedEntry<Recurrence>[] = useMemo(() => {

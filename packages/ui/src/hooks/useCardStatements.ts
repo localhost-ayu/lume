@@ -12,7 +12,10 @@ import {
 import { useMemo } from 'react';
 import { useAccountBalances, useAccounts, useTransactions } from './data';
 
-export type CardSummary = CardStatement & { limitCents: number | null };
+export type CardSummary = CardStatement & {
+  limitCents: number | null;
+  paidAheadCents: number;
+};
 
 function coveringRange(ranges: readonly DateRange[], fallback: DateRange): DateRange {
   if (ranges.length === 0) {
@@ -37,7 +40,14 @@ export function useCardStatements(today = toIsoDate(new Date())): Map<string, Ca
   const range = useMemo(
     () =>
       coveringRange(
-        cards.map((card) => openStatementRange(today, card.closingDay ?? 1)),
+        cards.map((card) => {
+          const closingDay = card.closingDay ?? 1;
+          const closed = closedStatementRange(today, closingDay);
+          return {
+            start: closedStatementRange(closed.start, closingDay).start,
+            end: openStatementRange(today, closingDay).end,
+          };
+        }),
         { start: today, end: today },
       ),
     [cards, today],
@@ -51,6 +61,7 @@ export function useCardStatements(today = toIsoDate(new Date())): Map<string, Ca
       summaries.set(card.id, {
         ...openStatement(own, today, card.closingDay ?? 1, card.dueDay),
         limitCents: card.creditLimitCents,
+        paidAheadCents: dueBill(own, today, card.closingDay ?? 1, card.dueDay).paidAheadCents,
       });
     }
     return summaries;

@@ -7,7 +7,13 @@ import {
   type IsoDate,
 } from './dates';
 import type { Cents } from './money';
-import { expectedEntries, type ExpectedEntry, type PlannedRecurrence } from './monthOutlook';
+import {
+  expectedEntries,
+  projectMonth,
+  type ExpectedEntry,
+  type MonthProjection,
+  type PlannedRecurrence,
+} from './monthOutlook';
 import type { DailyBalance } from './monthSummary';
 import type { RecurrenceState } from './recurrenceMonth';
 import { isBillPayment } from './transfers';
@@ -112,6 +118,31 @@ export function freeUntilPayday<
     until: addDays(until, -1),
     perDayCents: Math.floor(cents / daysBetween(today, until)),
   };
+}
+
+export function projectBalance(input: {
+  daily: readonly DailyBalance[];
+  recurrences: readonly (PlannedRecurrence & { description: string; accountId: string })[];
+  accountIds: ReadonlySet<string>;
+  bills: readonly { dueOn: IsoDate | null; owedCents: Cents }[];
+  openBills: readonly OpenBill[];
+  today: IsoDate;
+  until: IsoDate;
+}): MonthProjection | null {
+  const { daily, today, until } = input;
+  const bills = [
+    ...input.bills,
+    ...input.openBills.map(({ dueOn, totalCents }) => ({ dueOn, owedCents: totalCents })),
+  ].flatMap(({ dueOn, owedCents }) =>
+    dueOn !== null && dueOn > today && dueOn < until
+      ? [{ date: dueOn, amountCents: -owedCents, source: null }]
+      : [],
+  );
+  const recurrences = input.recurrences.filter(
+    ({ accountId, description }) =>
+      input.accountIds.has(accountId) && !(bills.length > 0 && isBillPayment(description)),
+  );
+  return projectMonth(daily, today, [...expectedEntries(recurrences, today, until), ...bills]);
 }
 
 export function balanceDaily(

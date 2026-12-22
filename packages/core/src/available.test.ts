@@ -3,6 +3,7 @@ import {
   availableTotal,
   balanceDaily,
   freeUntilPayday,
+  projectBalance,
   stillToPay,
   isAvailableAccount,
   viewTotal,
@@ -176,5 +177,49 @@ describe('freeUntilPayday', () => {
 
   it('says nothing when there is nothing to take out', () => {
     expect(free({})).toBeNull();
+  });
+});
+
+describe('projectBalance', () => {
+  const planned = (description: string, accountId = 'bank') => ({
+    description,
+    accountId,
+    nextExpectedOn: '2026-12-12',
+    expectedAmountCents: -200000,
+    cadence: 'monthly' as const,
+  });
+  const range = { start: '2026-12-01', end: '2027-01-01' };
+  const accountIds = new Set(['bank']);
+  const end = (partial: Partial<Parameters<typeof projectBalance>[0]>) =>
+    projectBalance({
+      daily: balanceDaily(300000, [], range, accountIds),
+      recurrences: [],
+      accountIds,
+      bills: [],
+      openBills: [],
+      today: '2026-12-02',
+      until: range.end,
+      ...partial,
+    })?.endCents;
+
+  it('takes a bill out once, even when its payment is a recurrence', () => {
+    const recurrences = [planned('Pagamento de fatura')];
+    expect(end({ recurrences })).toBe(100000);
+    expect(end({ recurrences, openBills: [{ dueOn: '2026-12-12', totalCents: 190000 }] })).toBe(
+      110000,
+    );
+  });
+
+  it('counts dated bills and account recurrences that fall before the end', () => {
+    expect(
+      end({
+        recurrences: [planned('Aluguel'), planned('Streaming', 'card')],
+        bills: [
+          { dueOn: '2026-12-05', owedCents: 30000 },
+          { dueOn: null, owedCents: 5000 },
+        ],
+        openBills: [{ dueOn: '2027-01-05', totalCents: 90000 }],
+      }),
+    ).toBe(70000);
   });
 });

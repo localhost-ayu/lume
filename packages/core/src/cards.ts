@@ -18,7 +18,15 @@ export type CardTransaction = {
   occurredOn: IsoDate;
   amountCents: number;
   isTransfer: boolean;
+  description: string;
 };
+
+function isPayment(transaction: CardTransaction): boolean {
+  return (
+    transaction.amountCents > 0 &&
+    (transaction.isTransfer || isBillPayment(transaction.description))
+  );
+}
 
 export function isValidMonthDay(day: number): boolean {
   return Number.isInteger(day) && day >= 1 && day <= 31;
@@ -41,7 +49,12 @@ export function openStatement(
 ): CardStatement {
   const range = openStatementRange(today, closingDay);
   const totalCents = transactions
-    .filter((transaction) => !transaction.isTransfer && isInRange(transaction.occurredOn, range))
+    .filter(
+      (transaction) =>
+        !transaction.isTransfer &&
+        !isPayment(transaction) &&
+        isInRange(transaction.occurredOn, range),
+    )
     .reduce((sum, transaction) => sum - transaction.amountCents, 0);
   return {
     range,
@@ -57,16 +70,12 @@ export function limitUsage(totalCents: number, limitCents: number): number {
   return Math.max(0, totalCents) / limitCents;
 }
 
-export type BillTransaction = CardTransaction & { description: string };
-
-export type DueBill = { range: DateRange; dueOn: IsoDate | null; owedCents: number };
-
-function isPayment(transaction: BillTransaction): boolean {
-  return (
-    transaction.amountCents > 0 &&
-    (transaction.isTransfer || isBillPayment(transaction.description))
-  );
-}
+export type DueBill = {
+  range: DateRange;
+  dueOn: IsoDate | null;
+  owedCents: number;
+  paidAheadCents: number;
+};
 
 export function closedStatementRange(today: IsoDate, closingDay: number): DateRange {
   const open = openStatementRange(today, closingDay);
@@ -74,7 +83,7 @@ export function closedStatementRange(today: IsoDate, closingDay: number): DateRa
 }
 
 export function dueBill(
-  transactions: readonly BillTransaction[],
+  transactions: readonly CardTransaction[],
   today: IsoDate,
   closingDay: number,
   dueDay: number | null,
@@ -86,9 +95,12 @@ export function dueBill(
   const paid = transactions
     .filter((transaction) => transaction.occurredOn >= range.end && isPayment(transaction))
     .reduce((sum, transaction) => sum + transaction.amountCents, 0);
+  // Without an older line the closed bill may be half imported, so extra money proves nothing.
+  const isComplete = transactions.some((transaction) => transaction.occurredOn < range.start);
   return {
     range,
     dueOn: dueDay === null ? null : statementDueDate(range, dueDay),
     owedCents: Math.max(0, charged - paid),
+    paidAheadCents: isComplete ? Math.max(0, paid - charged) : 0,
   };
 }

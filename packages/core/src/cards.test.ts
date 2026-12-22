@@ -41,11 +41,17 @@ describe('statementDueDate', () => {
 
 describe('openStatement', () => {
   const transactions = [
-    { occurredOn: '2026-11-30', amountCents: -10_000, isTransfer: false },
-    { occurredOn: '2026-12-03', amountCents: -2_500, isTransfer: false },
-    { occurredOn: '2026-12-05', amountCents: -1_500, isTransfer: false },
-    { occurredOn: '2026-12-06', amountCents: 500, isTransfer: false },
-    { occurredOn: '2026-12-07', amountCents: 12_000, isTransfer: true },
+    { occurredOn: '2026-11-30', amountCents: -10_000, isTransfer: false, description: 'Loja' },
+    { occurredOn: '2026-12-03', amountCents: -2_500, isTransfer: false, description: 'Loja' },
+    { occurredOn: '2026-12-05', amountCents: -1_500, isTransfer: false, description: 'Loja' },
+    { occurredOn: '2026-12-06', amountCents: 500, isTransfer: false, description: 'Loja' },
+    { occurredOn: '2026-12-07', amountCents: 12_000, isTransfer: true, description: 'Pix' },
+    {
+      occurredOn: '2026-12-08',
+      amountCents: 9_000,
+      isTransfer: false,
+      description: 'Pagamento recebido',
+    },
   ];
 
   it('adds what was spent in the cycle, minus refunds, ignoring bill payments', () => {
@@ -99,6 +105,7 @@ describe('dueBill', () => {
       range: { start: '2026-11-03', end: '2026-12-03' },
       dueOn: '2026-12-10',
       owedCents: 13308,
+      paidAheadCents: 0,
     });
   });
 
@@ -123,5 +130,16 @@ describe('dueBill', () => {
       null,
     );
     expect(bill).toMatchObject({ owedCents: 0, dueOn: null });
+  });
+
+  it('knows what was paid ahead only when the closed statement is all there', () => {
+    const lines = [
+      charge('2026-11-10', -10000),
+      charge('2026-12-04', 15000, 'Pagamento recebido'),
+      charge('2026-12-05', -20000),
+    ];
+    const ahead = (items: typeof lines) => dueBill(items, '2026-12-09', 3, 10).paidAheadCents;
+    expect(ahead([charge('2026-10-20', -700), ...lines])).toBe(5000);
+    expect(ahead(lines)).toBe(0);
   });
 });
