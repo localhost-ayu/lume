@@ -186,9 +186,8 @@ export function useHome(range: DateRange, today: string = toIsoDate(new Date()))
     () =>
       accounts.flatMap((account) => {
         const statement = statements.get(account.id);
-        const totalCents = statement ? statement.totalCents - statement.paidAheadCents : 0;
-        return statement && totalCents > 0
-          ? [{ accountId: account.id, name: account.name, ...statement, totalCents }]
+        return statement && statement.totalCents > 0
+          ? [{ accountId: account.id, name: account.name, ...statement }]
           : [];
       }),
     [accounts, statements],

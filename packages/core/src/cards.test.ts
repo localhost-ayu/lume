@@ -141,5 +141,6 @@ describe('dueBill', () => {
     const ahead = (items: typeof lines) => dueBill(items, '2026-12-09', 3, 10).paidAheadCents;
     expect(ahead([charge('2026-10-20', -700), ...lines])).toBe(5000);
     expect(ahead(lines)).toBe(0);
+    expect(ahead([charge('2026-10-20', -700), ...lines.slice(1)])).toBe(0);
   });
 });

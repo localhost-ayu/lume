@@ -95,12 +95,13 @@ export function dueBill(
   const paid = transactions
     .filter((transaction) => transaction.occurredOn >= range.end && isPayment(transaction))
     .reduce((sum, transaction) => sum + transaction.amountCents, 0);
-  // Without an older line the closed bill may be half imported, so extra money proves nothing.
-  const isComplete = transactions.some((transaction) => transaction.occurredOn < range.start);
+  // shortcut: a statement imported only in part still counts as paid ahead, until imports record the period they cover.
+  const isImported =
+    charged > 0 && transactions.some((transaction) => transaction.occurredOn < range.start);
   return {
     range,
     dueOn: dueDay === null ? null : statementDueDate(range, dueDay),
     owedCents: Math.max(0, charged - paid),
-    paidAheadCents: isComplete ? Math.max(0, paid - charged) : 0,
+    paidAheadCents: isImported ? Math.max(0, paid - charged) : 0,
   };
 }
