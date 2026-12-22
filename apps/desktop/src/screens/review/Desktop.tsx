@@ -765,7 +765,9 @@ function MoveControl({
   const hasPlaceholderKind = targets.some((account) =>
     own
       ? account.kind === 'checking' &&
-        (bank ? sameInstitution(account.institution, bank) : !account.includeInTotal)
+        (bank
+          ? sameInstitution(account.institution, bank)
+          : !account.includeInTotal && !account.institution)
       : account.kind === (row.move === 'cardTopUp' ? 'credit_card' : 'savings'),
   );
   return (
