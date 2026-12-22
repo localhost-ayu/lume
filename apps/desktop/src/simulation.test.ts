@@ -712,4 +712,152 @@ describe('simulated lives', () => {
       { occurredOn: '2026-12-10', source: 'import' },
     ]);
   });
+
+  const december = { start: '2026-12-01', end: '2026-12-21' };
+  const toSantander = `Transferência enviada pelo Pix - ${owner} - BCO SANTANDER (BRASIL) S.A. (0033)`;
+  async function twoBanks(store: LumeStore) {
+    const make = (institution: string) =>
+      store.accounts.create({ name: 'Conta', kind: 'checking', institution });
+    return { nubank: await make('Nubank'), santander: await make('Santander') };
+  }
+
+  it.each([true, false])(
+    'does not take another line of the same value for the transfer (opened together: %s)',
+    async (together) => {
+      const store = await freshStore();
+      const { nubank, santander } = await twoBanks(store);
+      const open = () =>
+        stageLines(
+          store,
+          santander,
+          [
+            { on: '2026-12-15', cents: 15000, text: 'Pix recebido Empresa Ficticia' },
+            { on: '2026-12-14', cents: 15000, text: `Pix recebido ${owner}` },
+          ],
+          { period: december },
+        );
+      const sent = await stageLines(
+        store,
+        nubank,
+        [{ on: '2026-12-14', cents: -15000, text: toSantander }],
+        { period: december },
+      );
+      const early = together ? await open() : null;
+      await store.imports.commit(sent);
+      await store.imports.commit(early ?? (await open()));
+      const all = await store.transactions.list();
+      expect(all).toHaveLength(3);
+      expect(summarizeMonth(all, year)).toMatchObject({ incomeCents: 15000, expenseCents: 0 });
+    },
+  );
+
+  it('offers the transfer, not another expense of the same value, to replace the stand-in', async () => {
+    const store = await freshStore();
+    const { nubank, santander } = await twoBanks(store);
+    const sent = await stageLines(
+      store,
+      santander,
+      [
+        { on: '2026-12-14', cents: -15000, text: 'Pix enviado Empresa Ficticia' },
+        { on: '2026-12-14', cents: -15000, text: `Pix enviado ${owner}` },
+      ],
+      { period: december },
+    );
+    await store.imports.commit(sent);
+    const received = await stageLines(
+      store,
+      nubank,
+      [{ on: '2026-12-14', cents: 15000, text: `Transferência recebida pelo Pix - ${owner}` }],
+      { period: december },
+    );
+    await store.imports.commit(received);
+    await confirmTransfers(store);
+    const all = await store.transactions.list();
+    expect(all).toHaveLength(3);
+    expect(all.filter((item) => !item.isTransfer)).toMatchObject([
+      { accountId: santander, description: expect.stringContaining('Empresa') as string },
+    ]);
+  });
+
+  it.each([true, false])(
+    'keeps a transfer a transfer when the other statement is undone (opened together: %s)',
+    async (together) => {
+      const store = await freshStore();
+      const { nubank, santander } = await twoBanks(store);
+      const open = () =>
+        stageLines(store, nubank, [{ on: '2026-12-14', cents: -15000, text: toSantander }], {
+          period: december,
+        });
+      const early = together ? await open() : null;
+      const received = await stageLines(
+        store,
+        santander,
+        [{ on: '2026-12-14', cents: 15000, text: `Pix recebido ${owner}` }],
+        { period: december },
+      );
+      await store.imports.commit(received);
+      const sent = early ?? (await open());
+      expect(await store.imports.listRows(sent)).toMatchObject([{ transferAccountId: null }]);
+      await store.imports.revert(received);
+      await store.imports.discard(received);
+      expect(await store.imports.listRows(sent)).toMatchObject([{ transferAccountId: santander }]);
+      await store.imports.commit(sent);
+      expect(summarizeMonth(await store.transactions.list(), year).expenseCents).toBe(0);
+    },
+  );
+
+  it.each([
+    [0, 1],
+    [1, 0],
+  ])('gives a planned entry back once both statements are undone (%i, %i)', async (...undone) => {
+    const store = await freshStore(Date.UTC(2026, 10, 25, 12));
+    const accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+    const plannedId = await store.transactions.create({
+      accountId,
+      categoryId: null,
+      occurredOn: '2026-12-10',
+      amountCents: -5000,
+      description: 'Mercado Modelo',
+    });
+    const text = 'Compra - Mercado Modelo';
+    const batches = [
+      await stageLines(store, accountId, [{ on: '2026-12-10', cents: -5000, text }]),
+      await stageLines(store, accountId, [{ on: '2026-12-12', cents: -5000, text }]),
+    ];
+    await store.imports.commit(batches[1] ?? '');
+    await store.imports.commit(batches[0] ?? '');
+    for (const index of undone) {
+      await store.imports.revert(batches[index] ?? '');
+    }
+    expect((await store.transactions.list()).map((item) => item.id)).toEqual([plannedId]);
+  });
+
+  it.each(['savings', 'checking', 'together'])(
+    'counts money put aside once when %s comes first',
+    async (first) => {
+      const store = await freshStore();
+      const accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+      const savingsId = await store.accounts.create({ name: 'Guardado', kind: 'savings' });
+      const openSavings = () =>
+        stageLines(store, savingsId, [{ on: '2026-12-14', cents: 1000, text: 'Aplicação RDB' }], {
+          period: december,
+        });
+      const openChecking = () =>
+        stageLines(store, accountId, [{ on: '2026-12-14', cents: -1000, text: 'Aplicação RDB' }], {
+          period: december,
+        });
+      if (first === 'checking') {
+        await store.imports.commit(await openChecking());
+        await store.imports.commit(await openSavings());
+      } else {
+        const early = first === 'together' ? await openChecking() : null;
+        await store.imports.commit(await openSavings());
+        await store.imports.commit(early ?? (await openChecking()));
+      }
+      await confirmTransfers(store);
+      const all = await store.transactions.list();
+      expect(all.map((item) => item.amountCents).sort()).toEqual([-1000, 1000]);
+      expect(all.every((item) => item.isTransfer)).toBe(true);
+    },
+  );
 });

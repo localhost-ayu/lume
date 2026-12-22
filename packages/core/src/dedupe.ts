@@ -43,30 +43,29 @@ export type DatedAmount = {
 };
 
 export function matchManualDuplicates(
-  lines: readonly DatedAmount[],
-  manual: readonly (DatedAmount & { id: string; toleranceDays?: number })[],
-  toleranceDays = 1,
+  lines: readonly (DatedAmount & { isTransfer?: boolean })[],
+  manual: readonly (DatedAmount & { id: string; isStandIn?: boolean })[],
+  { days, standInDays } = { days: 1, standInDays: 1 },
 ): (string | null)[] {
-  const used = new Set<string>();
-  return lines.map((line) => {
-    let best: { id: string; distance: number } | null = null;
-    for (const candidate of manual) {
-      if (used.has(candidate.id) || candidate.amountCents !== line.amountCents) {
-        continue;
-      }
+  const options = lines.flatMap((line, index) =>
+    manual.flatMap((candidate) => {
       const distance = Math.abs(daysBetween(candidate.occurredOn, line.occurredOn));
-      if (
-        distance <= (candidate.toleranceDays ?? toleranceDays) &&
-        (!best || distance < best.distance)
-      ) {
-        best = { id: candidate.id, distance };
-      }
+      return candidate.amountCents === line.amountCents &&
+        distance <= (candidate.isStandIn ? standInDays : days)
+        ? [{ index, id: candidate.id, distance, isNamed: candidate.isStandIn && line.isTransfer }]
+        : [];
+    }),
+  );
+  options.sort((a, b) => Number(!!b.isNamed) - Number(!!a.isNamed) || a.distance - b.distance);
+  const matches: (string | null)[] = lines.map(() => null);
+  const used = new Set<string>();
+  for (const { index, id } of options) {
+    if (!matches[index] && !used.has(id)) {
+      matches[index] = id;
+      used.add(id);
     }
-    if (best) {
-      used.add(best.id);
-    }
-    return best?.id ?? null;
-  });
+  }
+  return matches;
 }
 
 export type LineFingerprint = {

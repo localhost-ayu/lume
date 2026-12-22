@@ -337,6 +337,14 @@ export const migrations: readonly Migration[] = [
     name: 'account joins the total on import',
     statements: [`ALTER TABLE import_batches ADD COLUMN joins_total INTEGER NOT NULL DEFAULT 0`],
   },
+  {
+    version: 19,
+    name: 'transfer sides brought by another statement',
+    statements: [
+      `ALTER TABLE import_rows ADD COLUMN brought_by_batch_id TEXT NULL`,
+      `ALTER TABLE import_rows ADD COLUMN brought_transfer_account_id TEXT NULL`,
+    ],
+  },
 ];
 
 const migrationsTable = `CREATE TABLE IF NOT EXISTS schema_migrations (

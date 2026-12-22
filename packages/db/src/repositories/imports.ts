@@ -31,7 +31,7 @@ import {
   type SplitPart,
   type SuggestionSource,
 } from '@lume/core';
-import type { SqlValue, Statement } from '../driver';
+import type { SqlDriver, SqlValue, Statement } from '../driver';
 import type { RepositoryDeps } from '../store';
 import {
   insertRow,
@@ -40,6 +40,7 @@ import {
   settingStatements,
   softDeleteRow,
   updateRow,
+  type WriteContext,
 } from '../sync';
 import { balanceChecksRepository } from './balanceChecks';
 import { categoriesRepository } from './categories';
@@ -115,7 +116,15 @@ export function ownTransferAccount(
   );
 }
 
-function existingTarget(
+export function openOwnAccounts(driver: SqlDriver): Promise<OwnAccount[]> {
+  return driver.select<OwnAccount>(
+    `SELECT id, kind, include_in_total, institution FROM accounts
+     WHERE deleted_at IS NULL AND archived_at IS NULL
+     ORDER BY created_at`,
+  );
+}
+
+export function existingTarget(
   accounts: readonly OwnAccount[],
   target: string,
   besides: string,
@@ -128,6 +137,37 @@ function existingTarget(
     return accounts.find((account) => account.kind === kind && account.id !== besides)?.id ?? null;
   }
   return ownTransferAccount(accounts, besides, bankOfNewAccount(target));
+}
+
+export function newAccountStatements(
+  id: string,
+  target: string,
+  names: NewAccountNames,
+  context: WriteContext,
+): Statement[] {
+  const bank = bankOfNewAccount(target);
+  const isSavings = target === newSavingsAccount;
+  const isCard = target === newCardAccount;
+  return insertRow(
+    'accounts',
+    {
+      id,
+      name: isSavings
+        ? names.savings
+        : isCard
+          ? names.creditCard
+          : bank
+            ? (names.checking ?? defaultCheckingName)
+            : (names.otherOwn ?? defaultOtherOwnName),
+      institution: bank,
+      kind: isSavings ? 'savings' : isCard ? 'credit_card' : 'checking',
+      include_in_total: isSavings || isCard ? 1 : 0,
+      currency: 'BRL',
+      color: null,
+      icon: null,
+    },
+    context,
+  );
 }
 
 export type AccountStatements = {
@@ -380,6 +420,22 @@ function toImportRow(row: RowRow, planned: ReadonlyMap<string, PlannedSource>): 
   };
 }
 
+const duplicateDays = { days: 1, standInDays: transferWindowDays };
+
+function takeOpposite<T extends DatedAmount & { accountId?: string }>(
+  free: T[],
+  line: DatedAmount,
+  accountId: string | null = null,
+): T | null {
+  const index = free.findIndex(
+    (row) =>
+      row.amountCents === -line.amountCents &&
+      (accountId === null || row.accountId === accountId) &&
+      Math.abs(daysBetween(row.occurredOn, line.occurredOn)) <= transferWindowDays,
+  );
+  return index < 0 ? null : (free.splice(index, 1)[0] ?? null);
+}
+
 type PlannedSource = {
   id: string;
   description: string;
@@ -481,14 +537,6 @@ export function importsRepository(deps: RepositoryDeps) {
     return statements;
   }
 
-  function openAccounts(): Promise<OwnAccount[]> {
-    return driver.select<OwnAccount>(
-      `SELECT id, kind, include_in_total, institution FROM accounts
-       WHERE deleted_at IS NULL AND archived_at IS NULL
-       ORDER BY created_at`,
-    );
-  }
-
   // Statements still in review were read before this one was confirmed, so what staging
   // would now say about their transfers has to reach them too.
   async function catchUpOpenRows(confirmed: {
@@ -507,24 +555,29 @@ export function importsRepository(deps: RepositoryDeps) {
        ORDER BY r.batch_id, r.line`,
       [confirmed.batchId],
     );
-    const isOtherSide = (row: RowRow & { account_id: string }) =>
-      row.suggested_own_transfer !== null &&
+    const isOtherSide = (row: RowRow & { account_id: string }, free: DatedAmount[]) =>
       row.final_transfer_account_id !== null &&
       row.account_id !== confirmed.accountId &&
       existingTarget(confirmed.accounts, row.final_transfer_account_id, row.account_id) ===
         confirmed.accountId &&
-      ((confirmed.period !== null && isInRange(row.occurred_on, confirmed.period)) ||
-        confirmed.lines.some(
-          (line) =>
-            line.amountCents === -row.amount_cents &&
-            Math.abs(daysBetween(line.occurredOn, row.occurred_on)) <= transferWindowDays,
-        ));
+      (takeOpposite(free, { occurredOn: row.occurred_on, amountCents: row.amount_cents }) !==
+        null ||
+        (row.suggested_own_transfer !== null &&
+          confirmed.period !== null &&
+          isInRange(row.occurred_on, confirmed.period)));
     return [...groupBy(open, (row) => `${row.batch_id}|${row.account_id}`).values()].flatMap(
       (rows) => {
+        const free = [...confirmed.lines];
         const matches = matchManualDuplicates(
-          rows.map((row) => ({ occurredOn: row.occurred_on, amountCents: row.amount_cents })),
-          confirmed.standIns.filter((stand) => stand.accountId === rows[0]?.account_id),
-          transferWindowDays,
+          rows.map((row) => ({
+            occurredOn: row.occurred_on,
+            amountCents: row.amount_cents,
+            isTransfer: row.suggested_own_transfer !== null || row.suggested_move !== null,
+          })),
+          confirmed.standIns
+            .filter((stand) => stand.accountId === rows[0]?.account_id)
+            .map((stand) => ({ ...stand, isStandIn: true })),
+          duplicateDays,
         );
         return rows.flatMap((row, index): Statement[] => {
           const standIn = matches[index];
@@ -536,11 +589,14 @@ export function importsRepository(deps: RepositoryDeps) {
               },
             ];
           }
-          return isOtherSide(row)
+          return isOtherSide(row, free)
             ? [
                 {
-                  sql: 'UPDATE import_rows SET final_transfer_account_id = NULL WHERE id = ?',
-                  params: [row.id],
+                  sql: `UPDATE import_rows SET final_transfer_account_id = NULL,
+                          brought_transfer_account_id = final_transfer_account_id,
+                          brought_by_batch_id = ?
+                        WHERE id = ?`,
+                  params: [confirmed.batchId, row.id],
                 },
               ]
             : [];
@@ -647,9 +703,12 @@ export function importsRepository(deps: RepositoryDeps) {
 
   async function withManualDuplicates(
     input: StageInput,
+    isTransfer: (index: number) => boolean,
     known: readonly (string | null)[],
   ): Promise<(string | null)[]> {
-    const open = input.lines.filter((_, index) => !known[index]);
+    const open = input.lines.flatMap((line, index) =>
+      known[index] ? [] : [{ ...line, isTransfer: isTransfer(index) }],
+    );
     if (open.length === 0) {
       return [...known];
     }
@@ -676,8 +735,9 @@ export function importsRepository(deps: RepositoryDeps) {
         id: row.id,
         occurredOn: row.occurred_on,
         amountCents: row.amount_cents,
-        ...(row.transfer_pair_id ? { toleranceDays: transferWindowDays } : {}),
+        isStandIn: row.transfer_pair_id !== null,
       })),
+      duplicateDays,
     );
     let next = 0;
     return known.map((id) => id ?? matches[next++] ?? null);
@@ -734,51 +794,78 @@ export function importsRepository(deps: RepositoryDeps) {
         existing.filter((row) => row.external_id),
         (row) => row.external_id ?? '',
       );
-      const accounts = await openAccounts();
-      const firstOfKind = (kind: string, fallback: string) =>
-        accounts.find((account) => account.kind === kind && account.id !== input.accountId)?.id ??
-        fallback;
+      const accounts = await openOwnAccounts(driver);
       const ownNames = input.ownNames ?? [];
       const ownDirections = input.lines.map((line) =>
         knownMove(line.rawDescription) ? null : ownTransferDirection(line.rawDescription, ownNames),
       );
-      const counterparts = ownDirections.some(Boolean)
-        ? await driver.select<{ account_id: string; occurred_on: string; amount_cents: number }>(
-            `SELECT account_id, occurred_on, amount_cents FROM transactions
+      const moves = input.lines.map((line) => knownMove(line.rawDescription));
+      const isTransfer = (index: number) => !!ownDirections[index] || !!moves[index];
+      const counterparts = input.lines.some((_, index) => isTransfer(index))
+        ? await driver.select<{
+            account_id: string;
+            occurred_on: string;
+            amount_cents: number;
+            import_batch_id: string | null;
+          }>(
+            `SELECT account_id, occurred_on, amount_cents, import_batch_id FROM transactions
              WHERE deleted_at IS NULL AND transfer_pair_id IS NULL AND account_id <> ?`,
             [input.accountId],
           )
         : [];
-      const hasCounterpart = (line: StatementLine) =>
-        counterparts.some(
-          (row) =>
-            row.amount_cents === -line.amountCents &&
-            Math.abs(daysBetween(row.occurred_on, line.occurredOn)) <= transferWindowDays,
-        );
+      const free = counterparts.map((row) => ({
+        occurredOn: row.occurred_on,
+        amountCents: row.amount_cents,
+        accountId: row.account_id,
+        batchId: row.import_batch_id,
+      }));
       const covered = ownDirections.some(Boolean)
-        ? await driver.select<{ account_id: string; period_start: string; period_end: string }>(
-            `SELECT account_id, period_start, period_end FROM import_batches
+        ? await driver.select<{
+            id: string;
+            account_id: string;
+            period_start: string;
+            period_end: string;
+          }>(
+            `SELECT id, account_id, period_start, period_end FROM import_batches
              WHERE status = 'committed' AND period_start IS NOT NULL AND period_end IS NOT NULL`,
           )
         : [];
       // A statement that already covers the day would have brought the other side.
-      const otherSideOf = (line: StatementLine): string | null => {
-        if (hasCounterpart(line)) {
+      const ownKind = accounts.find((account) => account.id === input.accountId)?.kind;
+      const otherSideOf = (line: StatementLine, index: number) => {
+        const move = moves[index];
+        const bank = counterpartBank(line.rawDescription);
+        const wanted =
+          move === 'savings'
+            ? ownKind === 'savings'
+              ? null
+              : newSavingsAccount
+            : move === 'cardTopUp'
+              ? newCardAccount
+              : !ownDirections[index]
+                ? null
+                : bank
+                  ? newBankAccount(bank)
+                  : newOtherOwnAccount;
+        if (!wanted) {
           return null;
         }
-        const bank = counterpartBank(line.rawDescription);
-        const target = ownTransferAccount(accounts, input.accountId, bank);
-        if (!target) {
-          return bank ? newBankAccount(bank) : newOtherOwnAccount;
-        }
-        return covered.some(
-          (batch) =>
-            batch.account_id === target &&
-            batch.period_start <= line.occurredOn &&
-            line.occurredOn < batch.period_end,
-        )
-          ? null
-          : target;
+        const target = existingTarget(accounts, wanted, input.accountId) ?? wanted;
+        const opposite = takeOpposite(free, line, move ? target : null);
+        const cover =
+          opposite || move
+            ? null
+            : covered.find(
+                (batch) =>
+                  batch.account_id === target &&
+                  batch.period_start <= line.occurredOn &&
+                  line.occurredOn < batch.period_end,
+              );
+        return {
+          target,
+          isBrought: !!opposite || !!cover,
+          batchId: opposite?.batchId ?? cover?.id ?? null,
+        };
       };
       const byHash = new Map(
         existing.filter((row) => row.dedupe_hash).map((row) => [row.dedupe_hash, row.id]),
@@ -813,7 +900,7 @@ export function importsRepository(deps: RepositoryDeps) {
             null)
           : (byHash.get(hashes[index] ?? '') ?? null),
       );
-      const duplicates = await withManualDuplicates(input, knownDuplicates);
+      const duplicates = await withManualDuplicates(input, isTransfer, knownDuplicates);
       const planned = await plannedMatches(
         input,
         (index) =>
@@ -849,20 +936,19 @@ export function importsRepository(deps: RepositoryDeps) {
           ],
         },
       ];
+      // Lines already saved go last: what they match must stay free for the new ones.
+      const sides = new Map(
+        [...input.lines.entries()]
+          .sort(([a], [b]) => Number(!!duplicates[a]) - Number(!!duplicates[b]) || a - b)
+          .map(([index, line]) => [index, otherSideOf(line, index)]),
+      );
       input.lines.forEach((line, index) => {
         const key = keys[index] ?? '';
         const hash = hashes[index] ?? '';
         const duplicateOf = duplicates[index] ?? null;
         const move = knownMove(line.rawDescription);
         const own = ownDirections[index] ?? null;
-        const transferAccountId =
-          move === 'savings'
-            ? firstOfKind('savings', newSavingsAccount)
-            : move === 'cardTopUp'
-              ? firstOfKind('credit_card', newCardAccount)
-              : own
-                ? otherSideOf(line)
-                : null;
+        const side = sides.get(index);
         const suggestion =
           move || own
             ? null
@@ -884,8 +970,8 @@ export function importsRepository(deps: RepositoryDeps) {
                  suggestion_detail, suggested_rule_id, final_category_id, final_description, status,
                  suggested_move, final_transfer_account_id, final_excluded,
                  suggested_own_transfer, planned_id, planned_accepted, final_tag_ids_json,
-                 final_splits_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                 final_splits_json, brought_by_batch_id, brought_transfer_account_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           params: [
             context.newId(),
             batchId,
@@ -905,13 +991,15 @@ export function importsRepository(deps: RepositoryDeps) {
             finals?.description || friendlyDescription(line.rawDescription),
             duplicateOf ? 'duplicate' : 'new',
             move,
-            transferAccountId,
+            side && !side.isBrought ? side.target : null,
             move === 'loan' ? 1 : 0,
             own,
             match?.id ?? null,
             finals ? 1 : 0,
             finals?.tagIdsJson ?? null,
             finals?.splitsJson ?? null,
+            side?.isBrought ? side.batchId : null,
+            side?.isBrought ? side.target : null,
           ],
         });
       });
@@ -1147,7 +1235,7 @@ export function importsRepository(deps: RepositoryDeps) {
         ),
       );
       const statements: Statement[] = [];
-      const accounts = await openAccounts();
+      const accounts = await openOwnAccounts(driver);
       const createdAccounts = new Map<string, string>();
       const standIns: (DatedAmount & { id: string; accountId: string })[] = [];
       const targetOf = (row: PlacedRow): string | null => {
@@ -1155,7 +1243,6 @@ export function importsRepository(deps: RepositoryDeps) {
         if (!target) {
           return null;
         }
-        const bank = bankOfNewAccount(target);
         const existingId =
           existingTarget(accounts, target, row.accountId) ?? createdAccounts.get(target);
         if (existingId) {
@@ -1163,34 +1250,7 @@ export function importsRepository(deps: RepositoryDeps) {
         }
         const id = context.newId();
         createdAccounts.set(target, id);
-        statements.push(
-          ...insertRow(
-            'accounts',
-            {
-              id,
-              name:
-                target === newSavingsAccount
-                  ? names.savings
-                  : target === newCardAccount
-                    ? names.creditCard
-                    : bank
-                      ? (names.checking ?? defaultCheckingName)
-                      : (names.otherOwn ?? defaultOtherOwnName),
-              institution: bank,
-              kind:
-                target === newSavingsAccount
-                  ? 'savings'
-                  : target === newCardAccount
-                    ? 'credit_card'
-                    : 'checking',
-              include_in_total: bank || target === newOtherOwnAccount ? 0 : 1,
-              currency: 'BRL',
-              color: null,
-              icon: null,
-            },
-            context,
-          ),
-        );
+        statements.push(...newAccountStatements(id, target, names, context));
         return id;
       };
       const planned = await plannedSources(
@@ -1371,15 +1431,18 @@ export function importsRepository(deps: RepositoryDeps) {
         'SELECT id FROM transactions WHERE import_batch_id = ? AND deleted_at IS NULL',
         [batchId],
       );
+      // An entry stays away while another confirmed statement still stands for it.
+      const standsFor = (row: string) =>
+        `(${row}.planned_accepted = 1 OR (${row}.amount_cents = p.amount_cents
+           AND ABS(julianday(${row}.occurred_on) - julianday(p.occurred_on)) <= 1))`;
       const givenBack = await driver.select<{ id: string }>(
-        `SELECT p.id FROM import_rows own JOIN transactions p ON p.id = own.planned_id
-         WHERE own.batch_id = ? AND own.planned_accepted = 1 AND own.transaction_id IS NOT NULL
+        `SELECT DISTINCT p.id FROM import_rows own JOIN transactions p ON p.id = own.planned_id
+         WHERE own.batch_id = ? AND own.transaction_id IS NOT NULL
+           AND p.deleted_at IS NOT NULL AND ${standsFor('own')}
            AND NOT EXISTS (
              SELECT 1 FROM import_rows r
              JOIN transactions t ON t.id = r.transaction_id AND t.deleted_at IS NULL
-             WHERE r.planned_id = p.id AND r.batch_id <> own.batch_id
-               AND r.amount_cents = p.amount_cents
-               AND ABS(julianday(r.occurred_on) - julianday(p.occurred_on)) <= 1)`,
+             WHERE r.planned_id = p.id AND r.batch_id <> own.batch_id AND ${standsFor('r')})`,
         [batchId],
       );
       const statements: Statement[] = [
@@ -1391,6 +1454,14 @@ export function importsRepository(deps: RepositoryDeps) {
                   AND batch_id IN (SELECT id FROM import_batches WHERE status = 'staged')
                   AND duplicate_of IN (SELECT id FROM transactions WHERE import_batch_id = ?)`,
           params: [batchId, batchId],
+        },
+        {
+          sql: `UPDATE import_rows SET final_transfer_account_id = brought_transfer_account_id,
+                  brought_transfer_account_id = NULL, brought_by_batch_id = NULL
+                WHERE brought_by_batch_id = ? AND transaction_id IS NULL
+                  AND final_transfer_account_id IS NULL AND final_category_id IS NULL
+                  AND final_splits_json IS NULL`,
+          params: [batchId],
         },
       ];
       for (const delta of memoryDeltas(rows).values()) {
