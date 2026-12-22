@@ -343,6 +343,7 @@ export const migrations: readonly Migration[] = [
     statements: [
       `ALTER TABLE import_rows ADD COLUMN brought_by_batch_id TEXT NULL`,
       `ALTER TABLE import_rows ADD COLUMN brought_transfer_account_id TEXT NULL`,
+      `CREATE INDEX import_rows_transaction ON import_rows (transaction_id)`,
     ],
   },
 ];

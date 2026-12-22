@@ -1046,4 +1046,161 @@ describe('simulated lives', () => {
     await store.imports.revert(second);
     expect(await hits()).toEqual([1]);
   });
+
+  describe('any order of opening, confirming and undoing', () => {
+    const fromSantander = `Transferência recebida pelo Pix - ${owner} - BCO SANTANDER (BRASIL) S.A. (0033)`;
+    const nubankLines: Line[] = [
+      { on: '2026-12-03', cents: -2000, text: 'Compra - Padaria Exemplo' },
+      { on: '2026-12-05', cents: -7000, text: 'Aplicação RDB' },
+      { on: '2026-12-09', cents: -15000, text: toSantander },
+      { on: '2026-12-12', cents: -5000, text: 'Compra - Mercado Modelo' },
+      { on: '2026-12-13', cents: 30000, text: fromSantander },
+      { on: '2026-12-18', cents: -9000, text: 'Compra - Farmacia Ficticia' },
+      { on: '2026-12-19', cents: -4000, text: 'Aplicação RDB' },
+    ];
+    const santanderLines: Line[] = [
+      { on: '2026-12-09', cents: 15000, text: `Pix recebido ${owner}` },
+      { on: '2026-12-10', cents: 15000, text: 'Pix recebido Empresa Ficticia' },
+      { on: '2026-12-13', cents: -30000, text: `Pix enviado ${owner}` },
+      { on: '2026-12-17', cents: -1100, text: 'Compra Livraria Teste' },
+    ];
+    const savingsLines: Line[] = [
+      { on: '2026-12-05', cents: 7000, text: 'Aplicação RDB' },
+      { on: '2026-12-19', cents: 4000, text: 'Aplicação RDB' },
+    ];
+    const ownAmounts = new Set([7000, 15000, 30000, 4000]);
+    const within = (on: IsoDate, range: DateRange) => on >= range.start && on < range.end;
+    const amounts = (items: readonly { amountCents: number }[]) =>
+      items.map((item) => item.amountCents).sort((a, b) => a - b);
+
+    async function live(seed: number, planned: boolean) {
+      const roll = dice(seed);
+      const pick = (count: number) => Math.floor((roll(0, 999999) * count) / 1000000);
+      const store = await freshStore(Date.UTC(2026, 10, 25, 12));
+      const { nubank, santander } = await twoBanks(store);
+      const savings = await store.accounts.create({ name: 'Guardado', kind: 'savings' });
+      if (planned) {
+        await store.transactions.create({
+          accountId: nubank,
+          categoryId: null,
+          occurredOn: '2026-12-10',
+          amountCents: -5000,
+          description: 'Mercado Modelo',
+        });
+      }
+      const start = await store.transactions.list();
+      const early = { start: '2026-12-01', end: '2026-12-16' };
+      const late = { start: '2026-12-08', end: '2026-12-22' };
+      const file = (accountId: string, lines: Line[], period: DateRange) => ({
+        accountId,
+        period,
+        lines: lines.filter((line) => within(line.on, period)),
+        batchId: null as string | null,
+        confirmed: false,
+      });
+      const files = [
+        file(nubank, nubankLines, early),
+        file(nubank, nubankLines, late),
+        file(santander, santanderLines, december),
+        file(savings, savingsLines, december),
+      ];
+      const steps: string[] = [];
+
+      const check = async () => {
+        const trail = `seed ${seed}: ${steps.join(', ')}`;
+        const all = await store.transactions.list();
+        for (const accountId of [nubank, santander, savings]) {
+          const confirmed = files.filter((item) => item.confirmed && item.accountId === accountId);
+          const lines = new Set(
+            confirmed.flatMap((item) => item.lines.map((line) => JSON.stringify(line))),
+          );
+          const wanted = [...lines].map((line) => ({
+            amountCents: (JSON.parse(line) as Line).cents,
+          }));
+          const saved = all.filter(
+            (item) =>
+              item.accountId === accountId &&
+              confirmed.some((statement) => within(item.occurredOn, statement.period)) &&
+              !start.some((entry) => entry.id === item.id && !lines.size),
+          );
+          const waiting = saved.filter(
+            (item) =>
+              start.some((entry) => entry.id === item.id) &&
+              !wanted.some((line) => line.amountCents === item.amountCents),
+          );
+          expect(amounts(saved.filter((item) => !waiting.includes(item))), trail).toEqual(
+            amounts(wanted),
+          );
+        }
+        const asked = new Set([
+          ...(await store.transfers.suggestions(today)).flatMap((pair) => [
+            pair.outgoingId,
+            pair.incomingId,
+          ]),
+          ...(await store.transfers.knownMoves([owner])).map((move) => move.transactionId),
+        ]);
+        const forgotten = all.filter(
+          (item) =>
+            item.accountId !== savings &&
+            !item.isTransfer &&
+            ownAmounts.has(Math.abs(item.amountCents)) &&
+            !item.description.includes('Empresa') &&
+            !asked.has(item.id),
+        );
+        expect(forgotten, trail).toEqual([]);
+      };
+
+      for (let step = 0; step < 9; step += 1) {
+        const index = pick(files.length);
+        const item = files[index];
+        if (!item) {
+          continue;
+        }
+        if (item.confirmed && item.batchId) {
+          await store.imports.revert(item.batchId);
+          item.confirmed = false;
+          steps.push(`undo ${index}`);
+          if (pick(3) === 0) {
+            await store.imports.discard(item.batchId);
+            item.batchId = null;
+            steps.push(`discard ${index}`);
+          }
+        } else {
+          if (!item.batchId) {
+            item.batchId = await stageLines(store, item.accountId, item.lines, item);
+            steps.push(`open ${index}`);
+          }
+          if (pick(4) > 0) {
+            await store.imports.commit(item.batchId);
+            item.confirmed = true;
+            steps.push(`confirm ${index}`);
+          }
+        }
+        if (pick(2) === 0) {
+          await confirmTransfers(store);
+          steps.push('pair');
+        }
+        await check();
+      }
+      for (const item of files) {
+        if (item.confirmed && item.batchId) {
+          await store.imports.revert(item.batchId);
+        }
+      }
+      expect(
+        (await store.transactions.list()).map((item) => item.id),
+        `seed ${seed}: ${steps.join(', ')}, undo all`,
+      ).toEqual(start.map((item) => item.id));
+    }
+
+    it.each([false, true])(
+      'keeps every account true (planned entry: %s)',
+      async (planned) => {
+        for (let seed = 1; seed <= 60; seed += 1) {
+          await live(seed, planned);
+        }
+      },
+      30000,
+    );
+  });
 });

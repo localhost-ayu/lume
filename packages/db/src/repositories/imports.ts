@@ -549,6 +549,10 @@ function memoryDeltas(
   return deltas;
 }
 
+const sharedRowColumns = `planned_id, planned_accepted, final_category_id, final_description,
+  final_tag_ids_json, final_splits_json, final_excluded, final_transfer_account_id,
+  brought_by_batch_id, brought_transfer_account_id`;
+
 type LiveRow = { id: string; source: string; transfer_pair_id: string | null };
 
 export function importsRepository(deps: RepositoryDeps) {
@@ -646,6 +650,25 @@ export function importsRepository(deps: RepositoryDeps) {
         });
       },
     );
+  }
+
+  async function unpairedLines(besides: string) {
+    const rows = await driver.select<{
+      account_id: string;
+      occurred_on: string;
+      amount_cents: number;
+      import_batch_id: string | null;
+    }>(
+      `SELECT account_id, occurred_on, amount_cents, import_batch_id FROM transactions
+       WHERE deleted_at IS NULL AND transfer_pair_id IS NULL AND account_id <> ?`,
+      [besides],
+    );
+    return rows.map((row) => ({
+      occurredOn: row.occurred_on,
+      amountCents: row.amount_cents,
+      accountId: row.account_id,
+      batchId: row.import_batch_id,
+    }));
   }
 
   // Lines another confirmed statement also has: undoing this one hands them over to it.
@@ -934,24 +957,9 @@ export function importsRepository(deps: RepositoryDeps) {
       );
       const moves = input.lines.map((line) => knownMove(line.rawDescription));
       const isTransfer = (index: number) => !!ownDirections[index] || !!moves[index];
-      const counterparts = input.lines.some((_, index) => isTransfer(index))
-        ? await driver.select<{
-            account_id: string;
-            occurred_on: string;
-            amount_cents: number;
-            import_batch_id: string | null;
-          }>(
-            `SELECT account_id, occurred_on, amount_cents, import_batch_id FROM transactions
-             WHERE deleted_at IS NULL AND transfer_pair_id IS NULL AND account_id <> ?`,
-            [input.accountId],
-          )
+      const free = input.lines.some((_, index) => isTransfer(index))
+        ? await unpairedLines(input.accountId)
         : [];
-      const free = counterparts.map((row) => ({
-        occurredOn: row.occurred_on,
-        amountCents: row.amount_cents,
-        accountId: row.account_id,
-        batchId: row.import_batch_id,
-      }));
       const covered = ownDirections.some(Boolean)
         ? await driver.select<{
             id: string;
@@ -1411,13 +1419,25 @@ export function importsRepository(deps: RepositoryDeps) {
          WHERE deleted_at IS NULL AND entity_id IN (${[...planned].map(() => '?').join(', ') || "''"})`,
         [...planned.keys()],
       );
+      const free = rows.some((row) => row.final_transfer_account_id)
+        ? await unpairedLines(batch.account_id)
+        : [];
       const createdIds: string[] = [];
       for (const [index, row] of rows.entries()) {
         const transactionId = context.newId();
         createdIds.push(transactionId);
         const source = row.planned_accepted ? planned.get(row.planned_id ?? '') : undefined;
         const target = targetOf(row);
-        const pairId = target && target !== row.accountId ? context.newId() : null;
+        // What the review said can be old: the other side may have arrived since.
+        const arrived =
+          target && (row.suggested_own_transfer || row.suggested_move)
+            ? takeOpposite(
+                free,
+                { occurredOn: row.occurred_on, amountCents: row.amount_cents },
+                target,
+              )
+            : null;
+        const pairId = target && target !== row.accountId && !arrived ? context.newId() : null;
         if (pairId && target) {
           const standIn = {
             id: context.newId(),
@@ -1494,6 +1514,14 @@ export function importsRepository(deps: RepositoryDeps) {
             params: [transactionId, row.id],
           },
         );
+        if (arrived) {
+          statements.push({
+            sql: `UPDATE import_rows SET final_transfer_account_id = NULL,
+                    brought_transfer_account_id = ?, brought_by_batch_id = ?
+                  WHERE id = ?`,
+            params: [target, arrived.batchId, row.id],
+          });
+        }
         if (source) {
           statements.push(
             ...softDeleteRow('transactions', source.id, context),
@@ -1578,6 +1606,7 @@ export function importsRepository(deps: RepositoryDeps) {
         [batchId],
       );
       const handed = await handOver(batchId, live);
+      const undone = rows.filter((row) => !handed.keptIds.has(row.transaction_id ?? ''));
       const removed = live.filter((row) => !handed.keptIds.has(row.id));
       const left = await driver.select<{ id: string }>(
         `SELECT o.id FROM transactions o
@@ -1624,20 +1653,22 @@ export function importsRepository(deps: RepositoryDeps) {
           : []),
         ...removed.flatMap((row) => softDeleteRow('transactions', row.id, context)),
         ...givenBack.flatMap((row) => restoreRow('transactions', row.id, context)),
+        // A freed line takes what the undone one knew: its planned entry, transfer and choices.
+        {
+          sql: `UPDATE import_rows AS freed SET (${sharedRowColumns}) = (
+                  SELECT ${sharedRowColumns} FROM import_rows
+                  WHERE batch_id = ? AND transaction_id = freed.duplicate_of)
+                WHERE status = 'duplicate' AND transaction_id IS NULL AND batch_id <> ?
+                  AND batch_id IN (SELECT id FROM import_batches WHERE status = 'staged')
+                  AND duplicate_of IN (${undone.map(() => '?').join(', ') || "''"})`,
+          params: [batchId, batchId, ...undone.map((row) => row.transaction_id)],
+        },
         {
           sql: `UPDATE import_rows SET status = 'new', duplicate_of = NULL
                 WHERE status = 'duplicate' AND transaction_id IS NULL AND batch_id <> ?
                   AND batch_id IN (SELECT id FROM import_batches WHERE status = 'staged')
                   AND duplicate_of IN (${removed.map(() => '?').join(', ') || "''"})`,
           params: [batchId, ...removed.map((row) => row.id)],
-        },
-        {
-          sql: `UPDATE import_rows SET final_transfer_account_id = brought_transfer_account_id,
-                  brought_transfer_account_id = NULL, brought_by_batch_id = NULL
-                WHERE brought_by_batch_id = ? AND transaction_id IS NULL
-                  AND final_transfer_account_id IS NULL AND final_category_id IS NULL
-                  AND final_splits_json IS NULL`,
-          params: [batchId],
         },
       ];
       for (const delta of memoryDeltas(rows).values()) {
@@ -1650,7 +1681,6 @@ export function importsRepository(deps: RepositoryDeps) {
           ...merchantMemoryStatements(delta.merchantKey, delta.categoryId, delta.count, context),
         );
       }
-      const undone = rows.filter((row) => !handed.keptIds.has(row.transaction_id ?? ''));
       statements.push(...(await ruleHitStatements(undone, -1)));
       statements.push(...(await leaveTotal(batchId)));
       statements.push(
@@ -1661,6 +1691,14 @@ export function importsRepository(deps: RepositoryDeps) {
         {
           sql: `UPDATE import_batches SET status = 'staged', committed_at = NULL WHERE id = ?`,
           params: [batchId],
+        },
+        {
+          sql: `UPDATE import_rows SET final_transfer_account_id = brought_transfer_account_id,
+                  brought_transfer_account_id = NULL, brought_by_batch_id = NULL
+                WHERE transaction_id IS NULL AND final_transfer_account_id IS NULL
+                  AND final_category_id IS NULL AND final_splits_json IS NULL
+                  AND brought_by_batch_id IN (
+                    SELECT id FROM import_batches WHERE status <> 'committed')`,
         },
       );
       await write(statements);
