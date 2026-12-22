@@ -281,6 +281,34 @@ describe('simulated lives', () => {
     await expectTruth(store, life);
   });
 
+  it.each(orders.map((order, index) => ({ name: order.join(' → '), order, seed: 31 + index })))(
+    '$name opened together and confirmed later ends the same',
+    async ({ order, seed }) => {
+      const store = await freshStore();
+      const life = livedBy(seed);
+      const halves: DateRange[] = [
+        { start: '2026-09-01', end: '2026-11-08' },
+        { start: '2026-11-01', end: '2027-01-01' },
+      ];
+      const batches: string[] = [];
+      for (const half of halves) {
+        for (const bank of order) {
+          batches.push((await importFile(store, fileOf(bank, life[bank], half))).batchId);
+        }
+      }
+      for (const batchId of batches) {
+        await store.imports.commit(batchId);
+      }
+      await confirmTransfers(store);
+      await expectTruth(store, life);
+
+      for (const batchId of batches.reverse()) {
+        await store.imports.revert(batchId);
+      }
+      expect(await store.transactions.list()).toEqual([]);
+    },
+  );
+
   it('gives the same result from overlapping monthly files', async () => {
     const store = await freshStore();
     const life = livedBy(7);
@@ -633,5 +661,55 @@ describe('simulated lives', () => {
     expect(await counted()).toEqual(['A', 'C']);
     await store.imports.revert(batchId);
     expect(await counted()).toEqual(['C']);
+  });
+
+  it('brings back lines matched to an import that was undone', async () => {
+    const store = await freshStore();
+    const life = livedBy(41);
+    const nubank = await importFile(store, fileOf('nubank', life.nubank));
+    const santander = await importFile(store, fileOf('santander', life.santander));
+    await store.imports.commit(nubank.batchId);
+    const states = async () =>
+      new Set((await store.imports.listRows(santander.batchId)).map((row) => row.status));
+    expect(await states()).toEqual(new Set(['new', 'duplicate']));
+    await store.imports.revert(nubank.batchId);
+    expect(await states()).toEqual(new Set(['new']));
+  });
+
+  it('creates one savings account for two statements opened together', async () => {
+    const store = await freshStore();
+    const accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+    const batches = [];
+    for (const on of ['2026-11-06', '2026-12-06']) {
+      batches.push(
+        await stageLines(store, accountId, [{ on, cents: -1000, text: 'Aplicação RDB' }]),
+      );
+    }
+    for (const batchId of batches) {
+      await store.imports.commit(batchId);
+    }
+    const kinds = (await store.accounts.list()).map((account) => account.kind);
+    expect(kinds).toEqual(['checking', 'savings']);
+  });
+
+  it('does not bring a planned entry back next to the line it stood for', async () => {
+    const store = await freshStore(Date.UTC(2026, 10, 25, 12));
+    const accountId = await store.accounts.create({ name: 'Conta', kind: 'checking' });
+    await store.transactions.create({
+      accountId,
+      categoryId: null,
+      occurredOn: '2026-12-10',
+      amountCents: -5000,
+      description: 'Mercado Modelo',
+    });
+    const text = 'Compra - Mercado Modelo';
+    const first = await stageLines(store, accountId, [{ on: '2026-12-10', cents: -5000, text }]);
+    const second = await stageLines(store, accountId, [{ on: '2026-12-12', cents: -5000, text }]);
+    await store.imports.commit(second);
+    await store.imports.commit(first);
+    await store.imports.revert(second);
+    expect(await store.transactions.list()).toMatchObject([
+      { occurredOn: '2026-12-10', source: 'import' },
+    ]);
   });
 });

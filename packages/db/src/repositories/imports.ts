@@ -7,6 +7,7 @@ import {
   dedupeKey,
   friendlyDescription,
   groupBy,
+  isInRange,
   knownMove,
   matchManualDuplicates,
   matchPlanned,
@@ -20,6 +21,7 @@ import {
   suggestForRow,
   transferWindowDays,
   type Cents,
+  type DatedAmount,
   type DateRange,
   type IsoDate,
   type KnownMove,
@@ -111,6 +113,21 @@ export function ownTransferAccount(
   return (
     others.find((account) => account.include_in_total === 0 && !account.institution)?.id ?? null
   );
+}
+
+function existingTarget(
+  accounts: readonly OwnAccount[],
+  target: string,
+  besides: string,
+): string | null {
+  if (!target.startsWith('new:')) {
+    return target;
+  }
+  if (target === newSavingsAccount || target === newCardAccount) {
+    const kind = target === newSavingsAccount ? 'savings' : 'credit_card';
+    return accounts.find((account) => account.kind === kind && account.id !== besides)?.id ?? null;
+  }
+  return ownTransferAccount(accounts, besides, bankOfNewAccount(target));
 }
 
 export type AccountStatements = {
@@ -464,6 +481,74 @@ export function importsRepository(deps: RepositoryDeps) {
     return statements;
   }
 
+  function openAccounts(): Promise<OwnAccount[]> {
+    return driver.select<OwnAccount>(
+      `SELECT id, kind, include_in_total, institution FROM accounts
+       WHERE deleted_at IS NULL AND archived_at IS NULL
+       ORDER BY created_at`,
+    );
+  }
+
+  // Statements still in review were read before this one was confirmed, so what staging
+  // would now say about their transfers has to reach them too.
+  async function catchUpOpenRows(confirmed: {
+    batchId: string;
+    accountId: string;
+    period: DateRange | null;
+    lines: readonly DatedAmount[];
+    standIns: readonly (DatedAmount & { id: string; accountId: string })[];
+    accounts: readonly OwnAccount[];
+  }): Promise<Statement[]> {
+    const open = await driver.select<RowRow & { account_id: string }>(
+      `SELECT r.*, COALESCE(r.final_account_id, b.account_id) AS account_id
+       FROM import_rows r JOIN import_batches b ON b.id = r.batch_id
+       WHERE b.status = 'staged' AND b.id <> ? AND r.status = 'new'
+         AND r.duplicate_of IS NULL AND r.transaction_id IS NULL
+       ORDER BY r.batch_id, r.line`,
+      [confirmed.batchId],
+    );
+    const isOtherSide = (row: RowRow & { account_id: string }) =>
+      row.suggested_own_transfer !== null &&
+      row.final_transfer_account_id !== null &&
+      row.account_id !== confirmed.accountId &&
+      existingTarget(confirmed.accounts, row.final_transfer_account_id, row.account_id) ===
+        confirmed.accountId &&
+      ((confirmed.period !== null && isInRange(row.occurred_on, confirmed.period)) ||
+        confirmed.lines.some(
+          (line) =>
+            line.amountCents === -row.amount_cents &&
+            Math.abs(daysBetween(line.occurredOn, row.occurred_on)) <= transferWindowDays,
+        ));
+    return [...groupBy(open, (row) => `${row.batch_id}|${row.account_id}`).values()].flatMap(
+      (rows) => {
+        const matches = matchManualDuplicates(
+          rows.map((row) => ({ occurredOn: row.occurred_on, amountCents: row.amount_cents })),
+          confirmed.standIns.filter((stand) => stand.accountId === rows[0]?.account_id),
+          transferWindowDays,
+        );
+        return rows.flatMap((row, index): Statement[] => {
+          const standIn = matches[index];
+          if (standIn) {
+            return [
+              {
+                sql: `UPDATE import_rows SET status = 'duplicate', duplicate_of = ? WHERE id = ?`,
+                params: [standIn, row.id],
+              },
+            ];
+          }
+          return isOtherSide(row)
+            ? [
+                {
+                  sql: 'UPDATE import_rows SET final_transfer_account_id = NULL WHERE id = ?',
+                  params: [row.id],
+                },
+              ]
+            : [];
+        });
+      },
+    );
+  }
+
   // joins_total: 1 put its account in the total, 2 found the account already there.
   async function leaveTotal(batchId: string): Promise<Statement[]> {
     const [joined] = await driver.select<{ account_id: string }>(
@@ -649,11 +734,7 @@ export function importsRepository(deps: RepositoryDeps) {
         existing.filter((row) => row.external_id),
         (row) => row.external_id ?? '',
       );
-      const accounts = await driver.select<OwnAccount>(
-        `SELECT id, kind, include_in_total, institution FROM accounts
-         WHERE deleted_at IS NULL AND archived_at IS NULL
-         ORDER BY created_at`,
-      );
+      const accounts = await openAccounts();
       const firstOfKind = (kind: string, fallback: string) =>
         accounts.find((account) => account.kind === kind && account.id !== input.accountId)?.id ??
         fallback;
@@ -1013,9 +1094,13 @@ export function importsRepository(deps: RepositoryDeps) {
         status: ImportBatchStatus;
         file_name: string;
         joins_total: number;
-      }>('SELECT account_id, status, file_name, joins_total FROM import_batches WHERE id = ?', [
-        batchId,
-      ]);
+        period_start: string | null;
+        period_end: string | null;
+      }>(
+        `SELECT account_id, status, file_name, joins_total, period_start, period_end
+         FROM import_batches WHERE id = ?`,
+        [batchId],
+      );
       if (!batch || batch.status !== 'staged') {
         throw new Error(`Batch ${batchId} is not staged`);
       }
@@ -1062,20 +1147,17 @@ export function importsRepository(deps: RepositoryDeps) {
         ),
       );
       const statements: Statement[] = [];
+      const accounts = await openAccounts();
       const createdAccounts = new Map<string, string>();
-      const targetOf = (row: RowRow): string | null => {
+      const standIns: (DatedAmount & { id: string; accountId: string })[] = [];
+      const targetOf = (row: PlacedRow): string | null => {
         const target = row.final_transfer_account_id;
-        const bank = target ? bankOfNewAccount(target) : null;
-        if (
-          !target ||
-          (!bank &&
-            target !== newSavingsAccount &&
-            target !== newCardAccount &&
-            target !== newOtherOwnAccount)
-        ) {
-          return target;
+        if (!target) {
+          return null;
         }
-        const existingId = createdAccounts.get(target);
+        const bank = bankOfNewAccount(target);
+        const existingId =
+          existingTarget(accounts, target, row.accountId) ?? createdAccounts.get(target);
         if (existingId) {
           return existingId;
         }
@@ -1131,11 +1213,18 @@ export function importsRepository(deps: RepositoryDeps) {
         const target = targetOf(row);
         const pairId = target && target !== row.accountId ? context.newId() : null;
         if (pairId && target) {
+          const standIn = {
+            id: context.newId(),
+            accountId: target,
+            occurredOn: row.occurred_on,
+            amountCents: -row.amount_cents,
+          };
+          standIns.push(standIn);
           statements.push(
             ...insertRow(
               'transactions',
               {
-                id: context.newId(),
+                id: standIn.id,
                 account_id: target,
                 category_id: null,
                 occurred_on: row.occurred_on,
@@ -1251,6 +1340,21 @@ export function importsRepository(deps: RepositoryDeps) {
         sql: `UPDATE import_batches SET status = 'committed', committed_at = ? WHERE id = ?`,
         params: [context.now(), batchId],
       });
+      statements.push(
+        ...(await catchUpOpenRows({
+          batchId,
+          accountId: batch.account_id,
+          period:
+            batch.period_start && batch.period_end
+              ? { start: batch.period_start, end: batch.period_end }
+              : null,
+          lines: rows
+            .filter((row) => row.accountId === batch.account_id)
+            .map((row) => ({ occurredOn: row.occurred_on, amountCents: row.amount_cents })),
+          standIns,
+          accounts,
+        })),
+      );
       if (batch.joins_total) {
         statements.push(
           ...updateRow('accounts', batch.account_id, { include_in_total: 1 }, context),
@@ -1267,13 +1371,27 @@ export function importsRepository(deps: RepositoryDeps) {
         'SELECT id FROM transactions WHERE import_batch_id = ? AND deleted_at IS NULL',
         [batchId],
       );
+      const givenBack = await driver.select<{ id: string }>(
+        `SELECT p.id FROM import_rows own JOIN transactions p ON p.id = own.planned_id
+         WHERE own.batch_id = ? AND own.planned_accepted = 1 AND own.transaction_id IS NOT NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM import_rows r
+             JOIN transactions t ON t.id = r.transaction_id AND t.deleted_at IS NULL
+             WHERE r.planned_id = p.id AND r.batch_id <> own.batch_id
+               AND r.amount_cents = p.amount_cents
+               AND ABS(julianday(r.occurred_on) - julianday(p.occurred_on)) <= 1)`,
+        [batchId],
+      );
       const statements: Statement[] = [
         ...live.flatMap((row) => softDeleteRow('transactions', row.id, context)),
-        ...rows.flatMap((row) =>
-          row.planned_accepted && row.planned_id
-            ? restoreRow('transactions', row.planned_id, context)
-            : [],
-        ),
+        ...givenBack.flatMap((row) => restoreRow('transactions', row.id, context)),
+        {
+          sql: `UPDATE import_rows SET status = 'new', duplicate_of = NULL
+                WHERE status = 'duplicate' AND transaction_id IS NULL AND batch_id <> ?
+                  AND batch_id IN (SELECT id FROM import_batches WHERE status = 'staged')
+                  AND duplicate_of IN (SELECT id FROM transactions WHERE import_batch_id = ?)`,
+          params: [batchId, batchId],
+        },
       ];
       for (const delta of memoryDeltas(rows).values()) {
         statements.push(
